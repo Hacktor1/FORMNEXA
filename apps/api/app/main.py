@@ -4,9 +4,9 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.core.middleware import add_middleware
 
-# Route blueprints (imported directly to avoid circular imports)
-from app.api.health import health_router
-from app.api.models import models_router
+# Route blueprints (imported directly to avoid circular imports).
+from app.api.health import health_router  # prefix "" -> /healthz
+from app.api import api_router  # prefix "/api" -> /api/models
 
 
 def create_app() -> FastAPI:
@@ -22,11 +22,11 @@ def create_app() -> FastAPI:
     add_middleware(app)
 
     # ── routers ────────────────────────────────────────────────
-    # Mount the full /api group so the models endpoint lands at /api/models
-    # (and not at the bare /models registered by models_router).
-    from app.api import api_router
-
+    # Models endpoint lives inside the /api group (prefix="/api").
     app.include_router(api_router)
+
+    # Health endpoint at the root (NOT inside the /api group).
+    app.include_router(health_router)
 
     @app.get("/", include_in_schema=False)
     async def root():

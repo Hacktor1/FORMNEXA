@@ -38,3 +38,29 @@ apps/web/node_modules/
 
 # alembic version dir
 apps/api/app/db/alembic/versions/__pycache__/
+
+# ── API runtime ──
+apps/api/formnexa-dev.db
+apps/api/.venv/
+apps/api/app/__pycache__/
+apps/api/app/api/__pycache__/
+
+# ── Web runtime ──
+apps/web/.next/
+apps/web/node_modules/
+apps/web/next-env.d.ts
+apps/web/out/
+apps/web/.next/cache
+apps/web/.next/types
+apps/web/.next/dev
+apps/web/.next/standalone
+apps/web/.next/server/app/index.html
+apps/web/.next/export-marker.json
+
+# ── OS / editors ──
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
