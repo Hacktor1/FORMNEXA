@@ -1,0 +1,40 @@
+# ── Python / FastAPI ──────────────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ── Node / Next.js ─────────────────────────────────────────────────
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# ── Docker / infra ─────────────────────────────────────────────────
+!.env.example
+.env
+*.log
+docker-compose.override.yml
+
+# ── OS / editors ───────────────────────────────────────────────────
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# local dev DB
+apps/api/formnexa-dev.db
+
+# Python / uv
+apps/api/.venv/
+*.egg-info
+
+# node_modules
+apps/web/node_modules/
+
+# alembic version dir
+apps/api/app/db/alembic/versions/__pycache__/
