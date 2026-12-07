@@ -81,11 +81,11 @@ Seven entities: authors, categories, licenses, models, model_files, collections,
 
 `.github/workflows/ci.yml` has backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only; `permissions: contents: read`.
 
-Local results: backend 29 passed + 1 skipped (30), PostgreSQL 17 migration 1 passed, frontend lint/typecheck/build 0, runtime API URL test (build with one URL, run with another: served the runtime data, no client-chunk leaks, error state preserved), HTTP pages/filters/CORS, Docker build/run/health/data against PostgreSQL 17, lockfile 18 packages. The workflow is YAML-valid; GitHub Actions run 47867928706 (commit ef178f2) passed.
+Local results: backend 29 passed + 1 skipped (30), PostgreSQL 17 migration 1 passed, frontend lint/typecheck/build 0, runtime API URL test (build with one URL, run with another: served the runtime data, no client-chunk leaks, error state preserved), HTTP pages/filters/CORS, Docker build/run/health/data against PostgreSQL 17, lockfile 18 packages. The workflow is YAML-valid; GitHub Actions final run 47881621814 (commit `5ed4288`) passed, and the earlier CI-fix run 47867928706 (`ef178f2`) also passed.
 
 ## 9. Known limitations
 
-- CI ran on GitHub (run 47867928706) and passed; the local Docker daemon/compose-up is not available (Podman used); production deployment was not performed.
+- CI ran on GitHub in the final run 47881621814 (commit `5ed4288`) and passed; the earlier CI-fix run 47867928706 (`ef178f2`) also passed. The local Docker daemon/compose-up is not available (Podman used); production deployment was not performed.
 - `count` is the page size, not a total; there is no pagination.
 - Migrations run in every API replica; for scale, use a separate one-shot migration job.
 - No auth, rate limiting or upload in PHASE 0; documented residual risks.

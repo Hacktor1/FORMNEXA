@@ -110,5 +110,4 @@ because an empty value would silently create an insecure configuration.
 
 The baseline was verified with SQLite (29 passed + 1 skipped), PostgreSQL
 via `pgserver` (1 PostgreSQL migration test passed), a PostgreSQL 17
-container, and the API image built/running under Podman. GitHub Actions run 47867928706 (commit ef178f2) passed; the workflow
-is syntactically valid and uses no production secrets.
+container, and the API image built/running under Podman. GitHub Actions final run 47881621814 (commit `5ed4288`) passed; the earlier CI-fix run 47867928706 (`ef178f2`) also passed. The workflow is syntactically valid and uses no production secrets.

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-07
 **Scope:** current FORMNEXA project, technical audit fixes, no new homepage or product features. PHASE 1 is not started.
-**Status:** technical base verified locally and on GitHub: run 47867928706 (commit ef178f2) passed all jobs. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See "Not verified" below.
+**Status:** technical base verified locally and on GitHub: final hardening commit `5ed4288` (run 47881621814) passed all three jobs; the earlier CI fix commit `ef178f2` (run 47867928706) also passed. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See "Not verified" below.
 
 ## Result
 
@@ -27,11 +27,13 @@
 | Docker negative tests | missing/short/placeholder `SECRET_KEY`, default DB password, CORS `*` | all exit 1 with a clear error |
 | Compose config | `docker compose config` | errors when `SECRET_KEY`/`POSTGRES_PASSWORD` are missing; correct `DATABASE_URL`/`RUN_MIGRATIONS` with values |
 | Lockfile | clean venv from `requirements.lock.txt` | 18 packages; backend tests pass |
-| CI workflow | YAML parse; 3 jobs, 7/5/3 steps; GitHub Actions run 47867928706 (ef178f2) | valid syntax; all three jobs passed |
+| CI workflow | YAML parse; 3 jobs, 7/5/3 steps; final GitHub Actions run 47881621814 (`5ed4288`); earlier run 47867928706 (`ef178f2`) | valid syntax; all three jobs passed in both runs |
 | CI backend install | `cd apps/api && pip install -r ../../requirements.lock.txt` | 18 direct lockfile requirements satisfied; no errors |
 | CI workflow contract | `yaml.safe_load` + parsed job comparison vs `HEAD` | 3 jobs; frontend/docker unchanged; cache path repo-relative; install path fixed |
 
 ## CI fix verification (2026-12-07)
+
+*This section records the earlier CI fix (`ef178f2`, run 47867928706). The final hardening commit `5ed4288` was verified by run 47881621814 (see "Final CI verification" above).*
 
 ### Change
 
@@ -70,6 +72,10 @@ This pass closes the three remaining PHASE 0 findings. The detailed per-finding 
 
 Also checked: Dockerfile entrypoint path (`/usr/local/bin/formnexa-entrypoint`), `.env.example` placeholder comments, `.gitignore`/tracked files (no `.env`, `node_modules`, `.next`, DB files), and the frontend/backend variable names (`API_BASE_URL` vs `DATABASE_URL`/`SECRET_KEY`/`CORS_ORIGINS`). Docker image build/run on PostgreSQL 17: migrations complete, `/healthz` 200, `/api/models` 4, runs as `uid=1000(appuser)`.
 
+### Final CI verification
+
+The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47881621814 (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47881621814>) passed all three jobs: Frontend 22s, Backend 29s, Docker 47s. The earlier CI fix commit `ef178f2` was verified by run 47867928706 (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47867928706>), which also passed all three jobs. The workflow itself was not changed in the final hardening commit.
+
 ## What was changed
 
 - **Backend hardening:** production guard for `SECRET_KEY` (≥32 chars, not a placeholder), unique DB password, no wildcard CORS in production; CORS allow-list middleware; Alembic relative paths and `DATABASE_URL`; migration init with 5 authors (including `Proprietary`), 6 categories, 5 licenses, 4 models, unique `ix_categories_slug`, SQLite/PostgreSQL compatibility, `downgrade`; removed the nonexistent `uvicorn-standard` from the lockfile; entrypoint runs migrations before uvicorn; Dockerfile runs as `appuser` with `--workers 4`; compose requires secrets and uses PostgreSQL 17.
@@ -91,9 +97,9 @@ Also checked: Dockerfile entrypoint path (`/usr/local/bin/formnexa-entrypoint`),
 
 ## Not verified / blocked
 
-- **GitHub Actions:** the code fix commit ef178f2 was pushed; run 47867928706 passed all three jobs. This report update is docs-only.
+- **GitHub Actions:** final hardening commit `5ed4288` is on `main`; run 47881621814 passed all three jobs. The earlier code fix `ef178f2` was verified by run 47867928706. Nothing is blocked by CI.
 - **Docker daemon / `docker compose up`:** the Docker daemon is not accessible locally, so the image was built/run with Podman and compose was validated with `docker compose config`, not `up`.
-- **CI Docker job:** ran and passed on GitHub in run 47867928706; the local Docker daemon is still unavailable, so the local image checks use Podman + PostgreSQL 17.
+- **CI Docker job:** ran and passed on GitHub in the final run 47881621814 (and in the earlier run 47867928706); the local Docker daemon is still unavailable, so the local image checks use Podman + PostgreSQL 17.
 - **Production deployment:** not performed. The configuration is ready for secret injection and a migration job.
 - **`count` semantics:** `/api/models` returns up to `limit` (default 100) rows; `count` is the number in the response, not a total. Add pagination/total when the catalogue grows.
 - **Migrations on replicas:** the entrypoint runs `alembic upgrade head` in each API container. For multiple replicas, run migrations as a separate one-shot job with a lock.
@@ -108,9 +114,9 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 - **PHASE 1 (design system):** not started, per the explicit instruction to stop after the technical base is verified.
 - **New homepage/product features:** not implemented, per the instruction to fix the current project rather than start a new homepage.
-- **After push:** the first GitHub Actions run (47867928706) passed with no job failures; the report update is docs-only. Only then start PHASE 1.
+- **After push:** the final hardening commit `5ed4288` was pushed; GitHub Actions run 47881621814 passed with no job failures. The earlier run 47867928706 passed for the CI fix. PHASE 1 awaits further instructions.
 - **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added.
 
 ## Next step
 
-The code fix commit ef178f2 was pushed to `main`; GitHub Actions run 47867928706 passed all three jobs. This report update is docs-only. Do not start PHASE 1 until the technical base is confirmed by CI (it is).
+The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47881621814 passed all three jobs. The earlier CI fix `ef178f2` was verified by run 47867928706. Stop here per the instruction; PHASE 1 is not started.

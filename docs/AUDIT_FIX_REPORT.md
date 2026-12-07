@@ -18,8 +18,10 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 | Bezpečnost | produkční placeholdery, default DB heslo, CORS `*` | guardy v `config.py`, CORS allow-list, `.env.example` bez reálných hodnot, `.env` ignorován | 5 negativních kontejnerových testů exit 1, CORS allow/deny |
 | Frontend | client page, `onSubmit`, smyšlené počty, chybějící `/explore`, chyby češtiny, `next/font/google` | server component, native GET formulář, `/explore`, API + stavy chyby/prázdno, texty, systémový font | HTTP 200, filtry, prázdný stav, API down/up, bez Google Fonts, CSS |
 | Tailwind/ESLint/TS | chyběl postcss config, `globals.css` neimportován, neplatný selektor, bez ESLint flat config | postcss, import, `:«redacted:secret-source»`, `eslint.config.mjs`, TypeScript 6.0.3 | lint 0, typecheck 0, build 0, CSS 20 353 B |
-| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů + nové bezpečnostní testy, `pythonpath`, workflow 3 jobs | 29 passed + 1 skipped (30), PostgreSQL 17 test 1 passed; předchozí run 47867928706 (ef178f2) prošel, finální hardening má nový run (viz sekce 2.10 a REPORT.md) |
+| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů + nové bezpečnostní testy, `pythonpath`, workflow 3 jobs | 29 passed + 1 skipped (30), PostgreSQL 17 test 1 passed; finální run 47881621814 (commit `5ed4288`) prošel; předchozí run 47867928706 (`ef178f2`) prošel pro CI fix |
 | Dokumentace | staré čísla/stratigrafie, chyběla `SECURITY.md` | `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, nový `docs/SECURITY.md`, tento report | dokumentace odpovídá kódu |
+
+> Poznámka: sekce 2 zachovává historické nálezy a ověření z předchozího auditu; finální stav, final run 47881621814 a aktuální testy jsou v sekcích 2.10, 3 a 6.
 
 ## 2. Findings
 
@@ -147,6 +149,7 @@ Tato sekce obsahuje tři zbývající nálezy z požadavku na uzavření PHASE 0
 - **Repozitář/secret scan:** `git check-ignore .env` → ignorováno; `git ls-files` neobsahuje skutečné `.env`, `node_modules`, `.next`, SQLite/DB soubory (jediný `.env...` je `.env.example`); `.gitignore` má `.env*` s výjimkou `.env.example`.
 - **Proměnné:** frontend používá `API_BASE_URL`; backend `DATABASE_URL`, `SECRET_KEY`, `CORS_ORIGINS`, `POSTGRES_*`; žádný konflikt. `NEXT_PUBLIC_API_URL` už v kódu není (kontrola `grep` v `apps/web/app` a `apps/web/lib` → none; dokumentace ho zmiňuje pouze jako zakázanou náhradu).
 - **Regression:** full suite 29+1, PostgreSQL 17 1, frontend lint/typecheck/build 0, runtime test. Žádná regrese z předchozích oprav.
+- **Final CI:** commit `5ed4288` (final hardening) → GitHub Actions run 47881621814, all three jobs passed (Frontend 22s, Backend 29s, Docker 47s). The earlier CI fix commit `ef178f2` → run 47867928706 also passed. The workflow was not changed in the final hardening commit.
 
 ## 3. Ověřovací matice
 
@@ -172,13 +175,13 @@ Tato sekce obsahuje tři zbývající nálezy z požadavku na uzavření PHASE 0
 | Lockfile | čistý venv z `requirements.lock.txt` z `apps/api` | 18 balíčků; instalace bez chyb; testy projdou |
 | CI backend instalace | `cd apps/api && .venv/bin/python -m pip install -r ../../requirements.lock.txt` | 18 přímých požadavků splněno; bez chyb |
 | CI workflow contract | `yaml.safe_load` + srovnání parsovaných jobů s `HEAD` | 3 joby; frontend/docker bez změny; cache path `requirements.lock.txt`; instalace `../../requirements.lock.txt` |
-| Workflow YAML / GitHub Actions | `yaml.safe_load` + run 47867928706 | 3 jobs, 7/5/3 steps; run passed |
+| Workflow YAML / GitHub Actions | `yaml.safe_load` + final run 47881621814 (and earlier 47867928706) | 3 jobs, 7/5/3 steps; both runs passed |
 
 ## 4. Co není ověřené / blokované
 
-- **GitHub Actions:** run 47867928706 (commit ef178f2) prošel; frontend/docker joby byly spuštěny a úspěšné. Tento report update je docs-only.
+- **GitHub Actions:** final run 47881621814 (commit `5ed4288`) prošel všechny joby; předchozí run 47867928706 (`ef178f2`) prošel pro CI fix. Žádné blokování.
 - **Docker daemon:** lokálně není dostupný (`permission denied ... /var/run/docker.sock`), proto podman. `docker compose up` nebyl spuštěn; `docker compose config` je ověřen. Image byl build/run podmanem.
-- **PostgreSQL 17 v CI:** GitHub backend job měl service `postgres:17-alpine`; ten běžel v runu 47867928706 a migrační test prošel. Lokálně navíc použité Podman 17 a dřívější `pgserver` 16.2.
+- **PostgreSQL 17 v CI:** GitHub backend job měl service `postgres:17-alpine`; ten běžel i ve finálním runu 47881621814 a migrační test prošel (předchozí run 47867928706 také). Lokálně navíc použité Podman 17 a dřívější `pgserver` 16.2.
 - **NEXUS:** žádné změny; vše proběhlo lokálně.
 - **Produkční nasazení:** nebylo děláno; konfigurace je připravená, ale není migrace do produkce.
 - **API `count`:** je počet vrácených řádků, ne celkový; při >100 modelech chybí paginace.
@@ -187,7 +190,7 @@ Tato sekce obsahuje tři zbývající nálezy z požadavku na uzavření PHASE 0
 
 ## 5. Doporučení a další kroky
 
-1. Změny byly odeslány na GitHub; první CI run 47867928706 prošel všechny joby. Tento report update je docs-only.
+1. Změny byly odeslány na GitHub; finální run 47881621814 (commit `5ed4288`) prošel všechny joby; předchozí run 47867928706 (`ef178f2`) prošel pro CI fix.
 2. Před produkčním nasazením: nastavit `SECRET_KEY`/`POSTGRES_PASSWORD` v secret manageru, `CORS_ORIGINS` explicitně, `RUN_MIGRATIONS` přes jednorázovou migration job, přidat reverse proxy/WAF a rate limiting.
 3. Přidat paginaci/total pro `/api/models` a rozhodnout, zda `count` zůstává page size.
 4. Přidat Playwright E2E pro `/` a `/explore` a contract testy pro `/api/models`.
@@ -195,4 +198,4 @@ Tato sekce obsahuje tři zbývající nálezy z požadavku na uzavření PHASE 0
 
 ## 6. Závěr
 
-Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. CI install path je opravený a lokálně ověřený; GitHub Actions run 47867928706 prošel. Zbyly dokumentovaná omezení (lokální Docker daemon, produkční nasazení, chybějící E2E/contract testy) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.
+Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. CI install path je opravený a lokálně ověřený; GitHub Actions final run 47881621814 (commit `5ed4288`) prošel (předchozí run 47867928706 pro CI fix). Zbyly dokumentovaná omezení (lokální Docker daemon, produkční nasazení, chybějící E2E/contract testy) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.
