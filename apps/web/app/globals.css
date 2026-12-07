@@ -1,31 +1,51 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root {
-  --bg: #0B0D10;
-  --bg-secondary: #11151A;
-  --surface: #171C22;
-  --elevated: #1D242C;
-  --text: #F1F4F7;
-  --text-secondary: #98A3AF;
-  --border: #29313A;
-  --accent: #65A9FF;
+  --bg: #0b0d10;
+  --bg-secondary: #11151a;
+  --surface: #171c22;
+  --elevated: #1d242c;
+  --text: #f1f4f7;
+  --text-secondary: #98a3af;
+  --border: #29313a;
+  --accent: #65a9ff;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
 }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: var(--bg-secondary); }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
 
-::selection { background: var(--accent); color: #0B0D10; }
+::selection {
+  background: var(--accent);
+  color: #0b0d10;
+}
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
