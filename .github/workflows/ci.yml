@@ -1,0 +1,162 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: formnexa
+          POSTGRES_USER: formnexa
+          POSTGRES_PASSWORD: ci12345
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U formnexa -d formnexa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+
+      - name: Install dependencies from the lockfile
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.lock.txt
+
+      - name: Run backend tests (SQLite)
+        run: python -m pytest -q
+
+      - name: Run PostgreSQL migration test
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://formnexa:ci12345@localhost:5432/formnexa
+        run: python -m pytest -q -m postgres
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Production build
+        run: npm run build
+
+      - name: Check production homepage
+        run: |
+          set -euo pipefail
+          npx next start -p 3000 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              break
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:3000/ -o /tmp/home.html
+          grep -q "Objevujte 3D modely" /tmp/home.html
+          grep -q 'action="/explore"' /tmp/home.html
+          grep -q 'method="get"' /tmp/home.html
+          if grep -q "Tisíce" /tmp/home.html; then
+            echo "Unexpected fake model count in homepage"
+            exit 1
+          fi
+          if ! grep -q 'href="[^"]*\.css' /tmp/home.html; then
+            echo "No stylesheet found in homepage HTML"
+            exit 1
+          fi
+
+  docker:
+    name: Docker (API image)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: formnexa
+          POSTGRES_USER: formnexa
+          POSTGRES_PASSWORD: ci12345
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U formnexa -d formnexa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -t formnexa-api:ci -f infrastructure/docker/Dockerfile.api .
+
+      - name: Run API against PostgreSQL and verify health and data
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name fnx-api --network host \
+            -e APP_ENV=production \
+            -e SECRET_KEY=ci-0123456789abcdef0123456789abcdef \
+            -e DATABASE_URL=postgresql+psycopg://formnexa:ci12345@127.0.0.1:5432/formnexa \
+            -e CORS_ORIGINS=http://localhost:3000 \
+            -e RUN_MIGRATIONS=true \
+            formnexa-api:ci
+
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/healthz >/tmp/health.json 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          if ! curl -fsS http://127.0.0.1:8000/healthz >/tmp/health.json 2>/dev/null; then
+            echo "API did not become healthy; container logs:"
+            docker logs fnx-api
+            exit 1
+          fi
+
+          cat /tmp/health.json
+          echo
+          curl -fsS http://127.0.0.1:8000/api/models -o /tmp/models.json
+          grep -q '"count": *4' /tmp/models.json
+          grep -q 'smart-lock' /tmp/models.json
