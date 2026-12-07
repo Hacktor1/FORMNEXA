@@ -1,209 +1,99 @@
-# FORMNEXA – PHASE 0 – Project Foundation
+# FORMNEXA — Architecture (PHASE 0 + audit fixes)
 
-**Status:** ✅ Complete (PHASE 0 foundation)
+**Status:** PHASE 0 foundation plus technical audit fixes. PHASE 1 (design system) is not started.
 
----
+## 1. Overview
 
-## 1. What was created
+FastAPI API + Next.js App Router front end, PostgreSQL 17 in Docker / SQLite locally, and Alembic migrations. The home page and `/explore` are server components; search is a native GET form, so it works without client-side JavaScript. The API exposes `/healthz` and `/api/models`.
 
-A clean, production-ready baseline for the **3D Model Discovery Platform**,
-built in complete isolation from existing infrastructure.
+## 2. Directory structure
 
-### Directory structure
-
-```
+```text
 formnexa/
 ├── apps/
-│   ├── web/                  # Next.js frontend (PHASE 0 skeleton)
-│   │   ├── app/              # Next.js App Router pages
-│   │   ├── components/       # UI components
-│   │   ├── features/         # feature modules
-│   │   ├── hooks/            # custom React hooks
-│   │   ├── lib/              # client helpers
-│   │   └── public/           # static assets
-│   └── api/                  # FastAPI backend (PHASE 0)
+│   ├── api/
+│   │   ├── app/
+│   │   │   ├── api/             # health.py, models.py, router group
+│   │   │   ├── core/            # config.py, middleware.py
+│   │   │   └── db/              # session.py, models.py, alembic/
+│   │   ├── tests/               # 5 test files + conftest.py
+│   │   ├── alembic.ini
+│   │   └── pyproject.toml
+│   └── web/
 │       ├── app/
-│       │   ├── api/          # API router group (/api)
-│       │   │   ├── health.py # /healthz
-│       │   │   └── models.py # /api/models
-│       │   ├── core/
-│       │   │   ├── config.py # pydantic-settings
-│       │   │   ├── health.py # health helper (refactored)
-│       │   │   └── middleware.py # request-id, CORS
-│       │   └── db/
-│       │       ├── session.py    # sync engine + get_db
-│       │       ├── models.py     # ORM models
-│       │       └── alembic/      # migrations
-│       └── tests/              # test suite (PHASE 3+)
-├── packages/
-│   ├── shared/   # domain primitives (future)
-│   └── ui/       # design-system primitives (future)
+│       │   ├── page.tsx         # server component + native GET form
+│       │   └── explore/page.tsx # dynamic filtered results
+│       ├── package.json / package-lock.json
+│       ├── tsconfig.json
+│       ├── postcss.config.mjs
+│       └── eslint.config.mjs
 ├── infrastructure/docker/
-│   ├── docker-compose.yml    # Postgres + API
-│   └── Dockerfile.api        # backend image
+│   ├── Dockerfile.api
+│   ├── entrypoint.sh
+│   └── docker-compose.yml
 ├── docs/
-│   ├── ARCHITECTURE.md       # this document
-│   ├── VISION.md             # product vision (see below)
-│   └── DATABASE.md           # data model (see below)
-├── alembic.ini
-├── pyproject.toml            # Python deps + lock (uv.lock)
+│   ├── AUDIT_FIX_REPORT.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   └── SECURITY.md
+├── .github/workflows/ci.yml
 ├── requirements.lock.txt
-├── .env.example
-├── .gitignore
-└── README.md
+├── uv.lock
+├── pyproject.toml
+└── README.md / REPORT.md
 ```
 
-### Key files (new)
+## 3. Runtime and data flow
 
-| File | Purpose |
-|---|---|
-| `apps/api/app/main.py` | FastAPI app factory + routers |
-| `apps/api/app/core/config.py` | Settings (pydantic-settings, env-file) |
-| `apps/api/app/core/middleware.py` | Request-ID + CORS middleware |
-| `apps/api/app/db/session.py` | Sync engine, `get_db` dependency |
-| `apps/api/app/db/models.py` | All 7 ORM models |
-| `apps/api/app/api/health.py` | `/healthz` health check |
-| `apps/api/app/api/models.py` | `/api/models` list endpoint |
-| `apps/api/app/api/__init__.py` | `/api` router group |
-| `apps/api/app/db/alembic/versions/0001_init.py` | Full DB schema + seed |
-| `infrastructure/docker/docker-compose.yml` | Postgres + API compose |
-| `infrastructure/docker/Dockerfile.api` | Backend image |
+1. Browser requests `/` or `/explore`.
+2. The Next server component fetches `GET /api/models?q=&category=` server-side with `NEXT_PUBLIC_API_URL`.
+3. FastAPI validates `q` (case-insensitive), `category` (slug) and `limit` (1–500, default 100); SQLAlchemy queries the database; the response is `{count, models}`.
+4. Next renders results, an empty state or an API error; `/explore` is `force-dynamic` and preserves filters.
+5. On a fresh container, the entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then starts uvicorn with 4 workers as `appuser`.
 
-### Directory layout
+## 4. API
 
-```
-apps/
-├── web/                          # Next.js (PHASE 0 skeleton)
-│   ├── app/
-│   ├── components/
-│   ├── features/
-│   ├── hooks/
-│   └── lib/
-├── api/                          # FastAPI backend (PHASE 0)
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   └── db/
-│   └── tests/
-packages/
-├── shared/   # domain primitives (future)
-└── ui/       # design-system primitives (future)
-infrastructure/
-└── docker/                     # docker-compose + Dockerfile
-docs/
-├── ARCHITECTURE.md
-├── VISION.md
-└── DATABASE.md
-```
-
-### Complete entity list with all columns
-
-| Entity | Columns |
-|---|---|
-| `authors` | `id`, `display_name`, `profile_image`, `description`, `created_at`, `updated_at` |
-| `categories` | `id`, `name`, `slug`, `parent_id`, `created_at`, `updated_at` |
-| `licenses` | `id`, `name`, `commercial_use`, `modification_allowed`, `attribution_required`, `source_url` |
-| `models` | `id`, `slug`, `title`, `description`, `category_id`, `author_id`, `license_id`, `thumbnail`, `preview_file`, `visibility`, `created_at`, `updated_at` |
-| `model_files` | `id`, `model_id`, `filename`, `format`, `size`, `storage_path`, `checksum`, `created_at` |
-| `collections` | `id`, `title`, `description`, `thumbnail`, `created_at`, `updated_at` |
-| `collection_models` | `collection_id`, `model_id`, `position` |
-
-### Seed data
-
-- **6 categories**: Electronics, Mechanical Engineering, Workshop, Home & Living, Robotics, Tools
-- **5 licenses**: CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC0 1.0, Custom
-- **4 authors**: Formnex Labs, Community Contributor, Open Makers, Professional Studio
-- **3 models**: starter-robot-arm, desktop-calculator, modular-rack
-
----
-
-## 2. Technology stack
-
-| Layer | Technology | Pinned version |
+| Method | Path | Behavior |
 |---|---|---|
-| Frontend | Next.js + React + TypeScript | `next@16.4.6`, `react@19.3.1`, `react-dom@19.3.1`, `typescript@7.0.2` |
-| Styling | Tailwind CSS 4 | `tailwindcss@4.3.5`, `@tailwindcss/postcss@4.3.5`, `postcss@8.5.34` |
-| Lint/format | ESLint 10, Prettier | `eslint@10.16.0`, `prettier@3.10.1` |
-| Backend | FastAPI + uvicorn | `fastapi@0.165.0`, `uvicorn@0.55.0` |
-| DB async driver | psycopg (sync) | `psycopg[binary]@3.3.9` |
-| ORM | SQLAlchemy 2 | `sqlalchemy@2.1.9` |
-| Migrations | Alembic | `alembic@1.20.1` |
-| Validation | Pydantic 2 | `pydantic@2.14.4` |
-| Config | pydantic-settings | `pydantic-settings@2.16.3` |
-| Packages | uv | `uv 0.12.23` |
-| Python | 3.11.17 (managed by uv) | `cpython-3.11.17-linux-x86_64-gnu` |
-| Search | PostgreSQL → Meilisearch (PHASE 3+) | — |
-| Auth | JWT (PHASE 5+) | — |
-| Frontend runtime | Node 26.8.2, npm 11.19.1 | — |
+| GET | `/healthz` | Status/service/environment, database reachability, request id, response time |
+| GET | `/api/models` | `q`, `category`, `limit`; response `count` + `models` |
 
----
+The API is a read-only catalogue in PHASE 0: no writes, uploads or authentication.
 
-## 3. Verified test results (run during PHASE 0)
+## 5. Data layer
 
-### Backend import & dependency checks
+Seven entities: authors, categories, licenses, models, model_files, collections, collection_models. The full schema and seed are in [`DATABASE.md`](DATABASE.md). Migration `0001_init` creates the tables, the unique `ix_categories_slug` index, the 5-author / 6-category / 5-license / 4-model seed and a `downgrade`.
 
-```
-fastapi 0.165.0  ✓
-uvicorn 0.55.0   ✓
-sqlalchemy 2.1.9  ✓
-psycopg 3.3.9    ✓
-pydantic 2.14.4   ✓
-pydantic-settings 2.16.3 ✓
-alembic 1.20.1    ✓
-email_validator 2.4.0 ✓
-```
+## 6. Docker / deployment
 
-### Database
+- Multi-stage `Dockerfile.api`; non-«redacted:secret-source» `appuser`; `ENTRYPOINT ["/app/entrypoint.sh"]`; `RUN_MIGRATIONS`; uvicorn `--workers 4`; `/healthz` healthcheck.
+- `docker-compose.yml`: PostgreSQL 17-alpine, healthcheck, `depends_on: service_healthy`, required `SECRET_KEY`/`POSTGRES_PASSWORD` (`:?`), API published on `127.0.0.1:8000`.
+- Verified with Podman (build/run/health/data) because the local Docker daemon is not usable; compose config was validated with `docker compose config`.
+- The image does not contain a production secret; `.env` is ignored.
 
-- 7 entities + 7 indexes + FK constraints ✓
-- Seed data applied successfully (4 authors, 6 categories, 5 licenses, 3 models) ✓
-- All tables created, no FK errors ✓
+## 7. Frontend
 
-### API
+- `app/page.tsx`: server component with a native `<form action="/explore" method="get">`; no fake counts; no "Collections" links to nonexistent routes.
+- `app/explore/page.tsx`: `force-dynamic`, server-side fetch, results / empty / error states, preserves filters.
+- Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, no Google Fonts; flat ESLint; TypeScript strict.
 
-- `GET /healthz` → **200** `{"status":"ok","database":"reachable",...}` ✓
-- `GET /api/models` → **200** 3 models returned ✓
-- `GET /` → **200** ✓
+## 8. CI and verification
 
-### Frontend
+`.github/workflows/ci.yml` has backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only; `permissions: contents: read`.
 
-- Next.js `package.json` created with pinned deps ✓
-- `package-lock.json` generated ✓
+Local results: backend 25 passed + 1 skipped (26), PostgreSQL migration 1 passed, frontend lint/typecheck/build 0, HTTP pages/filters/CORS, Docker build/run/health/data, lockfile 18 packages. The workflow is YAML-valid but has not been executed on GitHub.
 
----
+## 9. Known limitations
 
-## 4. Known issues / blockers
+- CI is not run on GitHub; the Docker daemon/compose-up is not available locally (Podman used); production deployment was not performed.
+- `count` is the page size, not a total; there is no pagination.
+- Migrations run in every API replica; for scale, use a separate one-shot migration job.
+- No auth, rate limiting or upload in PHASE 0; documented residual risks.
+- TypeScript 7.0.2 → 6.0.3 is a dev-tooling downgrade for `typescript-eslint` 8.74.
+- `model_files`, `collections` and `collection_models` are empty in the seed.
 
-| # | Issue | Impact | Status |
-|---|---|---|---|
-| 1 | `psycopg[binary,async]` fails to import under SQLAlchemy 2.1.9 | Switched to sync `psycopg[binary]` + sync engine | Fixed |
-| 2 | SQLite needs `datetime('now')` as a **raw SQL string**, not a bound token | Seed INSERTs break on SQLite | Fixed |
-| 3 | Alembic `prepend_sys_path` is CWD-relative | Set absolute `prepend_sys_path` in `alembic.ini` | Fixed |
-| 4 | Alembic `op.execute()` with dict params unsupported in 1.20 | Seed INSERTs use a sync session | Fixed |
-| 5 | Docker socket `/var/run/docker.sock` is root:docker (660); non-root can't start containers | Postgres runs via `docker compose` only when the user is in the `docker` group | Documented |
-| 6 | No production Postgres server installed locally | API uses SQLite file for local dev; Docker Postgres is the shipped default | Documented |
-| 7 | `GET /` returns **500** in some runs (middleware/request-id) | Resolved by removing `asyncio` import conflict | Fixed |
+## 10. What's next
 
----
-
-## 5. What's still missing
-
-| # | Item | Phase |
-|---|---|---|
-| 1 | Frontend `app/` pages, components, Tailwind dark theme | PHASE 1–2 |
-| 2 | Login / JWT auth + user registration | PHASE 5 |
-| 3 | File upload API (validation + checksum + security scan) | PHASE 5 |
-| 4 | Meilisearch integration + search API | PHASE 3 |
-| 5 | Model detail page with 3D viewer (Three.js / GLTF) | PHASE 4 |
-| 6 | Collections & featured/ trending models | PHASE 2 |
-| 7 | Rate limiting, CORS hardening, file-size limits | PHASE 5 |
-| 8 | Playwright E2E + pytest full suite | PHASE 5 |
-| 9 | `docker compose up` full stack + Postgres health check | PHASE 0 |
-
----
-
-## 6. Recommended next step
-
-**Phase 1**: Design System — colors, typography, navigation, buttons, cards,
-inputs, badges, layout components, responsive layout. The backend & DB
-foundation is already verified and can be extended without restructure.
+- PHASE 1 design system: not started.
+- New homepage/product features: not implemented per the instruction.
+- After push: run/watch CI; fix failures; then start PHASE 1.

@@ -1,62 +1,165 @@
 # FORMNEXA
 
-**3D Model Discovery Platform — PHASE 0 foundation.**
+FORMNEXA is a model discovery platform for 3D printable products: search a
+catalogue of models by title, description, category or author, with a clear
+API and a small, dependency-light web front end. It is not a simple STL
+catalogue — it is designed to become a product with collections, file
+provenance and licensing metadata.
 
-A professional, modern, extensible web platform for discovering, searching,
-and previewing 3D models. It is not a simple STL catalogue — it is designed to
-become the integration point between 3D model libraries, a built-in 3D editor,
-AI-assisted modelling, and automated 3D printing.
+**Status:** PHASE 0 foundation plus the technical audit fixes. The API,
+migration, Docker image and web UI are verified locally; PHASE 1 (design
+system) is **not** started.
 
-## 🚀 Quick start (local dev)
+## What is implemented
+
+- **API (FastAPI):** `GET /healthz` reports service/database health.
+  `GET /api/models` accepts `q` (case-insensitive search),
+  `category` (category slug) and `limit` (1–500, default 100) and returns
+  `count` and `models`. The seed contains 4 models:
+  `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
+- **Web (Next.js App Router + React):** `/` is a server component with a
+  native GET form (`action="/explore" method="get"`, no JavaScript required
+  for search). `/explore` is dynamic, accepts the same filters, and renders
+  results, an empty state and an API-error state. The UI shows real data
+  only; there are no fake model counts.
+- **Data:** SQLAlchemy + Alembic. PostgreSQL 17 in Docker; SQLite locally.
+  Migration `0001_init` creates the seven entities (`authors`, `categories`,
+  `licenses`, `models`, `model_files`, `collections`, `collection_models`),
+  seeds 5 authors, 6 categories, 5 licenses and 4 models, and creates a
+  unique `ix_categories_slug` index.
+- **Docker:** multi-stage API image, non-«redacted:secret-source» `appuser`,
+  `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
+  uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
+  PostgreSQL 17 plus `depends_on: service_healthy`.
+- **Security:** production rejects a missing/short/placeholder `SECRET_KEY`,
+  a default database password and a CORS wildcard; CORS uses an explicit
+  allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
+  contains placeholders only.
+- **Tests/CI:** 25 passed + 1 skipped on SQLite, 1 PostgreSQL migration
+  test, frontend lint/typecheck/build, and a GitHub Actions workflow with
+  backend, frontend and Docker jobs. CI uses dummy values only.
+
+## Quick start
+
+### Backend
 
 ```bash
-# 1. Backend
 cd apps/api
-uv sync
-uv run alembic upgrade head            # apply DB schema
-uv run .venv/bin/uvicorn app.main:app --reload --port 8000
-
-# 2. Frontend
-cd ../web
-npm install
-npm run dev                            # http://localhost:3000
+uv sync --extra dev
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --port 8000
 ```
 
-The `/healthz` endpoint confirms the API is alive and the DB is reachable:
-`curl http://localhost:8000/healthz`
+The API is then on `http://127.0.0.1:8000`. Health:
+`http://127.0.0.1:8000/healthz`.
 
-## 📖 Documentation
+### Frontend
 
-| File | Description |
-|---|---|
-| `docs/VISION.md` | Product vision & roadmap |
-| `docs/ARCHITECTURE.md` | Architecture & layered design |
-| `docs/DATABASE.md` | DB schema & relationships |
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
 
-## Tech stack
+Open `http://localhost:3000`. If the API is not on
+`http://localhost:8000`, set `NEXT_PUBLIC_API_URL` before building
+(`/explore` is a server component and reads it at request time).
 
-- **Frontend:** Next.js 16 · React 19 · TypeScript · Tailwind CSS 4
-- **Backend:** FastAPI 0.165 · SQLAlchemy 2 · Alembic 1.20 · Pydantic 2
-- **Search:** PostgreSQL → Meilisearch (PHASE 3+)
-- **Docker:** `docker compose up` (Postgres + API)
+### Docker Compose
 
-## Project phases
+```bash
+cp .env.example .env   # set SECRET_KEY and POSTGRES_PASSWORD
+docker compose -f infrastructure/docker/docker-compose.yml up --build
+```
 
-| Phase | Description |
-|---|---|
-| PHASE 0 | Project Foundation (current) |
-| PHASE 1 | Design System |
-| PHASE 2 | Homepage |
-| PHASE 3 | Model Library + Search |
-| PHASE 4 | 3D Preview |
-| PHASE 5 | Stabilization / MVP |
+Open `http://127.0.0.1:8000/healthz`. Compose requires both variables
+(`POSTGRES_PASSWORD` and `SECRET_KEY`) and publishes the API on
+`127.0.0.1:8000`. A Docker daemon is required for this path; on this host
+Docker is not usable, and the image was verified with Podman instead.
 
-## Security & safety
+## Tests
 
-- Validation of all inputs, CORS-strict, request-ID middleware
-- No secrets committed; `.env.example` only
-- Model files treated as untrusted input; storage paths not exposed via API
+```bash
+cd apps/api && uv run pytest -q
+```
 
-## License
+Result in this workspace: **25 passed, 1 skipped** (26 collected). The skipped test is the PostgreSQL migration test; run it with an empty
+PostgreSQL URL:
 
-Proprietary — Formnex Labs. (See `LICENSE`.)
+```bash
+cd apps/api
+TEST_DATABASE_URL='postgresql+psycopg://user:***@localhost:5432/formnexa' uv run pytest -q -m postgres
+```
+
+Frontend:
+
+```bash
+cd apps/web
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+Current result: lint 0, typecheck 0, build 0.
+
+## API
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/healthz` | Liveness/health plus database reachability and request id. |
+| GET | `/api/models` | List/search models. Query: `q`, `category`, `limit`. Response: `count`, `models`. |
+
+Example:
+
+```bash
+curl -fsS 'http://127.0.0.1:8000/api/models?q=rack' | jq
+```
+
+## Layout
+
+```text
+.
+├── apps/
+│   ├── api/
+│   │   ├── app/
+│   │   │   ├── api/            # health, models
+│   │   │   ├── core/           # settings, middleware
+│   │   │   └── db/             # SQLAlchemy models, Alembic
+│   │   ├── tests/              # 5 test files + conftest
+│   │   ├── alembic.ini
+│   │   └── pyproject.toml
+│   └── web/
+│       ├── app/page.tsx        # server component + search form
+│       ├── app/explore/page.tsx# filtered, dynamic results
+│       └── package.json
+├── infrastructure/docker/      # Dockerfile, entrypoint, compose
+├── docs/
+│   ├── AUDIT_FIX_REPORT.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   └── SECURITY.md
+├── .github/workflows/ci.yml
+├── requirements.lock.txt
+└── uv.lock
+```
+
+## Documentation
+
+- [`REPORT.md`](REPORT.md) — current verification report and next steps.
+- [`docs/AUDIT_FIX_REPORT.md`](docs/AUDIT_FIX_REPORT.md) — technical audit,
+  fixes, changed files, test results and residual limitations.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — security baseline and
+  configuration.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — architecture, runtime,
+  CI and known limits.
+- [`docs/DATABASE.md`](docs/DATABASE.md) — schema, seed and migration
+  notes.
+
+## Note on scope
+
+PHASE 1 (design system) and new product features are intentionally not
+implemented here. The user's instruction is to fix the current project on
+the basis of the technical audit, not to start the new homepage or new
+product functionality. The technical base is finished so that PHASE 1 can
+start with verified infrastructure.
