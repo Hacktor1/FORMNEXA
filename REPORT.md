@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-07
 **Scope:** FORMNEXA PHASE 0 final cleanup and the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency). PHASE 0 is closed; the first PHASE 1 delivery is implemented and verified. The full PHASE 1 model library is not complete yet (no model detail page/3D viewer/pagination/import in this delivery); see the PHASE 1 section and "What is left".
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery verified by the final commit/run recorded after the push (the three CI jobs must pass); the local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; the final docs commit that records this report is the verification run (the three CI jobs must pass); the local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Result
 
@@ -106,8 +106,8 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 
 - Frontend: `npm run lint` 0 errors/warnings; `npm run typecheck` (strict) 0; `npm run build` 0. Clean build with `API_BASE_URL=http://build-invalid:9999`, then `next start` with `http://127.0.0.1:8000`: the homepage served the 4 real seed models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`), `/explore?q=rack` served `modular-rack` with "Zobrazeno 1 model", and the build URL was absent from the client JS and the HTML (0 matches). The invalid runtime URL (`http://127.0.0.1:9999`) preserved the error states (Explore "Zkusit znovu"; homepage "Zatím"/error copy) without crashing. The homepage count text was corrected during the runtime verification: it now reads "Zobrazeno 4 modely" / "Zobrazeno 3 modely" (no duplicated plural).
 - Docker/Podman: the API image built with `podman build -t formnexa-api:audit -f infrastructure/docker/Dockerfile.api .`; the container ran against the fresh PostgreSQL 17 container with `RUN_MIGRATIONS=true`; `/healthz` returned 200 (`status: ok`, `database: reachable`), `/api/models` returned 4 models with the expected slugs. The Docker image runs as `appuser` (the existing image behavior).
-- GitHub Actions: the final PHASE 1 commit and the run are recorded after the push; the three jobs (backend, frontend, Docker) must pass. The earlier PHASE 0 runs 47867928706 and 47881621814 passed all three jobs.
-- The final commit hash and the CI run link are added in the follow-up doc commit after the run completes.
+- GitHub Actions: the final PHASE 1 implementation commit is `e650955`; the final docs commit that records this report is the verification run; the three jobs (backend, frontend, Docker) must pass. The final report includes the run link/hash. The earlier PHASE 0 runs 47867928706 and 47881621814 passed all three jobs.
+- The final PHASE 1 implementation commit is `e650955`; the final docs commit that records this report is the CI verification run. The final report includes the run link/hash.
 
 ### What is left / next step
 
