@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-07
 **Scope:** current FORMNEXA project, technical audit fixes, no new homepage or product features. PHASE 1 is not started.
-**Status:** technical base verified locally. CI is not executed on GitHub yet; Docker daemon/compose-up and production deployment are not available/performed in this environment. See "Not verified" below.
+**Status:** technical base verified locally and on GitHub: run 47867928706 (commit ef178f2) passed all jobs. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See "Not verified" below.
 
 ## Result
 
@@ -23,7 +23,7 @@
 | Docker negative tests | missing/short/placeholder `SECRET_KEY`, default DB password, CORS `*` | all exit 1 with a clear error |
 | Compose config | `docker compose config` | errors when `SECRET_KEY`/`POSTGRES_PASSWORD` are missing; correct `DATABASE_URL`/`RUN_MIGRATIONS` with values |
 | Lockfile | clean venv from `requirements.lock.txt` | 18 packages; backend tests pass |
-| CI workflow | YAML parse; 3 jobs, 7/5/3 steps | valid syntax; GitHub Actions not run locally |
+| CI workflow | YAML parse; 3 jobs, 7/5/3 steps; GitHub Actions run 47867928706 (ef178f2) | valid syntax; all three jobs passed |
 | CI backend install | `cd apps/api && pip install -r ../../requirements.lock.txt` | 18 direct lockfile requirements satisfied; no errors |
 | CI workflow contract | `yaml.safe_load` + parsed job comparison vs `HEAD` | 3 jobs; frontend/docker unchanged; cache path repo-relative; install path fixed |
 
@@ -46,12 +46,13 @@
 | Parsed job comparison against `HEAD:.github/workflows/ci.yml` | `frontend unchanged: True`; `docker unchanged: True` |
 | `git diff --check` | clean |
 | Case-insensitive search for `multi[- ]stage` | 0 remaining claims after the README/SECURITY/ARCHITECTURE updates |
+| GitHub Actions run 47867928706 (commit ef178f2) | **success** — backend, frontend and Docker jobs all passed; <https://github.com/Hacktor1/FORMNEXA/actions/runs/47867928706> |
 
-### Not verified / blocked
+### CI result and remaining notes
 
-- **GitHub Actions:** not run in this verification. The workflow is YAML-valid and the backend job contract is correct, but there is no GitHub runner result; do not treat CI as green.
-- **Frontend/Docker CI jobs:** the workflow job definitions were compared as unchanged, but their GitHub jobs were not executed; the earlier local frontend/Docker checks are not a substitute for a runner run.
-- **GitHub PostgreSQL service:** the migration test used a local Podman `postgres:17-alpine`; the GitHub service container was not executed.
+- **GitHub Actions:** run 47867928706 (commit ef178f2) passed: backend, frontend and Docker jobs all succeeded. This report update is docs-only and does not change the workflow.
+- **Frontend/Docker CI jobs:** executed and passed in run 47867928706; the workflow job definitions were also compared as unchanged against HEAD.
+- **PostgreSQL service:** the GitHub backend job ran its `postgres:17-alpine` service and the migration test passed in run 47867928706; the local Podman `postgres:17-alpine` run is a separate local check.
 
 ## What was changed
 
@@ -59,7 +60,7 @@
 - **Tests:** 5 test files + `conftest.py` for health, database/seeds, API search/filter, security guards/CORS and migrations (SQLite from another cwd, downgrade/reupgrade, PostgreSQL marker); `pythonpath = ["."]` fixes `uv run pytest`.
 - **Frontend:** server-rendered home with a native GET form; new dynamic `/explore` with `q`/`category`, results, empty and API-error states; corrected Czech text; removed fake counts and nonexistent "Collections" links; removed `next/font/google`; Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, fixed invalid selector; flat ESLint config; TypeScript 6.0.3 + `typescript-eslint` 8.74.0 (TS 7.0 is not supported by the pinned ESLint stack).
 - **CI:** `.github/workflows/ci.yml` with backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only, no production secrets, `permissions: contents: read`.
-- **CI fix:** backend install path corrected to `../../requirements.lock.txt`; `cache-dependency-path` verified as repo-relative `requirements.lock.txt` and left unchanged; no other workflow or PostgreSQL changes.
+- **CI fix:** backend install path corrected to `../../requirements.lock.txt`; `cache-dependency-path` verified as repo-relative `requirements.lock.txt` and left unchanged; no other workflow or PostgreSQL changes. GitHub Actions run 47867928706 passed for the fix commit.
 - **Docs:** `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, new `docs/SECURITY.md`, new `docs/AUDIT_FIX_REPORT.md` with per-finding original state, fix, files, test result and remaining issues.
 - **Docs accuracy:** `README.md`, `docs/SECURITY.md` and `docs/ARCHITECTURE.md` now state the single-stage Dockerfile (no build stage); the Dockerfile was not changed.
 
@@ -73,9 +74,9 @@
 
 ## Not verified / blocked
 
-- **GitHub Actions:** the workflow is syntactically valid, but no GitHub runner is available here. This verification did not execute or check a run; the first push will run it, and I cannot claim CI passed.
+- **GitHub Actions:** the code fix commit ef178f2 was pushed; run 47867928706 passed all three jobs. This report update is docs-only.
 - **Docker daemon / `docker compose up`:** the Docker daemon is not accessible locally, so the image was built/run with Podman and compose was validated with `docker compose config`, not `up`.
-- **CI Docker job:** not run on GitHub; local equivalent is Podman + PostgreSQL 17. The workflow's Docker job was compared as unchanged, not executed.
+- **CI Docker job:** ran and passed on GitHub in run 47867928706; the local Docker daemon is still unavailable, so the local image checks use Podman + PostgreSQL 17.
 - **Production deployment:** not performed. The configuration is ready for secret injection and a migration job.
 - **`count` semantics:** `/api/models` returns up to `limit` (default 100) rows; `count` is the number in the response, not a total. Add pagination/total when the catalogue grows.
 - **Migrations on replicas:** the entrypoint runs `alembic upgrade head` in each API container. For multiple replicas, run migrations as a separate one-shot job with a lock.
@@ -90,9 +91,9 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 - **PHASE 1 (design system):** not started, per the explicit instruction to stop after the technical base is verified.
 - **New homepage/product features:** not implemented, per the instruction to fix the current project rather than start a new homepage.
-- **After push:** watch the first GitHub Actions run; fix any job failure from the logs. Only then start PHASE 1.
+- **After push:** the first GitHub Actions run (47867928706) passed with no job failures; the report update is docs-only. Only then start PHASE 1.
 - **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added.
 
 ## Next step
 
-Push the commit(s) to `origin` (`Hacktor1/FORMNEXA`, branch `main`) and verify the GitHub Actions results. Do not start PHASE 1 until the technical base is confirmed by CI.
+The code fix commit ef178f2 was pushed to `main`; GitHub Actions run 47867928706 passed all three jobs. This report update is docs-only. Do not start PHASE 1 until the technical base is confirmed by CI (it is).

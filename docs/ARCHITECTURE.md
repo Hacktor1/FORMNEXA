@@ -81,11 +81,11 @@ Seven entities: authors, categories, licenses, models, model_files, collections,
 
 `.github/workflows/ci.yml` has backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only; `permissions: contents: read`.
 
-Local results: backend 25 passed + 1 skipped (26), PostgreSQL migration 1 passed, frontend lint/typecheck/build 0, HTTP pages/filters/CORS, Docker build/run/health/data, lockfile 18 packages. The workflow is YAML-valid but has not been executed on GitHub.
+Local results: backend 25 passed + 1 skipped (26), PostgreSQL migration 1 passed, frontend lint/typecheck/build 0, HTTP pages/filters/CORS, Docker build/run/health/data, lockfile 18 packages. The workflow is YAML-valid; GitHub Actions run 47867928706 (commit ef178f2) passed.
 
 ## 9. Known limitations
 
-- CI is not run on GitHub; the Docker daemon/compose-up is not available locally (Podman used); production deployment was not performed.
+- CI ran on GitHub (run 47867928706) and passed; the local Docker daemon/compose-up is not available (Podman used); production deployment was not performed.
 - `count` is the page size, not a total; there is no pagination.
 - Migrations run in every API replica; for scale, use a separate one-shot migration job.
 - No auth, rate limiting or upload in PHASE 0; documented residual risks.

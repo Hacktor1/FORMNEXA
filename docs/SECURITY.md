@@ -108,6 +108,5 @@ because an empty value would silently create an insecure configuration.
 
 The baseline was verified with SQLite (25 passed + 1 skipped), PostgreSQL
 via `pgserver` (1 PostgreSQL migration test passed), a PostgreSQL 17
-container, and the API image built/running under Podman. GitHub Actions
-itself has not been executed in this environment; the workflow is
-syntactically valid and uses no production secrets.
+container, and the API image built/running under Podman. GitHub Actions run 47867928706 (commit ef178f2) passed; the workflow
+is syntactically valid and uses no production secrets.

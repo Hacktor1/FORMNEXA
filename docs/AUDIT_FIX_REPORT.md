@@ -18,7 +18,7 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 | Bezpečnost | produkční placeholdery, default DB heslo, CORS `*` | guardy v `config.py`, CORS allow-list, `.env.example` bez reálných hodnot, `.env` ignorován | 5 negativních kontejnerových testů exit 1, CORS allow/deny |
 | Frontend | client page, `onSubmit`, smyšlené počty, chybějící `/explore`, chyby češtiny, `next/font/google` | server component, native GET formulář, `/explore`, API + stavy chyby/prázdno, texty, systémový font | HTTP 200, filtry, prázdný stav, API down/up, bez Google Fonts, CSS |
 | Tailwind/ESLint/TS | chyběl postcss config, `globals.css` neimportován, neplatný selektor, bez ESLint flat config | postcss, import, `:«redacted:secret-source»`, `eslint.config.mjs`, TypeScript 6.0.3 | lint 0, typecheck 0, build 0, CSS 20 353 B |
-| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů, `pythonpath`, workflow 3 jobs | 25 passed + 1 skipped, PostgreSQL test 1 passed; workflow validní, GitHub Actions ještě nevyhrál |
+| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů, `pythonpath`, workflow 3 jobs | 25 passed + 1 skipped, PostgreSQL test 1 passed; workflow validní, GitHub Actions run 47867928706 (ef178f2) prošel |
 | Dokumentace | staré čísla/stratigrafie, chyběla `SECURITY.md` | `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, nový `docs/SECURITY.md`, tento report | dokumentace odpovídá kódu |
 
 ## 2. Findings
@@ -87,7 +87,7 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 - **Oprava:** `apps/api/tests/` (5 testovacích souborů + `conftest.py`): health, databáze/seedy, API search/filter, bezpečnostní guardy a CORS, migrace (SQLite z jiného cwd, downgrade/reupgrade, PostgreSQL marker). Přidáno `pythonpath = ["."]` v `pyproject.toml`. `.github/workflows/ci.yml` má 3 jobs: backend (SQLite + PostgreSQL migrace), frontend (`npm ci`, lint, typecheck, build, curl `/`, grep bez „Tisíce“/bez chybného formuláře) a Docker (build image, PostgreSQL 17, start, health, `/api/models` count 4 a `smart-lock`). Používají se dummy hodnoty, žádné produkční tajemství; `permissions: contents: read`.
 - **Změněné soubory:** `apps/api/tests/` (nové testy + `conftest.py`), `apps/api/pyproject.toml`, `.github/workflows/ci.yml` (nový).
 - **Ověření:** `uv run pytest -q` → 25 passed, 1 skipped (26); PostgreSQL marker 1 passed; `npm ci`/lint/typecheck/build 0; frontend HTTP 200 a filtry; Docker image build/run/health/data; CORS allow/deny; YAML workflow validní (3 jobs).
-- **Zůstává:** GitHub Actions není lokálně spustitelný, proto workflow zatím neproběhl; chybí Playwright E2E a contract testy; Docker job v CI není potvrzený lokálním GitHub runem.
+- **Zůstává:** GitHub Actions není lokálně spustitelný, ale workflow byl spuštěn na GitHub a run 47867928706 prošel; chybí Playwright E2E a contract testy.
 
 ### 2.9 Oprava backend CI a dokumentace (2026-12-07)
 
@@ -101,7 +101,7 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
   - `yaml.safe_load` na `ci.yml` → 3 joby (backend, frontend, docker); srovnání parsovaných jobů s `HEAD:.github/workflows/ci.yml`: `frontend unchanged: True`, `docker unchanged: True`; `cache-dependency-path` je `requirements.lock.txt`; instalace je `pip install -r ../../requirements.lock.txt`.
   - `git diff --check` → čisté.
   - Hledání `(?i)multi[- ]stage` → 0 zbývajících tvrzení po úpravách README/SECURITY/ARCHITECTURE.
-- **Zůstává:** GitHub Actions není spuštěný; workflow je YAML-validní, ale chybí výsledek runneru. Joby frontend/docker jsou v workflow beze změny, ale jejich GitHub joby nebyly spuštěny. PostgreSQL 17 test běžel lokálně v Podmanu, ne v GitHub service. Na NEXUS nebyly provedeny žádné změny.
+- **Zůstává:** GitHub Actions run 47867928706 (ef178f2) prošel; frontend/docker joby se spustily a prošly. PostgreSQL 17 test běžel lokalitně v Podmanu a v rámci GitHub service v runu. Na NEXUS nebyly provedeny žádné změny.
 
 ## 3. Ověřovací matice
 
@@ -123,13 +123,13 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 | Lockfile | čistý venv z `requirements.lock.txt` z `apps/api` | 18 balíčků; instalace bez chyb; testy projdou |
 | CI backend instalace | `cd apps/api && .venv/bin/python -m pip install -r ../../requirements.lock.txt` | 18 přímých požadavků splněno; bez chyb |
 | CI workflow contract | `yaml.safe_load` + srovnání parsovaných jobů s `HEAD` | 3 joby; frontend/docker bez změny; cache path `requirements.lock.txt`; instalace `../../requirements.lock.txt` |
-| Workflow YAML | `yaml.safe_load` | 3 jobs, 7/5/3 steps; GitHub Actions nespuštěn |
+| Workflow YAML / GitHub Actions | `yaml.safe_load` + run 47867928706 | 3 jobs, 7/5/3 steps; run passed |
 
 ## 4. Co není ověřené / blokované
 
-- **GitHub Actions:** workflow je validní, ale není spuštěn na runneru; nelze tvrdit, že CI prošlo. První push jej spustí; tento postup neprovedl ani neověřil runner run. Joby frontend/docker jsou v workflow beze změny, ale jejich GitHub joby nebyly spuštěny.
+- **GitHub Actions:** run 47867928706 (commit ef178f2) prošel; frontend/docker joby byly spuštěny a úspěšné. Tento report update je docs-only.
 - **Docker daemon:** lokálně není dostupný (`permission denied ... /var/run/docker.sock`), proto podman. `docker compose up` nebyl spuštěn; `docker compose config` je ověřen. Image byl build/run podmanem.
-- **PostgreSQL 17 v CI:** lokálně PostgreSQL 17 v Podmanu pro migrační test a dřívější `pgserver` 16.2; skutečný CI runner s `postgres:17-alpine` nebyl spuštěn.
+- **PostgreSQL 17 v CI:** GitHub backend job měl service `postgres:17-alpine`; ten běžel v runu 47867928706 a migrační test prošel. Lokálně navíc použité Podman 17 a dřívější `pgserver` 16.2.
 - **NEXUS:** žádné změny; vše proběhlo lokálně.
 - **Produkční nasazení:** nebylo děláno; konfigurace je připravená, ale není migrace do produkce.
 - **API `count`:** je počet vrácených řádků, ne celkový; při >100 modelech chybí paginace.
@@ -138,7 +138,7 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 
 ## 5. Doporučení a další kroky
 
-1. Poslat změny na GitHub a ověřit první CI run; pokud některý job padne, opravit podle logu.
+1. Změny byly odeslány na GitHub; první CI run 47867928706 prošel všechny joby. Tento report update je docs-only.
 2. Před produkčním nasazením: nastavit `SECRET_KEY`/`POSTGRES_PASSWORD` v secret manageru, `CORS_ORIGINS` explicitně, `RUN_MIGRATIONS` přes jednorázovou migration job, přidat reverse proxy/WAF a rate limiting.
 3. Přidat paginaci/total pro `/api/models` a rozhodnout, zda `count` zůstává page size.
 4. Přidat Playwright E2E pro `/` a `/explore` a contract testy pro `/api/models`.
@@ -146,4 +146,4 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 
 ## 6. Závěr
 
-Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. CI install path je opravený a lokálně ověřený; GitHub Actions zatím není spuštěný. Zbyly dokumentovaná omezení (CI na GitHubu, lokální Docker daemon, produkční nasazení) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.
+Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. CI install path je opravený a lokálně ověřený; GitHub Actions run 47867928706 prošel. Zbyly dokumentovaná omezení (lokální Docker daemon, produkční nasazení, chybějící E2E/contract testy) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.
