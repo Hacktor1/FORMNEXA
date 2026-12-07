@@ -1,192 +1,243 @@
 import Link from "next/link";
+import { CategoryCard } from "../components/categories/category-card";
+import { ModelCard } from "../components/cards/model-card";
+import { SearchBar } from "../components/search/search-bar";
+import { fetchModels, type ModelsResponse } from "../lib/api";
+import { CATEGORIES } from "../lib/categories";
+import { modelCountLabel } from "../lib/count";
+import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
+import { ButtonLink } from "../components/ui/button-link";
+import { Icon, type IconName } from "../components/ui/icon";
 
-const categories = [
-  { name: "Elektronika", slug: "electronics" },
-  { name: "Strojírenství", slug: "mechanical-engineering" },
-  { name: "Pracovna", slug: "workshop" },
-  { name: "Domácnost", slug: "home-living" },
-  { name: "Robotika", slug: "robotics" },
-  { name: "Nástroje", slug: "tools" },
-];
+export const dynamic = "force-dynamic";
 
-const features = [
+const features: Array<{ icon: IconName; title: string; text: string }> = [
   {
-    icon: "🔍",
-    title: "Hledání",
-    text: "Hledejte podle názvu, popisu nebo URL modelu.",
+    icon: "search",
+    title: "Rychlé hledání",
+    text: "Hledejte podle názvu, popisu nebo slugu.",
   },
   {
-    icon: "🗂️",
-    title: "Kategorie",
-    text: "Procházejte modely podle kategorií a kombinujte filtr s hledáním.",
+    icon: "grid",
+    title: "Kategorie a filtry",
+    text: "Procházejte kategorie a upřesněte výsledky.",
   },
   {
-    icon: "🧩",
-    title: "Metadata",
-    text: "U každého modelu název, popis a kategorie.",
+    icon: "tag",
+    title: "Jednoznačná metadata",
+    text: "Autor, licence a licenční podmínky u každého modelu.",
   },
   {
-    icon: "⚙️",
+    icon: "code",
     title: "Otevřená API",
     text: "Stačí /api/models; /healthz hlásí stav služby.",
   },
 ];
 
-export default function Home() {
-  return (
-    <div className="min-h-screen flex flex-col">
-      {/* ── header / nav ── */}
-      <header className="sticky top-0 z-50 backdrop-blur bg-[#0B0D10]/80 border-b border-[#29313A]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#65A9FF] flex items-center justify-center text-black font-bold text-lg shadow-lg shadow-[#65A9FF]/20">
-              F
-            </div>
-            <Link href="/" className="text-xl font-semibold tracking-tight">
-              FORMNEXA
-            </Link>
-          </div>
-          <nav className="flex items-center gap-6 text-sm">
-            <Link
-              href="/#home"
-              className="hover:text-[#65A9FF] transition-colors relative group"
-            >
-              Domů
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-[#65A9FF] transition-all group-hover:w-full" />
-            </Link>
-            <Link
-              href="/explore"
-              className="hover:text-[#65A9FF] transition-colors relative group"
-            >
-              Prohledávat
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-[#65A9FF] transition-all group-hover:w-full" />
-            </Link>
-            <Link
-              href="/#categories"
-              className="hover:text-[#65A9FF] transition-colors relative group"
-            >
-              Kategorie
-              <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-[#65A9FF] transition-all group-hover:w-full" />
-            </Link>
-          </nav>
-        </div>
-      </header>
+export default async function Home() {
+  let data: ModelsResponse | null = null;
+  let hasError = false;
 
-      {/* ── hero / search ── */}
-      <section id="home" className="relative overflow-hidden">
+  try {
+    data = await fetchModels(undefined, undefined, 100);
+  } catch {
+    hasError = true;
+  }
+
+  const models = data?.models ?? [];
+  const heroModel = models[0];
+  const featured = models.slice(1);
+
+  return (
+    <main>
+      <section className="relative overflow-hidden border-b border-border">
+        <div className="bg-grid pointer-events-none absolute inset-0" aria-hidden="true" />
         <div
-          className="absolute inset-0 bg-gradient-to-b from-[#65A9FF]/5 via-transparent to-[#0B0D10]"
+          className="pointer-events-none absolute inset-0 bg-linear-to-b from-bg/90 via-bg/70 to-bg"
           aria-hidden="true"
         />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 lg:py-28 text-center">
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-tight">
-            Objevujte <span className="text-[#65A9FF]">3D modely</span>
-          </h1>
-          <p className="mt-4 text-base sm:text-lg text-[#98A3AF] max-w-2xl mx-auto">
-            Platforma pro vyhledávání, prohlížení a zobrazení 3D modelů.
-            Knihovna pro tvorbu, tiskáře a inženýrské nástroje.
-          </p>
+        <div className="relative mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:py-28">
+          <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
+            <div>
+              <p className="text-eyebrow">3D modelová knihovna</p>
+              <h1 className="text-display mt-4 max-w-3xl">
+                Objevujte modely, které dělají práci.
+              </h1>
+              <p className="text-lead mt-5 max-w-2xl">
+                FORMNEXA propojuje katalog 3D modelů s rychlým hledáním,
+                jasnou kategorizací a přehlednými metadata. Začněte hledat nebo
+                projděte kategorie.
+              </p>
 
-          {/* Search: native GET form, no JavaScript required. */}
-          <form
-            action="/explore"
-            method="get"
-            className="mt-8 max-w-2xl mx-auto relative"
-          >
-            <label htmlFor="model-search" className="sr-only">
-              Hledat model
-            </label>
-            <div className="flex items-center gap-3 bg-[#171C22] border border-[#29313A] rounded-xl px-4 py-3 shadow-lg shadow-[#0B0D10]/30 focus-within:border-[#65A9FF] focus-within:ring-2 focus-within:ring-[#65A9FF]/20 transition-all">
-              <svg
-                className="w-5 h-5 text-[#98A3AF] shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                id="model-search"
-                name="q"
-                type="text"
-                placeholder="Hledejte model… (např. robot, rack)"
-                className="w-full bg-transparent outline-none text-sm placeholder:text-[#98A3AF]"
-              />
-              <button
-                type="submit"
-                className="bg-[#65A9FF] hover:bg-[#7fa3ff] text-black font-medium rounded-lg px-5 py-2.5 text-sm transition-colors"
-              >
-                Hledat
-              </button>
-            </div>
-            <p className="mt-2 text-xs text-[#98A3AF]">
-              Kategorie: elektronika · strojírenství · pracovna · domácnost ·
-              robotika · nástroje
-            </p>
-          </form>
-        </div>
-      </section>
-
-      {/* ── features / intro ── */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16">
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {features.map((feature) => (
-            <div
-              key={feature.title}
-              className="bg-[#171C22] border border-[#29313A] rounded-xl p-4 sm:p-5 hover:border-[#65A9FF]/40 hover:shadow-lg hover:shadow-[#65A9FF]/5 transition-all cursor-default"
-            >
-              <div className="text-2xl mb-2" aria-hidden="true">
-                {feature.icon}
+              <div className="mt-7 max-w-2xl">
+                <SearchBar
+                  action="/explore"
+                  name="q"
+                  placeholder="Hledejte model, kategorii nebo autor…"
+                  label="Hledat model"
+                />
               </div>
-              <h3 className="font-semibold text-sm">{feature.title}</h3>
-              <p className="mt-1 text-xs text-[#98A3AF]">{feature.text}</p>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-faint">Např.:</span>
+                {["robot", "rack", "lock"].map((term) => (
+                  <Link
+                    key={term}
+                    href={`/explore?q=${encodeURIComponent(term)}`}
+                    className="rounded-md border border-border bg-surface px-2.5 py-1 text-muted transition-colors hover:border-border-strong hover:text-foreground"
+                  >
+                    {term}
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <ButtonLink href="/explore" variant="primary" size="lg">
+                  Prohlédnout knihovnu
+                  <Icon name="arrow-right" className="h-4 w-4" />
+                </ButtonLink>
+                <ButtonLink href="#categories" variant="ghost" size="lg">
+                  Kategorie
+                </ButtonLink>
+              </div>
+
+              <p className="text-meta mt-4">
+                {hasError
+                  ? "Zatím se nepodařilo načíst modely."
+                  : `Zobrazeno ${modelCountLabel(models.length)}`}
+              </p>
             </div>
-          ))}
+
+            <div className="lg:pl-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-eyebrow">Vybraný model</p>
+                <Icon
+                  name="cube"
+                  className="h-4 w-4 text-faint"
+                  aria-hidden="true"
+                />
+              </div>
+              {heroModel ? (
+                <ModelCard
+                  model={heroModel}
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 42vw"
+                />
+              ) : hasError ? (
+                <EmptyState
+                  title="Zatím není náhled modelu"
+                  description="Modely se zatím nepodařilo načíst. Otevřete knihovnu pro další možnosti."
+                  action={
+                    <ButtonLink href="/explore" variant="secondary" size="sm">
+                      Otevřít knihovnu
+                    </ButtonLink>
+                  }
+                  icon={<Icon name="cube" className="h-5 w-5" />}
+                />
+              ) : (
+                <EmptyState
+                  title="Zatím zde nejsou žádné modely"
+                  description="Až se do knihovny přidá první model, objeví se zde jeho náhled."
+                  action={
+                    <ButtonLink href="/explore" variant="secondary" size="sm">
+                      Prohledat knihovnu
+                    </ButtonLink>
+                  }
+                  icon={<Icon name="cube" className="h-5 w-5" />}
+                />
+              )}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* ── categories ── */}
-      <section
-        id="categories"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-16"
-      >
-        <div className="rounded-2xl border border-[#29313A] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#29313A] bg-[#171C22]">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-[#98A3AF]">
-              Kategorie
-            </h2>
-          </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 p-4 sm:p-5">
-            {categories.map((category) => (
-              <Link
-                key={category.slug}
-                href={`/explore?category=${encodeURIComponent(category.slug)}`}
-                className="flex items-center gap-3 p-3 rounded-lg hover:bg-[#1D242C] transition-colors group"
+      <section className="border-b border-border">
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {features.map((feature) => (
+              <div
+                key={feature.title}
+                className="rounded-xl border border-border bg-surface p-4"
               >
-                <span className="w-9 h-9 rounded-lg bg-[#1D242C] flex items-center justify-center text-sm group-hover:bg-[#65A9FF] group-hover:text-black transition-colors">
-                  {category.name.charAt(0)}
-                </span>
-                <span className="text-sm font-medium text-[#F1F4F7]">
-                  {category.name}
-                </span>
-              </Link>
+                <div className="grid h-9 w-9 place-items-center rounded-lg border border-border bg-surface-2 text-accent-strong">
+                  <Icon name={feature.icon} className="h-4 w-4" />
+                </div>
+                <h2 className="text-h3 mt-3">{feature.title}</h2>
+                <p className="text-small mt-1">{feature.text}</p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── footer ── */}
-      <footer className="border-t border-[#29313A] mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#98A3AF]">
-          <p>© 2026 FORMNEXA — 3D Model Discovery Platform</p>
-          <p className="flex items-center gap-2">
-            FastAPI · PostgreSQL · SQLAlchemy · Alembic · Next.js
-          </p>
+      <section id="categories" className="scroll-mt-24 border-b border-border">
+        <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-eyebrow">Kategorie</p>
+              <h2 className="text-h2 mt-2">Procházejte podle oboru</h2>
+            </div>
+            <ButtonLink href="/explore" variant="ghost" size="sm">
+              Všechny modely
+              <Icon name="arrow-right" className="h-4 w-4" />
+            </ButtonLink>
+          </div>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {CATEGORIES.map((category) => (
+              <CategoryCard key={category.slug} category={category} />
+            ))}
+          </div>
         </div>
-      </footer>
-    </div>
+      </section>
+
+      <section className="bg-surface/40">
+        <div className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-eyebrow">Knihovna</p>
+              <h2 className="text-h2 mt-2">Vybrané modely</h2>
+              <p className="text-small mt-1">
+                {hasError
+                  ? "Modely se zatím nepodařilo načíst."
+                  : `Zobrazeno ${modelCountLabel(featured.length)}`}
+              </p>
+            </div>
+            <ButtonLink href="/explore" variant="secondary" size="sm">
+              Prohledat knihovnu
+              <Icon name="arrow-right" className="h-4 w-4" />
+            </ButtonLink>
+          </div>
+
+          <div className="mt-6">
+            {hasError ? (
+              <ErrorState
+                title="Nepodařilo se načíst modely"
+                description="Zkontrolujte dostupnost API a zkuste to znovu. Kategorie a navigace zůstávají k dispozici."
+                actionLabel="Otevřít knihovnu"
+                actionHref="/explore"
+              />
+            ) : featured.length > 0 ? (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {featured.map((model) => (
+                  <ModelCard key={model.id} model={model} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Zatím zde nejsou další modely"
+                description="Až do knihovny přijdou další modely, objeví se zde."
+                action={
+                  <ButtonLink href="/explore" variant="secondary" size="sm">
+                    Prohledat knihovnu
+                  </ButtonLink>
+                }
+                icon={<Icon name="cube" className="h-5 w-5" />}
+              />
+            )}
+          </div>
+        </div>
+      </section>
+    </main>
   );
 }

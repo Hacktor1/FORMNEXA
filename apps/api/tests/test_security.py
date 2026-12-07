@@ -15,7 +15,11 @@ from app.main import app
 
 client = TestClient(app)
 
-PROD_DB = "postgresql+psycopg://formnexa:unique-test-db-password@localhost:5432/formnexa"
+# Test-only credentials.  Never a real production password.
+PROD_DB_PASSWORD = "test-only-db-password-not-for-production-2026-12-07"
+PROD_DB = f"postgresql+psycopg://formnexa:{PROD_DB_PASSWORD}@localhost:5432/formnexa"
+DB_PASSWORD_FIFTEEN = "correct-horse-1"
+DB_PASSWORD_SIXTEEN = "correct-horse-12"
 EXAMPLE_ENV = Path(__file__).resolve().parents[3] / ".env.example"
 
 
@@ -78,6 +82,31 @@ def test_production_rejects_default_database_password():
             app_env="production",
             secret_key="x" * 40,
             database_url="postgresql+psycopg://formnexa:password@localhost:5432/formnexa",
+        )
+
+
+@pytest.mark.parametrize("secret", sorted(_PLACEHOLDER_SECRETS))
+def test_production_rejects_every_placeholder_secret(secret):
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            secret_key=secret,
+            database_url=PROD_DB,
+        )
+
+
+@pytest.mark.parametrize("password", sorted(_DEFAULT_DB_PASSWORDS))
+def test_production_rejects_every_default_database_password(password):
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            secret_key="x" * 40,
+            database_url=(
+                "postgresql+psycopg://formnexa:"
+                f"{password}@localhost:5432/formnexa"
+            ),
         )
 
 
@@ -155,12 +184,91 @@ def test_env_example_placeholders_are_rejected_in_production(key):
             )
 
 
+def test_production_rejects_fifteen_character_database_password():
+    assert len(DB_PASSWORD_FIFTEEN) == 15
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            secret_key="x" * 40,
+            database_url=(
+                "postgresql+psycopg://formnexa:"
+                f"{DB_PASSWORD_FIFTEEN}@localhost:5432/formnexa"
+            ),
+        )
+
+
+def test_production_accepts_sixteen_character_database_password():
+    assert len(DB_PASSWORD_SIXTEEN) == 16
+    settings = Settings(
+        _env_file=None,
+        app_env="production",
+        secret_key="x" * 40,
+        database_url=(
+            "postgresql+psycopg://formnexa:"
+            f"{DB_PASSWORD_SIXTEEN}@localhost:5432/formnexa"
+        ),
+    )
+    assert settings.database_url.endswith("/formnexa")
+
+
+def test_staging_requires_production_hardening():
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="staging",
+            secret_key="",
+            database_url="sqlite:///x.db",
+        )
+
+
+def test_staging_accepts_production_like_config():
+    settings = Settings(
+        _env_file=None,
+        app_env="staging",
+        secret_key="x" * 40,
+        database_url=PROD_DB,
+    )
+    assert settings.app_env == "staging"
+
+
+def test_staging_does_not_generate_ephemeral_secret():
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="staging",
+            secret_key="",
+            database_url=PROD_DB,
+        )
+
+
+def test_access_token_expiry_must_be_positive():
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="test",
+            secret_key="x" * 40,
+            access_token_expire_minutes=0,
+            database_url="sqlite:///x.db",
+        )
+
+
+def test_security_docs_list_all_configured_placeholders():
+    docs = (Path(__file__).resolve().parents[3] / "docs/SECURITY.md").read_text(
+        encoding="utf-8"
+    )
+    for placeholder in _PLACEHOLDER_SECRETS | _DEFAULT_DB_PASSWORDS:
+        assert placeholder in docs, f"{placeholder} missing from docs/SECURITY.md"
+    assert "changeme-123" not in docs
+
+
 def test_production_accepts_unique_secret_and_database_password():
     settings = Settings(
         _env_file=None,
         app_env="production",
         secret_key="a-unique-secret-key-" + "x" * 40,
-        database_url="postgresql+psycopg://formnexa:***@localhost:5432/formnexa",
+        database_url=PROD_DB,
     )
+    assert len(PROD_DB_PASSWORD) >= 16
     assert settings.secret_key.startswith("a-unique-secret-key-")
     assert settings.database_url.endswith("/formnexa")

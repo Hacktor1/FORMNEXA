@@ -105,9 +105,21 @@ class Settings(BaseSettings):
             )
         return value
 
+    @field_validator("access_token_expire_minutes")
+    @classmethod
+    def _validate_access_token_expire_minutes(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError(
+                "ACCESS_TOKEN_EXPIRE_MINUTES must be a positive integer"
+            )
+        return value
+
     @model_validator(mode="after")
     def _validate_environment(self) -> "Settings":
-        if self.app_env == "production":
+        # Staging is a production-like environment: it gets the same hard
+        # guards as production.  Only development/test get the ephemeral
+        # secret and the local SQLite fallback.
+        if self.app_env in {"production", "staging"}:
             if not self.secret_key or self.secret_key.strip().lower() in _PLACEHOLDER_SECRETS:
                 raise ValueError(
                     "SECRET_KEY must be set to a unique value in production"
@@ -124,7 +136,11 @@ class Settings(BaseSettings):
             password = urlparse(self.database_url).password or ""
             if not password or password.lower() in _DEFAULT_DB_PASSWORDS:
                 raise ValueError(
-                    "DATABASE_URL must use a unique database password in production"
+                    "DATABASE_URL must use a unique database password in production/staging"
+                )
+            if len(password) < 16:
+                raise ValueError(
+                    "DATABASE_URL password must be at least 16 characters in production/staging"
                 )
             if "*" in self.cors_origins:
                 raise ValueError(
@@ -142,7 +158,7 @@ class Settings(BaseSettings):
 
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
-        if not self.secret_key and self.app_env != "production":
+        if not self.secret_key and self.app_env in {"development", "test"}:
             # Ephemeral development key: generated per process, never logged
             # or committed.  Production rejects an empty key above.
             object.__setattr__(self, "secret_key", secrets.token_urlsafe(48))

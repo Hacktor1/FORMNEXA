@@ -1,14 +1,14 @@
-# Verification report — FORMNEXA (PHASE 0 + audit fixes)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 first delivery)
 
 **Date:** 2026-12-07
-**Scope:** current FORMNEXA project, technical audit fixes, no new homepage or product features. PHASE 1 is not started.
-**Status:** technical base verified locally and on GitHub: final hardening commit `5ed4288` (run 47881621814) passed all three jobs; the earlier CI fix commit `ef178f2` (run 47867928706) also passed. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See "Not verified" below.
+**Scope:** FORMNEXA PHASE 0 final cleanup and the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency). PHASE 0 is closed; the first PHASE 1 delivery is implemented and verified. The full PHASE 1 model library is not complete yet (no model detail page/3D viewer/pagination/import in this delivery); see the PHASE 1 section and "What is left".
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery verified by the final commit/run recorded after the push (the three CI jobs must pass); the local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Result
 
 | Area | Check | Result |
 | --- | --- | --- |
-| Backend tests | `cd apps/api && uv run pytest -q` | **29 passed, 1 skipped** (30 collected) |
+| Backend tests | `cd apps/api && uv run pytest -q` | **53 passed, 1 skipped** (54 collected) |
 | Env example placeholders | Production config tests reading `.env.example` | `change...only`/`change...ring` rejected; valid unique values accepted |
 | Frontend runtime API URL | Clean build with `API_BASE_URL=18081`, `next start` with `18082` | served `mock-b` (not `mock-a`); no client-chunk leaks |
 | Frontend error state | `next start` with closed API port `19999` | error state preserved; no internal URL in HTML |
@@ -66,7 +66,7 @@ This pass closes the three remaining PHASE 0 findings. The detailed per-finding 
 
 | Finding | Fix | Actual verification |
 | --- | --- | --- |
-| Production config accepted `change...only` / `change...ring` from `.env.example` | `config.py` registers `_ENV_PLACEHOLDERS` in both `_PLACEHOLDER_SECRETS` and `_DEFAULT_DB_PASSWORDS`; new tests read the template, assert registration, reject both placeholders and accept unique values. | `pytest -q` → **29 passed, 1 skipped** (30); targeted `-k "env_example or accepts_unique"` → **4 passed**; PostgreSQL 17 migration → **1 passed**. |
+| Production config accepted `change...only` / `change...ring` from `.env.example` | `config.py` registers `_ENV_PLACEHOLDERS` in both `_PLACEHOLDER_SECRETS` and `_DEFAULT_DB_PASSWORDS`; new tests read the template, assert registration, reject both placeholders and accept unique values. | `pytest -q` → **53 passed, 1 skipped** (54); targeted `-k "env_example or accepts_unique"` → **4 passed**; PostgreSQL 17 migration → **1 passed**. |
 | Frontend embedded `NEXT_PUBLIC_API_URL` at build time | `/explore` reads `API_BASE_URL` per request in the server component and passes it to `fetchModels`; no `NEXT_PUBLIC_*`; error copy no longer prints the URL. | Clean build with `18081`, `next start` with `18082`: `/explore?q=runtime` served `mock-b`, not `mock-a`; client chunks had no `18081`/`18082`/`127.0.0.1:1808`; closed port `19999` kept the error state with no URL in HTML. |
 | README claimed author search; API searches slug/title/description | Corrected the README and the `/explore` copy to the actual implementation; no search feature was added (accurate documentation preferred over scope creep). | API search tests pass; real `/explore?q=rack` → 1 result (`Modular Electronics Rack`), empty query → empty state, `/explore` → full list. |
 
@@ -75,6 +75,44 @@ Also checked: Dockerfile entrypoint path (`/usr/local/bin/formnexa-entrypoint`),
 ### Final CI verification
 
 The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47881621814 (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47881621814>) passed all three jobs: Frontend 22s, Backend 29s, Docker 47s. The earlier CI fix commit `ef178f2` was verified by run 47867928706 (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47867928706>), which also passed all three jobs. The workflow itself was not changed in the final hardening commit.
+
+## PHASE 1 — MODEL LIBRARY (first delivery, 2026-12-07)
+
+**Status:** PHASE 0 is closed (commit `5ed4288`, run 47881621814). The first PHASE 1 delivery is implemented and verified: the design system, unified navigation, the redesigned homepage, the Explore discovery page, reusable model cards, the production database-password guard and the environment/docs consistency. The full PHASE 1 model library is not complete yet: no model detail page, no full 3D viewer, no pagination/total and no import/upload in this delivery. The next step is the model detail/3D preview, then the remaining phases.
+
+### Design system
+
+- A dark technical theme with ink/blue tokens in `apps/web/app/globals.css`: `bg #080a0d`, `surface #0f1318`, `surface-2 #151b22`, `elevated #1c242d`, borders `#26303a`/`#3a4855`, foreground `#f2f5f8`, muted `#9ba8b5`, faint `#71808f`, accent `#6fb3ff`, accent-strong `#93c5ff`, success/warning/danger. System font stacks only (no external fonts); a type scale from `text-display` (clamp 2.75–4.75rem, 650) through `text-h1/h2/h3`, the mono `text-eyebrow`/`text-meta`, `text-lead`, `text-body` and `text-small`; radii 8/12/16/20px; subtle shadows; 1px borders; a 4px spacing rhythm; `.panel`/`.panel-soft`/`.bg-grid`; focus-visible 2px accent; reduced-motion support. The full rules, component map and implementation map are in `docs/DESIGN_SYSTEM.md`.
+- Components: `Button`/`ButtonLink`, `Badge`, `Icon`, `SearchBar`, `CategoryPill`, `CategoryCard`, `ModelCard`, `SiteHeader`, `SiteFooter`, `EmptyState`, `ErrorState` and the Explore loading route. `ModelCard` shows the real preview/placeholder, title, category, author/license when available and the slug; it is prepared for a future 3D preview slot.
+
+### Homepage
+
+- The hero explains the product, has a prominent search that goes to `/explore?q=...`, shows the real category grid and the real featured models (the seed API has 4 models), with a clear path to Explore. The hero/featured counts are 4/3 from the real API response; no fake statistics. The empty/error states are handled when the API has no data or is unavailable.
+
+### Explore
+
+- `/explore` reads `q`/`category` from the URL, calls the real API (`/api/models?q=&category=`), shows the real result count (`Zobrazeno N model…` with Czech pluralization), the responsive `ModelCard` grid, the loading route, the empty state and the API error state with a retry/explore action. The text search and category filter actually change the API results; the URL is shareable. The existing `/api/models` contract is preserved.
+
+### Model cards and previews
+
+- `ModelCard` is reusable: preview image/placeholder, title, category, author (when available), license (when available) and slug/metadata. The preview component is separated so a future 3D viewer can replace the image/placeholder without changing the card's data/layout contract. No 3D viewer is implemented in this delivery, per the task boundary.
+
+### Backend / PHASE 0 final fixes
+
+- Production `DATABASE_URL` passwords now require at least 16 characters; the placeholder list in `config.py` matches the forbidden values; the new tests cover a realistic long password, a 15-character negative, the placeholder/default values and the positive/negative cases, while safe development/test values still work. The `.env.example` documents `API_BASE_URL` with a safe local default (`http://127.0.0.1:8000`) for local development; the Docker architecture uses the service URL `http://api:8000` inside the network. `docs/SECURITY.md`, `docs/ARCHITECTURE.md` and `README.md` now describe the actual `APP_ENV` values (including `staging`) and the actual placeholder/security behavior.
+- The final backend suite: **53 passed, 1 skipped (54 collected)** on SQLite; the PostgreSQL 17 migration test: **1 passed** with a fresh Podman `postgres:17-alpine` database. The skip is the PostgreSQL marker in the SQLite run; the explicit Postgres run passes it.
+
+### Verification
+
+- Frontend: `npm run lint` 0 errors/warnings; `npm run typecheck` (strict) 0; `npm run build` 0. Clean build with `API_BASE_URL=http://build-invalid:9999`, then `next start` with `http://127.0.0.1:8000`: the homepage served the 4 real seed models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`), `/explore?q=rack` served `modular-rack` with "Zobrazeno 1 model", and the build URL was absent from the client JS and the HTML (0 matches). The invalid runtime URL (`http://127.0.0.1:9999`) preserved the error states (Explore "Zkusit znovu"; homepage "Zatím"/error copy) without crashing. The homepage count text was corrected during the runtime verification: it now reads "Zobrazeno 4 modely" / "Zobrazeno 3 modely" (no duplicated plural).
+- Docker/Podman: the API image built with `podman build -t formnexa-api:audit -f infrastructure/docker/Dockerfile.api .`; the container ran against the fresh PostgreSQL 17 container with `RUN_MIGRATIONS=true`; `/healthz` returned 200 (`status: ok`, `database: reachable`), `/api/models` returned 4 models with the expected slugs. The Docker image runs as `appuser` (the existing image behavior).
+- GitHub Actions: the final PHASE 1 commit and the run are recorded after the push; the three jobs (backend, frontend, Docker) must pass. The earlier PHASE 0 runs 47867928706 and 47881621814 passed all three jobs.
+- The final commit hash and the CI run link are added in the follow-up doc commit after the run completes.
+
+### What is left / next step
+
+- The next recommended step is the model detail page with the 3D preview (the card/preview architecture is ready; the viewer itself is a later PHASE 1 task), followed by import/upload, pagination/total and the additional filters/sorting. After the Model Library is complete, the next roadmap phase is Creator Studio; then AI Design Assistant, Manufacturing and the Manufacturing Network.
+- Residual PHASE 0 risks remain (public read catalogue, no auth/rate limiting/uploads; the response `count` is the response count, not a total; the entrypoint runs migrations in each replica; the production deployment is not performed). They are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
 
 ## What was changed
 
@@ -112,11 +150,10 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 ## What is left
 
-- **PHASE 1 (design system):** not started, per the explicit instruction to stop after the technical base is verified.
-- **New homepage/product features:** not implemented, per the instruction to fix the current project rather than start a new homepage.
-- **After push:** the final hardening commit `5ed4288` was pushed; GitHub Actions run 47881621814 passed with no job failures. The earlier run 47867928706 passed for the CI fix. PHASE 1 awaits further instructions.
-- **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added.
+- **PHASE 1 (design system):** first delivery implemented (design system, unified navigation, homepage, Explore, model cards, PHASE 0 final fixes). The full Model Library still needs the model detail/3D preview, pagination/total, import/upload and the additional filters/sorting. See the PHASE 1 section above.
+- **Remaining roadmap phases:** Creator Studio, AI Design Assistant, Manufacturing and the Manufacturing Network are not started.
+- **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added, backups/observability and the production deployment. The residual PHASE 0 risks are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
 
 ## Next step
 
-The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47881621814 passed all three jobs. The earlier CI fix `ef178f2` was verified by run 47867928706. Stop here per the instruction; PHASE 1 is not started.
+Continue with the model detail page and the 3D preview (the card/preview architecture is ready), then the Model Library import/upload and pagination. The next roadmap phase is Creator Studio; the PHASE 0 technical base remains the verified foundation. The final PHASE 1 commit and CI run are referenced in the final report; the earlier PHASE 0 runs 47867928706/47881621814 remain the verified baseline.

@@ -1,30 +1,16 @@
 import Link from "next/link";
+import { CategoryPill } from "../../components/filters/category-pill";
+import { ModelCard } from "../../components/cards/model-card";
+import { SearchBar } from "../../components/search/search-bar";
+import { EmptyState } from "../../components/ui/empty-state";
+import { ErrorState } from "../../components/ui/error-state";
+import { ButtonLink } from "../../components/ui/button-link";
+import { Icon } from "../../components/ui/icon";
+import { fetchModels, type ModelsResponse } from "../../lib/api";
+import { CATEGORIES, categoryHref, categoryLabel } from "../../lib/categories";
+import { modelCountLabel } from "../../lib/count";
 
 export const dynamic = "force-dynamic";
-
-const CATEGORY_LABELS: Record<string, string> = {
-  electronics: "Elektronika",
-  "mechanical-engineering": "Strojírenství",
-  workshop: "Pracovna",
-  "home-living": "Domácnost",
-  robotics: "Robotika",
-  tools: "Nástroje",
-};
-
-type Model = {
-  id: number;
-  slug: string;
-  title: string;
-  description: string | null;
-  category: string | null;
-};
-
-type ModelsResponse = {
-  count: number;
-  query: string | null;
-  category: string | null;
-  models: Model[];
-};
 
 type SearchParams = Promise<{
   q?: string | string[];
@@ -38,218 +24,132 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return value;
 }
 
-function modelCountLabel(count: number): string {
-  if (count === 1) {
-    return "1 model";
-  }
-  if (count >= 2 && count <= 4) {
-    return `${count} modely`;
-  }
-  return `${count} modelů`;
-}
-
-function categoryLabel(slug: string | null): string {
-  if (!slug) {
-    return "Bez kategorie";
-  }
-  return CATEGORY_LABELS[slug] ?? slug;
-}
-
-async function fetchModels(
-  apiBaseUrl: string,
-  q: string | undefined,
-  category: string | undefined,
-) {
-  const params = new URLSearchParams();
-  if (q) {
-    params.set("q", q);
-  }
-  if (category) {
-    params.set("category", category);
-  }
-  params.set("limit", "100");
-
-  const response = await fetch(
-    `${apiBaseUrl}/api/models?${params.toString()}`,
-    {
-      cache: "no-store",
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`API vrátilo HTTP ${response.status}`);
-  }
-  return (await response.json()) as ModelsResponse;
-}
-
 export default async function ExplorePage({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
   const params = await searchParams;
-  const q = firstParam(params.q) ?? undefined;
-  const category = firstParam(params.category) ?? undefined;
-  const apiBaseUrl = process.env.API_BASE_URL ?? "http://localhost:8000";
+  const q = (firstParam(params.q) ?? "").trim();
+  const category = (firstParam(params.category) ?? "").trim();
 
   let data: ModelsResponse | null = null;
-  let error: string | null = null;
+  let hasError = false;
 
   try {
-    data = await fetchModels(apiBaseUrl, q, category);
-  } catch (exc) {
-    error = exc instanceof Error ? exc.message : "Neznámá chyba";
+    data = await fetchModels(q || undefined, category || undefined, 100);
+  } catch {
+    hasError = true;
   }
 
+  const hasFilters = Boolean(q || category);
+  const allHref = categoryHref(undefined, q || undefined);
+
   return (
-    <main className="min-h-screen flex flex-col">
-      <header className="border-b border-[#29313A] bg-[#0B0D10]/95">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#65A9FF] flex items-center justify-center text-black font-bold text-lg">
-              F
-            </div>
-            <Link href="/" className="text-xl font-semibold tracking-tight">
-              FORMNEXA
-            </Link>
-          </div>
-          <Link
-            href="/#home"
-            className="text-sm text-[#98A3AF] hover:text-[#65A9FF] transition-colors"
-          >
-            ← Domů
-          </Link>
-        </div>
-      </header>
-
-      <section className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight">
-          Prohledávat modely
-        </h1>
-        <p className="mt-2 text-[#98A3AF] max-w-2xl">
-          Hledejte podle slug, názvu nebo popisu. Můžete přidat i filtr
-          kategorie.
-        </p>
-
-        <form action="/explore" method="get" className="mt-6 max-w-2xl">
-          {category ? (
-            <input type="hidden" name="category" value={category} />
-          ) : null}
-          <label htmlFor="explore-search" className="sr-only">
-            Hledat model
-          </label>
-          <div className="flex items-center gap-3 bg-[#171C22] border border-[#29313A] rounded-xl px-4 py-3 focus-within:border-[#65A9FF] focus-within:ring-2 focus-within:ring-[#65A9FF]/20 transition-all">
-            <svg
-              className="w-5 h-5 text-[#98A3AF] shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              id="explore-search"
-              name="q"
-              type="text"
-              defaultValue={q ?? ""}
-              placeholder="Hledejte model…"
-              className="w-full bg-transparent outline-none text-sm placeholder:text-[#98A3AF]"
-            />
-            <button
-              type="submit"
-              className="bg-[#65A9FF] hover:bg-[#7fa3ff] text-black font-medium rounded-lg px-5 py-2.5 text-sm transition-colors"
-            >
-              Hledat
-            </button>
-          </div>
-        </form>
-
-        {category ? (
-          <p className="mt-3 text-sm text-[#98A3AF]">
-            Filtr:{" "}
-            <span className="text-[#F1F4F7]">{categoryLabel(category)}</span>{" "}
-            <Link href="/explore" className="text-[#65A9FF] hover:underline">
-              Zrušit filtr
-            </Link>
+    <main>
+      <section className="border-b border-border bg-surface/40">
+        <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+          <p className="text-eyebrow">Model library</p>
+          <h1 className="text-h1 mt-3 max-w-3xl">Prohledávejte knihovnu</h1>
+          <p className="text-lead mt-3 max-w-2xl">
+            Hledejte podle názvu, popisu nebo slugu. Filtry kategorie ovládají
+            výsledky přímo v API.
           </p>
-        ) : null}
 
-        {error ? (
+          <div className="mt-6 max-w-2xl">
+            <SearchBar
+              action="/explore"
+              name="q"
+              defaultValue={q}
+              placeholder="Hledejte model, kategorii nebo autor…"
+              label="Hledat model"
+              hiddenCategory={category || undefined}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div
-            role="alert"
-            className="mt-8 max-w-2xl rounded-xl border border-red-400/40 bg-red-400/10 p-4 text-sm text-red-200"
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Filtr podle kategorie"
           >
-            <p className="font-medium">API není dostupné.</p>
-            <p className="mt-1 text-xs text-red-300/80">
-              Zkontrolujte konfiguraci API a dostupnost FastAPI. Technický detail:{" "}
-              {error}
-            </p>
+            <CategoryPill
+              label="Všechny"
+              href={allHref}
+              active={!category}
+            />
+            {CATEGORIES.map((item) => (
+              <CategoryPill
+                key={item.slug}
+                label={item.label}
+                href={categoryHref(item.slug, q || undefined)}
+                active={category === item.slug}
+              />
+            ))}
+          </div>
+
+          <div className="text-meta">
+            {data
+              ? `Zobrazeno ${modelCountLabel(data.models.length)}`
+              : hasError
+                ? "Knihovna nedostupná"
+                : "Načítání…"}
+          </div>
+        </div>
+
+        {hasFilters ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span>
+              {q ? `Hledání: „${q}“` : null}
+              {q && category ? " · " : null}
+              {category ? `Kategorie: ${categoryLabel(category)}` : null}
+            </span>
             <Link
               href="/explore"
-              className="mt-3 inline-block text-[#65A9FF] hover:underline"
+              className="text-accent underline-offset-4 hover:underline"
             >
-              Načíst znovu
+              Vymazat filtry
             </Link>
           </div>
-        ) : data ? (
-          <>
-            <p className="mt-6 text-sm text-[#98A3AF]">
-              Zobrazeno {modelCountLabel(data.models.length)}
-              {data.query ? ` pro „${data.query}“` : ""}
-              {data.category
-                ? ` v kategorii ${categoryLabel(data.category)}`
-                : ""}
-              .
-            </p>
-
-            {data.models.length === 0 ? (
-              <div className="mt-6 rounded-xl border border-[#29313A] bg-[#171C22] p-6 text-center">
-                <p className="text-sm text-[#F1F4F7]">
-                  Žádné modely neodpovídají zadání.
-                </p>
-                <p className="mt-1 text-xs text-[#98A3AF]">
-                  Zkuste jiný výraz nebo vypněte filtr kategorie.
-                </p>
-                <Link
-                  href="/explore"
-                  className="mt-3 inline-block text-[#65A9FF] hover:underline"
-                >
-                  Zobrazit všechny modely
-                </Link>
-              </div>
-            ) : (
-              <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-                {data.models.map((model) => (
-                  <li
-                    key={model.id}
-                    className="rounded-xl border border-[#29313A] bg-[#171C22] p-4"
-                  >
-                    <h2 className="font-semibold text-[#F1F4F7]">
-                      {model.title}
-                    </h2>
-                    {model.description ? (
-                      <p className="mt-1 text-sm text-[#98A3AF]">
-                        {model.description}
-                      </p>
-                    ) : null}
-                    <p className="mt-2 text-xs uppercase tracking-wider text-[#65A9FF]">
-                      {categoryLabel(model.category)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
         ) : null}
       </section>
 
-      <footer className="mt-auto border-t border-[#29313A]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-xs text-[#98A3AF]">
-          © 2026 FORMNEXA — 3D Model Discovery Platform
-        </div>
-      </footer>
+      <section className="mx-auto w-full max-w-7xl px-4 pb-16 pt-4 sm:px-6 sm:pb-20 lg:px-8">
+        {hasError ? (
+          <ErrorState
+            title="Nepodařilo se načíst modely"
+            description="Zkontrolujte dostupnost API a zkuste to znovu. Změna hledání může pomoci, pokud je problém dočasný."
+            actionLabel="Zkusit znovu"
+            actionHref="/explore"
+          />
+        ) : data && data.models.length > 0 ? (
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {data.models.map((model) => (
+              <li key={model.id}>
+                <ModelCard model={model} />
+              </li>
+            ))}
+          </ul>
+        ) : data ? (
+          <EmptyState
+            title="Nic nebylo nalezeno"
+            description={
+              q || category
+                ? "Zkuste jiný výraz nebo vypněte filtr kategorie."
+                : "Knihovna je zatím prázdná."
+            }
+            action={
+              <ButtonLink href="/explore" variant="secondary" size="sm">
+                Zobrazit všechny modely
+              </ButtonLink>
+            }
+            icon={<Icon name="search" className="h-5 w-5" />}
+          />
+        ) : null}
+      </section>
     </main>
   );
 }

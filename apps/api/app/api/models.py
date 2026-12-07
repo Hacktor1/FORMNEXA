@@ -1,12 +1,14 @@
-"""Model listing endpoint (PHASE 0).
+"""Model listing endpoint (PHASE 1).
 
 Supports the minimal search/filter surface needed by the frontend:
 free-text search over slug/title/description and filtering by category
-slug.  A larger query language is deferred to PHASE 3.
+slug.  A larger query language is deferred to PHASE 3.  The response also
+includes the metadata the model cards need (author, license and public
+media references).
 """
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.db.models import Category, Model
 from app.db.session import get_db
@@ -30,7 +32,14 @@ def list_models(
     db: Session = Depends(get_db),
 ):
     """Return models matching the optional filters."""
-    stmt = select(Model)
+    stmt = (
+        select(Model)
+        .options(
+            selectinload(Model.category),
+            selectinload(Model.author),
+            selectinload(Model.license),
+        )
+    )
 
     if q and q.strip():
         like = f"%{q.strip()}%"
@@ -60,6 +69,19 @@ def list_models(
                 "title": model.title,
                 "description": model.description,
                 "category": model.category.slug if model.category else None,
+                "author": model.author.display_name if model.author else None,
+                "license": (
+                    {
+                        "name": model.license.name,
+                        "commercial_use": model.license.commercial_use,
+                        "modification_allowed": model.license.modification_allowed,
+                        "attribution_required": model.license.attribution_required,
+                    }
+                    if model.license
+                    else None
+                ),
+                "thumbnail": model.thumbnail,
+                "preview_file": model.preview_file,
             }
             for model in rows
         ],

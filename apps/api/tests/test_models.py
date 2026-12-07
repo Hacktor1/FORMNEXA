@@ -17,6 +17,18 @@ def test_models_endpoint_returns_seeded_models():
     assert "smart-lock" in slugs
 
 
+def test_models_response_includes_card_metadata():
+    body = client.get("/api/models").json()
+    model = next(
+        item for item in body["models"] if item["slug"] == "starter-robot-arm"
+    )
+
+    assert model["author"] == "Formnex Labs"
+    assert model["license"]["name"] == "Custom"
+    assert model["thumbnail"] == "https://cdn.formnexa.dev/thumbs/starter-robot-arm.jpg"
+    assert model["preview_file"]
+
+
 def test_models_search_by_title_slug_and_description():
     response = client.get("/api/models", params={"q": "rack"})
 
