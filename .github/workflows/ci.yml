@@ -24,7 +24,7 @@ jobs:
         env:
           POSTGRES_DB: formnexa
           POSTGRES_USER: formnexa
-          POSTGRES_PASSWORD: ci12345
+          POSTGRES_PASSWORD: ci1234567890abcdef
         ports:
           - 5432:5432
         options: >-
@@ -51,7 +51,7 @@ jobs:
 
       - name: Run PostgreSQL migration test
         env:
-          TEST_DATABASE_URL: postgresql+psycopg://formnexa:ci12345@localhost:5432/formnexa
+          TEST_DATABASE_URL: postgresql+psycopg://formnexa:ci1234567890abcdef@localhost:5432/formnexa
         run: python -m pytest -q -m postgres
 
   frontend:
@@ -88,14 +88,20 @@ jobs:
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
 
-          for _ in $(seq 1 30); do
+          READY=0
+          for _ in $(seq 1 60); do
             if curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              READY=1
               break
             fi
             sleep 1
           done
+          if [ "$READY" != "1" ]; then
+            echo "Next.js server did not become ready"
+            exit 1
+          fi
 
-          curl -fsS http://127.0.0.1:3000/ -o /tmp/home.html
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/ -o /tmp/home.html
           grep -q "Objevujte 3D modely" /tmp/home.html
           grep -q 'action="/explore"' /tmp/home.html
           grep -q 'method="get"' /tmp/home.html
@@ -117,7 +123,7 @@ jobs:
         env:
           POSTGRES_DB: formnexa
           POSTGRES_USER: formnexa
-          POSTGRES_PASSWORD: ci12345
+          POSTGRES_PASSWORD: ci1234567890abcdef
         ports:
           - 5432:5432
         options: >-
@@ -137,7 +143,7 @@ jobs:
           docker run -d --rm --name fnx-api --network host \
             -e APP_ENV=production \
             -e SECRET_KEY=ci-0123456789abcdef0123456789abcdef \
-            -e DATABASE_URL=postgresql+psycopg://formnexa:ci12345@127.0.0.1:5432/formnexa \
+            -e DATABASE_URL=postgresql+psycopg://formnexa:ci1234567890abcdef@127.0.0.1:5432/formnexa \
             -e CORS_ORIGINS=http://localhost:3000 \
             -e RUN_MIGRATIONS=true \
             formnexa-api:ci
