@@ -1,11 +1,84 @@
 """Model API endpoint tests (search/filter, pagination, detail)."""
-from fastapi.testclient import TestClient
+import uuid
 
-from app.db.models import Model, ModelFile
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func
+
+from app.db.models import Author, Category, License, Model, ModelFile
 from app.db.session import SessionLocal
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture
+def private_model():
+    """Create a private model in the shared test database and clean it up."""
+    slug = f"private-{uuid.uuid4().hex[:16]}"
+    with SessionLocal() as db:
+        author = db.query(Author).first()
+        category = db.query(Category).filter(Category.slug == "robotics").first()
+        license_ = db.query(License).first()
+        next_id = db.query(func.max(Model.id)).scalar() or 0
+        db.add(
+            Model(
+                id=next_id + 1,
+                slug=slug,
+                title="Soukromý model",
+                description="Soukromý popis, který nesmí uniknout.",
+                category_id=category.id,
+                author_id=author.id,
+                license_id=license_.id,
+                visibility="private",
+            )
+        )
+        db.commit()
+    try:
+        yield slug
+    finally:
+        with SessionLocal() as db:
+            db.query(Model).filter(Model.slug == slug).delete()
+            db.commit()
+
+
+def test_public_list_excludes_private_models(private_model):
+    response = client.get("/api/models", params={"q": private_model})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 0
+    assert body["count"] == 0
+    assert body["models"] == []
+
+
+def test_public_list_keeps_public_models_visible_with_private_present(private_model):
+    response = client.get("/api/models")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 4
+    slugs = {model["slug"] for model in body["models"]}
+    assert "starter-robot-arm" in slugs
+    assert private_model not in slugs
+
+
+def test_private_model_detail_returns_404(private_model):
+    response = client.get(f"/api/models/{private_model}")
+
+    assert response.status_code == 404
+
+
+def test_pagination_and_total_count_only_public_models(private_model):
+    first = client.get("/api/models", params={"limit": 2, "offset": 0}).json()
+    last = client.get("/api/models", params={"limit": 2, "offset": 4}).json()
+
+    assert first["total"] == 4
+    assert first["count"] == 2
+    assert last["total"] == 4
+    assert last["count"] == 0
+    assert last["models"] == []
+    assert private_model not in {model["slug"] for page in (first, last) for model in page["models"]}
 
 
 def test_models_endpoint_returns_seeded_models():

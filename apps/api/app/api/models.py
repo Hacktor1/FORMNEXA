@@ -16,6 +16,7 @@ from app.db.session import get_db
 models_router = APIRouter(prefix="/models", tags=["models"])
 
 PREVIEW_3D_FORMATS = ("glb", "gltf")
+PUBLIC_VISIBILITY = "public"
 
 
 def _serialize_model(model: Model, include_files: bool = False) -> dict:
@@ -90,8 +91,8 @@ def list_models(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ):
-    """Return one page of models plus the total number of matches."""
-    stmt = select(Model)
+    """Return one page of public models plus the total number of matches."""
+    stmt = select(Model).where(Model.visibility == PUBLIC_VISIBILITY)
     if category:
         stmt = stmt.join(Category, Model.category_id == Category.id).where(
             Category.slug == category
@@ -139,7 +140,11 @@ def list_models(
 
 @models_router.get("/{slug}")
 def get_model(slug: str, db: Session = Depends(get_db)):
-    """Return a single public model by slug, including file metadata."""
+    """Return a single public model by slug, including file metadata.
+
+Private models are indistinguishable from missing models: the visibility
+filter is part of the query so the response is always a 404.
+"""
     model = db.execute(
         select(Model)
         .options(
@@ -148,7 +153,7 @@ def get_model(slug: str, db: Session = Depends(get_db)):
             selectinload(Model.license),
             selectinload(Model.model_files),
         )
-        .where(Model.slug == slug)
+        .where(Model.slug == slug, Model.visibility == PUBLIC_VISIBILITY)
     ).scalar_one_or_none()
 
     if model is None:

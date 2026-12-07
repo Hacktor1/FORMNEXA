@@ -13,6 +13,11 @@ Status legend: ✅ implemented and verified · 🟧 planned (not implemented) ·
   exposed), a 3D preview component for GLB/GLTF (lazy; placeholder while no files
   exist), API pagination with `total`, Explore pagination preserving `q`/`category`,
   and the product/architecture/database docs.
+- ✅ **PHASE 1.2.1 — audit hardening:** public API list/detail filtered to
+  `visibility="public"` (non-public slug → 404, `total`/pagination public-only),
+  model detail 404 vs. connection/API error flow, 3D `load`/`error` listener
+  lifecycle, corrected search metadata (slug/title/description + category) and
+  regression tests. Accounts, uploads and creator publishing remain planned.
 
 ## Next: user accounts and authentication (🟧 not implemented)
 

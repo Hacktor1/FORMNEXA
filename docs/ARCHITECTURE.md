@@ -74,14 +74,15 @@ formnexa/
    the runtime environment. It is not a `NEXT_PUBLIC_*` variable, so the API URL
    is not embedded in client JavaScript and can be changed without a rebuild.
 3. `GET /api/models?q=&category=&limit=&offset=` validates the input, queries
-   SQLAlchemy and returns `count` (rows in this page), `total` (all matches),
-   `limit`, `offset`, `query`, `category` and `models`. Ordering is deterministic
-   by model id ascending. Invalid `limit` (1–500) or negative `offset` → 422.
+   SQLAlchemy and returns `count` (rows in this page), `total` (public matches),
+   `limit`, `offset`, `query`, `category` and `models` (public models only).
+   Ordering is deterministic by model id ascending. Invalid `limit` (1–500) or
+   negative `offset` → 422.
 4. `GET /api/models/{slug}` returns one public model with its metadata, a `files`
    array (filename, format, size, created_at — no `storage_path` or `checksum`)
    and `preview3d` (`supported_formats`, `format`, `url`). `url` is `null` until
-   a safe file-serving route exists; no fake asset is invented. Unknown slug →
-   404.
+   a safe file-serving route exists; no fake asset is invented. A non-public or
+   unknown slug → 404, so existence is not disclosed.
 5. `/explore` reads `page` (default 1; invalid values fall back to 1), sends
    `limit=12` and `offset=(page-1)*12`, computes `pages = ceil(total/limit)`,
    preserves `q`/`category` in every pagination link, and shows an out-of-range
@@ -102,7 +103,7 @@ formnexa/
 |---|---|---|
 | GET | `/healthz` | Status/service/environment, database reachability, request id, response time |
 | GET | `/api/models` | `q` (slug/title/description, max 200), `category` (slug), `limit` (1–500, default 100), `offset` (≥0); response `count`, `total`, `limit`, `offset`, `query`, `category`, `models`. `total` is the number of matches; `count` is the page size. Invalid limit/offset → 422. |
-| GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`); 404 when missing. |
+| GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`); 404 when missing or non-public. |
 
 The API is a read-only catalogue in this phase: no writes, uploads or
 authentication.
@@ -136,14 +137,20 @@ at a guessed path.
 - `app/explore/page.tsx`: `force-dynamic`, `q`/`category`/`page`, `limit=12`,
   `offset`, `total`/`pages`, the pagination component, and empty/error/out-of-range
   states; filters are preserved in the URL.
-- `app/models/[slug]/page.tsx`: server component using `fetchModel`; 404 →
-  `notFound()`; other errors → `ErrorState`; media, `Model3DBlock`, a files table
+- `app/models/[slug]/page.tsx`: server component using `fetchModel`; a 404
+  calls `notFound()`, any other API failure (network/5xx) sets `hasError` and
+  renders `ErrorState`, and a successful load renders the detail. It also renders
+  media, `Model3DBlock`, a files table
   (`formatBytes`), license terms, metadata and a back link; `loading.tsx` skeleton;
   `not-found.tsx` shared with `app/404/page.tsx`.
 - `components/viewers/model-3d-block.tsx` and `model-3d-preview.tsx`:
   `next/dynamic` with `ssr:false`, `@google/model-viewer` for GLB/GLTF,
-  `orbit="0deg 75deg 105%"`, auto-rotate, poster from the thumbnail, loading/error
-  with retry; no 3D asset when `preview3d.url` is null.
+  `orbit="0deg 75deg 105%"`, auto-rotate, loading/error with retry; the viewer is
+  mounted only when the block is opened and `preview3d.url` is present.
+  `load`/`error` listeners are registered in a layout effect (before any
+  asynchronous load can complete) and removed on unmount. No fake asset is
+  generated; the demo has no real GLB/GLTF file, so a real-file runtime check is
+  still outstanding.
 - `components/pagination/pagination.tsx`: previous/next, a window of pages
   (max 7, ellipses, `aria-current="page"`), Czech labels.
 - `middleware.ts`: for `/models/:slug` it checks the API and rewrites missing

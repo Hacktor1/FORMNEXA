@@ -1,7 +1,7 @@
 "use client";
 
 import "@google/model-viewer";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, Ref } from "react";
 import { Icon } from "../ui/icon";
 import { cx } from "../../lib/cx";
@@ -17,14 +17,15 @@ type ModelViewerProps = {
   "max-camera-orbit"?: string;
   "auto-rotate"?: boolean | string;
   "shadow-intensity"?: string;
-  "exposure"?: string;
+  exposure?: string;
   loading?: string;
   className?: string;
   style?: CSSProperties;
   ref?: Ref<HTMLElement>;
 };
 
-const ModelViewer = "model-viewer" as unknown as ComponentType<ModelViewerProps>;
+const ModelViewer =
+  "model-viewer" as unknown as ComponentType<ModelViewerProps>;
 
 type Model3DPreviewProps = {
   src: string;
@@ -34,6 +35,24 @@ type Model3DPreviewProps = {
   className?: string;
 };
 
+type ListenerTarget = Pick<
+  HTMLElement,
+  "addEventListener" | "removeEventListener"
+>;
+
+export function attachViewerEvents(
+  element: ListenerTarget,
+  onLoad: () => void,
+  onError: () => void,
+): () => void {
+  element.addEventListener("load", onLoad);
+  element.addEventListener("error", onError);
+  return () => {
+    element.removeEventListener("load", onLoad);
+    element.removeEventListener("error", onError);
+  };
+}
+
 export function Model3DPreview({
   src,
   alt,
@@ -42,25 +61,24 @@ export function Model3DPreview({
   className,
 }: Model3DPreviewProps) {
   const ref = useRef<HTMLElement | null>(null);
-  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "loaded" | "error">(
+    "loading",
+  );
   const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
+  // Layout effect runs before paint, so the listeners are attached before
+  // the custom element can fire load/error for a fast or cached model.
+  // (useEffect could miss a synchronous/cached load and leave the overlay stuck.)
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) {
       return;
     }
-
-    const handleLoad = () => setStatus("loaded");
-    const handleError = () => setStatus("error");
-
-    element.addEventListener("load", handleLoad);
-    element.addEventListener("error", handleError);
-
-    return () => {
-      element.removeEventListener("load", handleLoad);
-      element.removeEventListener("error", handleError);
-    };
+    return attachViewerEvents(
+      element,
+      () => setStatus("loaded"),
+      () => setStatus("error"),
+    );
   }, [src, attempt]);
 
   return (

@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Hledat a procházet 3D modely",
   description:
-    "Prohledávejte 3D modely FORMNEXY podle názvu, popisu, autora, kategorie a licence.",
+    "Prohledávejte 3D modely podle názvu, popisu nebo slugu a filtrujte je podle kategorie.",
 };
 
 type SearchParams = Promise<{
@@ -66,9 +66,7 @@ export default async function ExplorePage({
   }
 
   const allHref = buildExploreHref({ q: q || undefined });
-  const totalPages = data
-    ? Math.max(1, Math.ceil(data.total / data.limit))
-    : 1;
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
   const pageOutOfBounds = Boolean(data && data.total > 0 && page > totalPages);
   const lastPageHref = buildExploreHref({
     q: q || undefined,
@@ -83,7 +81,7 @@ export default async function ExplorePage({
           <p className="text-eyebrow">Knihovna</p>
           <h1 className="text-h1 mt-2">Hledejte a procházejte modely</h1>
           <p className="text-small mt-2 max-w-2xl text-muted">
-            Výsledky zahrnují jen modely, které jsou k dispozici v databázi.
+            Výsledky obsahují veřejné modely z knihovny.
           </p>
         </div>
         <p className="text-meta text-muted">
@@ -101,7 +99,7 @@ export default async function ExplorePage({
             action="/explore"
             defaultValue={q}
             name="q"
-            placeholder="Hledejte model, kategorii nebo autor…"
+            placeholder="Hledejte model podle názvu, popisu nebo slugu…"
             label="Hledat model"
           />
         </div>

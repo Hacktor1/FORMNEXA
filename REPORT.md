@@ -1,14 +1,14 @@
-# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1)
 
-**Date:** 2026-12-07
-**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency) and the PHASE 1.2 model detail / 3D preview / pagination delivery. PHASE 0 is closed; the PHASE 1 first delivery is implemented; the PHASE 1.2 model library slice (detail page, API detail endpoint, 3D preview slot, pagination and 404 handling) is implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`).
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). The GitHub Actions run for `7a1fe9d` is recorded in the PHASE 1.2 section. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, and the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests). PHASE 0 is closed; the PHASE 1 first delivery and the PHASE 1.2 model library slice are implemented; PHASE 1.2.1 is implemented and verified locally. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`).
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified locally; its code commit and GitHub Actions run are recorded at the end of the PHASE 1.2.1 section. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Result
 
 | Area | Check | Result |
 | --- | --- | --- |
-| Backend tests | `cd apps/api && uv run pytest -q` | **57 passed, 1 skipped** (58 collected; PHASE 1.2 added 4 model tests) |
+| Backend tests | `cd apps/api && uv run pytest -q` | **61 passed, 1 skipped** (62 collected; PHASE 1.2 added 4 model tests, PHASE 1.2.1 added 4 visibility tests) |
 | Env example placeholders | Production config tests reading `.env.example` | `change...only`/`change...ring` rejected; valid unique values accepted |
 | Frontend runtime API URL | Clean build with `API_BASE_URL=18081`, `next start` with `18082` | served `mock-b` (not `mock-a`); no client-chunk leaks |
 | Frontend error state | `next start` with closed API port `19999` | error state preserved; no internal URL in HTML |
@@ -18,6 +18,10 @@
 | Frontend lint | `npm run lint` | **0** errors/warnings |
 | Frontend typecheck | `npm run typecheck` (`tsc --noEmit`, strict) | **0** |
 | Frontend build | `npm run build` (Next 16.4.6) | **0** |
+| Public API visibility | `GET /api/models` vs. a private row; `GET /api/models/{slug}` | 4 public only; private direct 404; `total`/pagination public-only (API tests + HTTP smoke) |
+| Model detail flow | `page.test.tsx` + production Next with API up/down | 404 → notFound; 500/network → ErrorState 200; success → detail |
+| 3D preview lifecycle | `attachViewerEvents` helper + block `url=null` | listeners attached/removed; no viewer without URL; no fake GLB |
+| HTTP smoke | dev SQLite + production Next on 3100 | public 200, private/missing 404, API-down ErrorState 200 |
 | Homepage HTTP | `GET /` | 200; header, native GET form, 6 categories, CSS link; no "Tisíce", no "Kolekce", no Google Fonts, no `onSubmit` |
 | Explore/search | `/explore?q=rack`, `?category=robotics`, `?q=neexistuje`, `?category=tools` | 1 result / 1 result / empty state / 0 |
 | API down/up | page with API stopped, then restarted | "API není dostupné / Zkontrolujte, že běží FastAPI" → data again |
@@ -191,6 +195,47 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 - Code commit: `7a1fe9d`.
 - GitHub Actions run: **47941429470** (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47941429470>) — all three jobs passed: Backend (Python), Frontend (Next.js), Docker (API image). The run was triggered by the docs commit `a6691df` on top of `7a1fe9d`, so it verifies the same code plus this report.
 
+## PHASE 1.2.1 — AUDIT FIXES & PUBLIC API HARDENING (2026-12-08)
+
+**Status:** implemented and verified. This is an audit hardening slice, not a new product phase: no accounts, uploads or creator features were added. Code commit: the implementation commit for this section (recorded in the follow-up docs commit). GitHub Actions run: recorded there after the first push.
+
+### Changes
+
+- **Public API visibility** (`apps/api/app/api/models.py`): `GET /api/models` now applies `Model.visibility == "public"` to the query, the count/`total`, the page items and pagination; `GET /api/models/{slug}` returns 404 for a non-public slug (same as unknown), so existence is not disclosed. The public endpoints no longer expose private metadata. No user accounts or ownership model were introduced.
+- **Model detail flow** (`apps/web/app/models/[slug]/page.tsx`): the page returns the prepared `ErrorState` for any non-404 API/network failure before the `notFound()` check; only `!model && !hasError` calls `notFound()`. A successful model renders the detail. A small `BackLink` keeps navigation in the error state. `loading.tsx`/`not-found.tsx` are unchanged.
+- **3D preview lifecycle** (`components/viewers/model-3d-preview.tsx`): extracted `attachViewerEvents` and registered it in `useLayoutEffect` (before paint) with the same handlers removed in the effect cleanup. The block still returns the no-URL placeholder and only mounts the preview when opened. No fake 3D asset or URL was added.
+- **Search metadata** (`app/explore/page.tsx`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`): the UI, API docs and roadmap now consistently say `q` searches slug/title/description and `category` is a separate filter. No author/license search is claimed, and the API was not expanded.
+- **Tests:** new `app/models/[slug]/page.test.tsx` (404 → `notFound()`, 500 → `ErrorState`, network error → `ErrorState`, success → detail, error state keeps the back link), `components/viewers/model-3d-block.test.tsx` (no viewer without `preview3d.url`), `components/viewers/model-3d-preview.test.tsx` (attach/cleanup helper, no stale handlers after cleanup) and 4 API tests in `tests/test_models.py` (public listed, private excluded, direct private 404, `total`/pagination public-only).
+- **CI:** added `npm test` to the frontend job so the page and 3D tests run in GitHub Actions.
+- **Docs:** `docs/ARCHITECTURE.md` API table/flow/3D notes (public-only, non-public 404, listener lifecycle, no real GLB) and `docs/ROADMAP.md` PHASE 1.2.1 entry.
+
+### Verification (local, 2026-12-08)
+
+- Backend: `pytest --tb=short` → **61 passed, 1 skipped** (62 collected; the skip is the PostgreSQL marker). Targeted `tests/test_models.py` → **16 passed**.
+- PostgreSQL 17 migration: fresh `formnexa_test` DB on the running Podman `postgres:17-alpine` (`formnexa-pg-test`, port 55432), `TEST_DATABASE_URL=... pytest -q -m postgres` → **1 passed**.
+- Frontend: **vitest 12 passed** (4 files: 5 page, 1 block, 1 preview lifecycle, 5 existing); `tsc --noEmit` 0; `eslint . --max-warnings 0` 0; `npm run build` 0 (`/models/[slug]` and `/explore` dynamic, `/` static).
+- HTTP smoke (dev SQLite `formnexa-dev.db`, API on 8000, production Next on 3100):
+  - `GET /api/models?limit=100` → `total=4`, 4 public slugs; the private smoke row (id 5) is absent.
+  - `GET /api/models/private-smoke-model` → **404** `{"detail":"Model not found"}`.
+  - `GET /api/models?q=private` → `total=0`; `?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack` (private excluded from pagination).
+  - `GET /api/models/starter-robot-arm` → 200.
+  - Next `/models/starter-robot-arm` → 200 + title + "3D náhled zatím není otevřený" (no URL → no viewer).
+  - Next `/models/private-smoke-model` → **404** (middleware/API); `/models/definitely-missing` → 404.
+  - Next with `API_BASE_URL` pointed at a closed port: `/models/starter-robot-arm` → **200** with "Nepodařilo se načíst model" + "Zkusit znovu" (not a false 404); `/models/private-smoke-model` also 200/`ErrorState` while the API is down (it cannot know it is private without the API).
+- `git diff --check` clean; no secrets, `.env`, DB, `node_modules`, `.next` or `.venv` staged.
+
+### Limitations / not verified
+
+- No real GLB/GLTF file is present in the demo, and none was added (no fake asset). The 3D runtime is not exercised with a real model file; `Model3DPreview` is unit-tested for the listener helper and the block for the `url=null` gate, not with `@google/model-viewer` and a real GLB. The architecture doc records this as outstanding.
+- Private visibility is enforced in the public API only; there are no user accounts/ownership yet, so there is no authenticated "owner can see private" path. The task scope explicitly deferred accounts/concepts.
+- The page tests mock `fetchModel`/`notFound`; the HTTP smoke covers the real Next/API paths for public, private, missing, and API-down cases, but not every query/filter combination (the API tests cover the query matrix).
+- The dev DB smoke row `private-smoke-model` was removed after the HTTP checks; the seed remains 4 public models.
+
+### CI
+
+- Code commit: the implementation commit for this section (recorded in the follow-up docs commit).
+- GitHub Actions run: recorded there after the first push; the frontend job now includes `npm test`.
+
 ## What was changed
 
 - **Backend hardening:** production guard for `SECRET_KEY` (≥32 chars, not a placeholder), unique DB password, no wildcard CORS in production; CORS allow-list middleware; Alembic relative paths and `DATABASE_URL`; migration init with 5 authors (including `Proprietary`), 6 categories, 5 licenses, 4 models, unique `ix_categories_slug`, SQLite/PostgreSQL compatibility, `downgrade`; removed the nonexistent `uvicorn-standard` from the lockfile; entrypoint runs migrations before uvicorn; Dockerfile runs as `appuser` with `--workers 4`; compose requires secrets and uses PostgreSQL 17.
@@ -227,7 +272,7 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 ## What is left
 
-- **PHASE 1 / 1.2:** design system, unified navigation, homepage, Explore, model cards, model detail/3D preview slot and pagination are implemented; import/upload and the additional filters/sorting remain. See the PHASE 1 and PHASE 1.2 sections above.
+- **PHASE 1 / 1.2 / 1.2.1:** design system, unified navigation, homepage, Explore, model cards, model detail/3D preview slot, pagination and the PHASE 1.2.1 audit hardening (public visibility filtering, 404-vs-error detail flow, 3D listener lifecycle, search metadata) are implemented; import/upload and the additional filters/sorting remain. See the PHASE 1, PHASE 1.2 and PHASE 1.2.1 sections above.
 - **Remaining roadmap phases:** user accounts/authentication and community publishing (uploads, creator profiles, Creator Studio) are next; AI Design Assistant, Manufacturing and the Manufacturing Network are later.
 - **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added, backups/observability and the production deployment. The residual PHASE 0 risks are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
 
