@@ -87,14 +87,28 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 - **Oprava:** `apps/api/tests/` (5 testovacích souborů + `conftest.py`): health, databáze/seedy, API search/filter, bezpečnostní guardy a CORS, migrace (SQLite z jiného cwd, downgrade/reupgrade, PostgreSQL marker). Přidáno `pythonpath = ["."]` v `pyproject.toml`. `.github/workflows/ci.yml` má 3 jobs: backend (SQLite + PostgreSQL migrace), frontend (`npm ci`, lint, typecheck, build, curl `/`, grep bez „Tisíce“/bez chybného formuláře) a Docker (build image, PostgreSQL 17, start, health, `/api/models` count 4 a `smart-lock`). Používají se dummy hodnoty, žádné produkční tajemství; `permissions: contents: read`.
 - **Změněné soubory:** `apps/api/tests/` (nové testy + `conftest.py`), `apps/api/pyproject.toml`, `.github/workflows/ci.yml` (nový).
 - **Ověření:** `uv run pytest -q` → 25 passed, 1 skipped (26); PostgreSQL marker 1 passed; `npm ci`/lint/typecheck/build 0; frontend HTTP 200 a filtry; Docker image build/run/health/data; CORS allow/deny; YAML workflow validní (3 jobs).
-- **Zůstává:** GitHub Actions není lokalně spustitelný, proto workflow zatím neproběhl; chybí Playwright E2E a contract testy; Docker job v CI není potvrzený lokálním GitHub runem.
+- **Zůstává:** GitHub Actions není lokálně spustitelný, proto workflow zatím neproběhl; chybí Playwright E2E a contract testy; Docker job v CI není potvrzený lokálním GitHub runem.
+
+### 2.9 Oprava backend CI a dokumentace (2026-12-07)
+
+- **Původní stav:** backend job měl `working-directory: apps/api`, ale instalaci `pip install -r requirements.lock.txt`; lockfile je v kořeni repozitáře, takže job by spadl na chybějící soubor. Dokumentace (`docs/SECURITY.md`, `docs/ARCHITECTURE.md`, README) tvrdila multi-stage build, zatímco `Dockerfile.api` má jednu fázi (`FROM python:3.11-slim-bookworm`, jedno instalování závislostí, kopírování appky, `appuser`, entrypoint). Dockerfile nebyl změněn.
+- **Oprava:** v `.github/workflows/ci.yml` nahrazeno `pip install -r requirements.lock.txt` za `pip install -r ../../requirements.lock.txt`. `cache-dependency-path: requirements.lock.txt` jsem nechal; `actions/setup-python` vyhodnocuje cestu vůči kořenu repozitáře, ne vůči `defaults.run.working-directory` (podle ADR setup-python), takže je to správně. Změněny jsou pouze dokumentace popisující single-stage build; žádná změna PostgreSQL service, Dockerfile ani struktury workflow.
+- **Změněné soubory:** `.github/workflows/ci.yml`, `README.md`, `docs/SECURITY.md`, `docs/ARCHITECTURE.md`, `REPORT.md`, `docs/AUDIT_FIX_REPORT.md`.
+- **Ověření:**
+  - `cd apps/api && .venv/bin/python -m pip install -r ../../requirements.lock.txt` → všech 18 přímých požadavků z lockfile už je splněno (pip 26.3), bez chyb.
+  - `cd apps/api && .venv/bin/python -m pytest -q` → **25 passed, 1 skipped** (26 collected; skip je PostgreSQL marker).
+  - Podman `postgres:17-alpine` na `127.0.0.1:55433`; `TEST_DATABASE_URL='postgresql+psycopg://formnexa:***@127.0.0.1:55433/formnexa' .venv/bin/python -m pytest -q -m postgres` → **1 passed**.
+  - `yaml.safe_load` na `ci.yml` → 3 joby (backend, frontend, docker); srovnání parsovaných jobů s `HEAD:.github/workflows/ci.yml`: `frontend unchanged: True`, `docker unchanged: True`; `cache-dependency-path` je `requirements.lock.txt`; instalace je `pip install -r ../../requirements.lock.txt`.
+  - `git diff --check` → čisté.
+  - Hledání `(?i)multi[- ]stage` → 0 zbývajících tvrzení po úpravách README/SECURITY/ARCHITECTURE.
+- **Zůstává:** GitHub Actions není spuštěný; workflow je YAML-validní, ale chybí výsledek runneru. Joby frontend/docker jsou v workflow beze změny, ale jejich GitHub joby nebyly spuštěny. PostgreSQL 17 test běžel lokálně v Podmanu, ne v GitHub service. Na NEXUS nebyly provedeny žádné změny.
 
 ## 3. Ověřovací matice
 
 | Kontrola | Příkaz / metoda | Výsledek |
 | --- | --- | --- |
-| Backend testy (SQLite) | `cd apps/api && uv run pytest -q` | 25 passed, 1 skipped (26) |
-| PostgreSQL migrace | `TEST_DATABASE_URL=... uv run pytest -q -m postgres tests/test_migrations.py` | 1 passed |
+| Backend testy (SQLite) | `cd apps/api && .venv/bin/python -m pytest -q` | 25 passed, 1 skipped (26) |
+| PostgreSQL migrace (17) | `TEST_DATABASE_URL=... .venv/bin/python -m pytest -q -m postgres` (Podman postgres:17-alpine) | 1 passed |
 | Frontend lint | `cd apps/web && npm run lint` | 0 |
 | Frontend typecheck | `npm run typecheck` (`tsc --noEmit`, strict) | 0 |
 | Frontend build | `npm run build` (Next 16.4.6) | 0 |
@@ -106,14 +120,17 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 | Docker run/health/data | Podman + PostgreSQL 17, `-e RUN_MIGRATIONS=true` | `/healthz` 200, `/api/models` 4, `appuser`, restart idempotentní |
 | Negativní kontejnery | 5 scénářů (missing/short/placeholder SECRET_KEY, default DB password, CORS `*`) | exit 1 |
 | Compose config | `docker compose config` (s/další proměnnými) | chyby při chybějících hodnotách, správná proměnná při hodnotách |
-| Lockfile | čistý venv z `requirements.lock.txt` | 18 balíčků, testy projdou |
+| Lockfile | čistý venv z `requirements.lock.txt` z `apps/api` | 18 balíčků; instalace bez chyb; testy projdou |
+| CI backend instalace | `cd apps/api && .venv/bin/python -m pip install -r ../../requirements.lock.txt` | 18 přímých požadavků splněno; bez chyb |
+| CI workflow contract | `yaml.safe_load` + srovnání parsovaných jobů s `HEAD` | 3 joby; frontend/docker bez změny; cache path `requirements.lock.txt`; instalace `../../requirements.lock.txt` |
 | Workflow YAML | `yaml.safe_load` | 3 jobs, 7/5/3 steps; GitHub Actions nespuštěn |
 
 ## 4. Co není ověřené / blokované
 
-- **GitHub Actions:** workflow je validní, ale není spuštěn na runneru; nelze tvrdit, že CI prošlo. První push jej spustí.
+- **GitHub Actions:** workflow je validní, ale není spuštěn na runneru; nelze tvrdit, že CI prošlo. První push jej spustí; tento postup neprovedl ani neověřil runner run. Joby frontend/docker jsou v workflow beze změny, ale jejich GitHub joby nebyly spuštěny.
 - **Docker daemon:** lokálně není dostupný (`permission denied ... /var/run/docker.sock`), proto podman. `docker compose up` nebyl spuštěn; `docker compose config` je ověřen. Image byl build/run podmanem.
-- **PostgreSQL 17 v CI:** lokálně PostgreSQL 17 v podmanu pro integraci a `pgserver` 16.2 pro migrační test; skutečný CI runner s `postgres:17-alpine` nebyl spuštěn.
+- **PostgreSQL 17 v CI:** lokálně PostgreSQL 17 v Podmanu pro migrační test a dřívější `pgserver` 16.2; skutečný CI runner s `postgres:17-alpine` nebyl spuštěn.
+- **NEXUS:** žádné změny; vše proběhlo lokálně.
 - **Produkční nasazení:** nebylo děláno; konfigurace je připravená, ale není migrace do produkce.
 - **API `count`:** je počet vrácených řádků, ne celkový; při >100 modelech chybí paginace.
 - **Migrace na více replikách:** každá replika by běžela `alembic upgrade head`; pro horizontální škálování je potřeba jednorázová migration job/lock.
@@ -129,4 +146,4 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 
 ## 6. Závěr
 
-Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. Zbyly dokumentované omezení (CI na GitHubu, lokální Docker daemon, produkční nasazení) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.
+Technický základ FORNINEXA je po opravách ověřený: API, migrace, seed, bezpečnostní guardy, Docker image, frontend a testy spolu fungují a jsou reprodukovatelně ověřené. CI install path je opravený a lokálně ověřený; GitHub Actions zatím není spuštěný. Zbyly dokumentovaná omezení (CI na GitHubu, lokální Docker daemon, produkční nasazení) a řádové zlepšení (paginace, migration job, auth/rate limiting). PHASE 0 je uzavřená; PHASE 1 čeká na další pokyny.

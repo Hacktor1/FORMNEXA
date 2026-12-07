@@ -70,7 +70,7 @@ and CI.
 
 `infrastructure/docker/Dockerfile.api`:
 
-- Multi-stage build; runtime dependencies only.
+- Single-stage build; runtime dependencies only (no build stage; `psycopg[binary]` wheels and Python 3.11-slim base).
 - `appuser` (`uid=1000`), no root.
 - `ENTRYPOINT ["/app/entrypoint.sh"]`; with `RUN_MIGRATIONS=true` the
   entrypoint runs `alembic upgrade head` and then `exec "$@"`.

@@ -24,6 +24,34 @@
 | Compose config | `docker compose config` | errors when `SECRET_KEY`/`POSTGRES_PASSWORD` are missing; correct `DATABASE_URL`/`RUN_MIGRATIONS` with values |
 | Lockfile | clean venv from `requirements.lock.txt` | 18 packages; backend tests pass |
 | CI workflow | YAML parse; 3 jobs, 7/5/3 steps | valid syntax; GitHub Actions not run locally |
+| CI backend install | `cd apps/api && pip install -r ../../requirements.lock.txt` | 18 direct lockfile requirements satisfied; no errors |
+| CI workflow contract | `yaml.safe_load` + parsed job comparison vs `HEAD` | 3 jobs; frontend/docker unchanged; cache path repo-relative; install path fixed |
+
+## CI fix verification (2026-12-07)
+
+### Change
+
+- `.github/workflows/ci.yml`: the backend install now uses the repository-root lockfile from the `apps/api` working directory: `pip install -r ../../requirements.lock.txt`.
+- `cache-dependency-path` remains `requirements.lock.txt`. `actions/setup-python` resolves cache paths relative to the repository root, not to `defaults.run.working-directory`; changing it to `../../...` would point outside the repo. Verified against the setup-python caching ADR. No workflow structure or PostgreSQL service changes.
+- `docs/SECURITY.md`, `docs/ARCHITECTURE.md` and `README.md` now say single-stage / no build stage. `infrastructure/docker/Dockerfile.api` was not changed: it is a single `FROM python:3.11-slim-bookworm` stage with runtime dependencies installed from the lockfile, the app copied, `appuser` created and the entrypoint set.
+
+### Commands and results
+
+| Command / check | Result |
+| --- | --- |
+| `cd apps/api && .venv/bin/python -m pip install --upgrade pip && .venv/bin/python -m pip install -r ../../requirements.lock.txt` | pip 26.3 installed; all 18 direct lockfile requirements already satisfied; no errors |
+| `cd apps/api && .venv/bin/python -m pytest -q` | **25 passed, 1 skipped** (26 collected; the skip is the PostgreSQL marker) |
+| Podman `postgres:17-alpine` on `127.0.0.1:55433`; `TEST_DATABASE_URL='postgresql+psycopg://formnexa:***@127.0.0.1:55433/formnexa' .venv/bin/python -m pytest -q -m postgres` | **1 passed** |
+| `yaml.safe_load` on `.github/workflows/ci.yml` | 3 jobs: backend, frontend, docker |
+| Parsed job comparison against `HEAD:.github/workflows/ci.yml` | `frontend unchanged: True`; `docker unchanged: True` |
+| `git diff --check` | clean |
+| Case-insensitive search for `multi[- ]stage` | 0 remaining claims after the README/SECURITY/ARCHITECTURE updates |
+
+### Not verified / blocked
+
+- **GitHub Actions:** not run in this verification. The workflow is YAML-valid and the backend job contract is correct, but there is no GitHub runner result; do not treat CI as green.
+- **Frontend/Docker CI jobs:** the workflow job definitions were compared as unchanged, but their GitHub jobs were not executed; the earlier local frontend/Docker checks are not a substitute for a runner run.
+- **GitHub PostgreSQL service:** the migration test used a local Podman `postgres:17-alpine`; the GitHub service container was not executed.
 
 ## What was changed
 
@@ -31,7 +59,9 @@
 - **Tests:** 5 test files + `conftest.py` for health, database/seeds, API search/filter, security guards/CORS and migrations (SQLite from another cwd, downgrade/reupgrade, PostgreSQL marker); `pythonpath = ["."]` fixes `uv run pytest`.
 - **Frontend:** server-rendered home with a native GET form; new dynamic `/explore` with `q`/`category`, results, empty and API-error states; corrected Czech text; removed fake counts and nonexistent "Collections" links; removed `next/font/google`; Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, fixed invalid selector; flat ESLint config; TypeScript 6.0.3 + `typescript-eslint` 8.74.0 (TS 7.0 is not supported by the pinned ESLint stack).
 - **CI:** `.github/workflows/ci.yml` with backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only, no production secrets, `permissions: contents: read`.
+- **CI fix:** backend install path corrected to `../../requirements.lock.txt`; `cache-dependency-path` verified as repo-relative `requirements.lock.txt` and left unchanged; no other workflow or PostgreSQL changes.
 - **Docs:** `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, new `docs/SECURITY.md`, new `docs/AUDIT_FIX_REPORT.md` with per-finding original state, fix, files, test result and remaining issues.
+- **Docs accuracy:** `README.md`, `docs/SECURITY.md` and `docs/ARCHITECTURE.md` now state the single-stage Dockerfile (no build stage); the Dockerfile was not changed.
 
 ## Environment
 
@@ -39,13 +69,13 @@
 - PostgreSQL 17-alpine for the image run; `pgserver` PostgreSQL 16.2 for the embedded migration test; SQLite for the default suite.
 - Python 3.11.17 in `apps/api/.venv` (system Python 3.14.9 is not the app runtime); uv 0.13.13.
 - Node 26.13.1 / npm 11.20.0 locally; CI uses Node 22.
-- PostgreSQL migration test: 1 passed with a fresh empty `pgserver` database.
+- PostgreSQL migration test: 1 passed with a fresh empty Podman `postgres:17-alpine` database; an earlier run used a fresh `pgserver` 16.2 database.
 
 ## Not verified / blocked
 
-- **GitHub Actions:** the workflow is syntactically valid, but no GitHub runner is available here. The first push will run it; I cannot claim CI passed.
+- **GitHub Actions:** the workflow is syntactically valid, but no GitHub runner is available here. This verification did not execute or check a run; the first push will run it, and I cannot claim CI passed.
 - **Docker daemon / `docker compose up`:** the Docker daemon is not accessible locally, so the image was built/run with Podman and compose was validated with `docker compose config`, not `up`.
-- **CI Docker job:** not run on GitHub; local equivalent is Podman + PostgreSQL 17.
+- **CI Docker job:** not run on GitHub; local equivalent is Podman + PostgreSQL 17. The workflow's Docker job was compared as unchanged, not executed.
 - **Production deployment:** not performed. The configuration is ready for secret injection and a migration job.
 - **`count` semantics:** `/api/models` returns up to `limit` (default 100) rows; `count` is the number in the response, not a total. Add pagination/total when the catalogue grows.
 - **Migrations on replicas:** the entrypoint runs `alembic upgrade head` in each API container. For multiple replicas, run migrations as a separate one-shot job with a lock.

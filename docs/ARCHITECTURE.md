@@ -66,7 +66,7 @@ Seven entities: authors, categories, licenses, models, model_files, collections,
 
 ## 6. Docker / deployment
 
-- Multi-stage `Dockerfile.api`; non-«redacted:secret-source» `appuser`; `ENTRYPOINT ["/app/entrypoint.sh"]`; `RUN_MIGRATIONS`; uvicorn `--workers 4`; `/healthz` healthcheck.
+- Single-stage `Dockerfile.api` (no build stage); non-«redacted:secret-source» `appuser`; `ENTRYPOINT ["/app/entrypoint.sh"]`; `RUN_MIGRATIONS`; uvicorn `--workers 4`; `/healthz` healthcheck.
 - `docker-compose.yml`: PostgreSQL 17-alpine, healthcheck, `depends_on: service_healthy`, required `SECRET_KEY`/`POSTGRES_PASSWORD` (`:?`), API published on `127.0.0.1:8000`.
 - Verified with Podman (build/run/health/data) because the local Docker daemon is not usable; compose config was validated with `docker compose config`.
 - The image does not contain a production secret; `.env` is ignored.

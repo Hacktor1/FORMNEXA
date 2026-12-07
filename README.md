@@ -27,7 +27,7 @@ system) is **not** started.
   `licenses`, `models`, `model_files`, `collections`, `collection_models`),
   seeds 5 authors, 6 categories, 5 licenses and 4 models, and creates a
   unique `ix_categories_slug` index.
-- **Docker:** multi-stage API image, non-«redacted:secret-source» `appuser`,
+- **Docker:** single-stage API image (no build stage), non-«redacted:secret-source» `appuser`,
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
   PostgreSQL 17 plus `depends_on: service_healthy`.
