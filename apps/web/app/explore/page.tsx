@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { CategoryPill } from "../../components/filters/category-pill";
 import { ModelCard } from "../../components/cards/model-card";
 import { SearchBar } from "../../components/search/search-bar";
@@ -6,15 +5,25 @@ import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { ButtonLink } from "../../components/ui/button-link";
 import { Icon } from "../../components/ui/icon";
+import { Pagination } from "../../components/pagination/pagination";
 import { fetchModels, type ModelsResponse } from "../../lib/api";
-import { CATEGORIES, categoryHref, categoryLabel } from "../../lib/categories";
-import { modelCountLabel } from "../../lib/count";
+import { CATEGORIES } from "../../lib/categories";
+import { buildExploreHref } from "../../lib/explore-href";
+import { modelRangeLabel } from "../../lib/count";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Hledat a procházet 3D modely",
+  description:
+    "Prohledávejte 3D modely FORMNEXY podle názvu, popisu, autora, kategorie a licence.",
+};
 
 type SearchParams = Promise<{
   q?: string | string[];
   category?: string | string[];
+  page?: string | string[];
 }>;
 
 function firstParam(value: string | string[] | undefined): string | undefined {
@@ -24,6 +33,13 @@ function firstParam(value: string | string[] | undefined): string | undefined {
   return value;
 }
 
+function parsePage(value: string | string[] | undefined): number {
+  const parsed = Number.parseInt(firstParam(value) ?? "1", 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+const PAGE_SIZE = 12;
+
 export default async function ExplorePage({
   searchParams,
 }: {
@@ -32,123 +48,143 @@ export default async function ExplorePage({
   const params = await searchParams;
   const q = (firstParam(params.q) ?? "").trim();
   const category = (firstParam(params.category) ?? "").trim();
+  const page = parsePage(firstParam(params.page));
+  const offset = (page - 1) * PAGE_SIZE;
 
   let data: ModelsResponse | null = null;
   let hasError = false;
 
   try {
-    data = await fetchModels(q || undefined, category || undefined, 100);
+    data = await fetchModels(
+      q || undefined,
+      category || undefined,
+      PAGE_SIZE,
+      offset,
+    );
   } catch {
     hasError = true;
   }
 
-  const hasFilters = Boolean(q || category);
-  const allHref = categoryHref(undefined, q || undefined);
+  const allHref = buildExploreHref({ q: q || undefined });
+  const totalPages = data
+    ? Math.max(1, Math.ceil(data.total / data.limit))
+    : 1;
+  const pageOutOfBounds = Boolean(data && data.total > 0 && page > totalPages);
+  const lastPageHref = buildExploreHref({
+    q: q || undefined,
+    category: category || undefined,
+    page: totalPages,
+  });
 
   return (
-    <main>
-      <section className="border-b border-border bg-surface/40">
-        <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-          <p className="text-eyebrow">Model library</p>
-          <h1 className="text-h1 mt-3 max-w-3xl">Prohledávejte knihovnu</h1>
-          <p className="text-lead mt-3 max-w-2xl">
-            Hledejte podle názvu, popisu nebo slugu. Filtry kategorie ovládají
-            výsledky přímo v API.
+    <main className="mx-auto w-full max-w-7xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12 lg:px-8">
+      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-eyebrow">Knihovna</p>
+          <h1 className="text-h1 mt-2">Hledejte a procházejte modely</h1>
+          <p className="text-small mt-2 max-w-2xl text-muted">
+            Výsledky zahrnují jen modely, které jsou k dispozici v databázi.
           </p>
-
-          <div className="mt-6 max-w-2xl">
-            <SearchBar
-              action="/explore"
-              name="q"
-              defaultValue={q}
-              placeholder="Hledejte model, kategorii nebo autor…"
-              label="Hledat model"
-              hiddenCategory={category || undefined}
-            />
-          </div>
         </div>
-      </section>
+        <p className="text-meta text-muted">
+          {hasError
+            ? "Knihovna nedostupná"
+            : data
+              ? `Zobrazeno ${modelRangeLabel(data.offset, data.limit, data.total)}`
+              : ""}
+        </p>
+      </header>
 
-      <section className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label="Filtr podle kategorie"
-          >
+      <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="w-full lg:max-w-xl">
+          <SearchBar
+            action="/explore"
+            defaultValue={q}
+            name="q"
+            placeholder="Hledejte model, kategorii nebo autor…"
+            label="Hledat model"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <CategoryPill label="Všechny" href={allHref} active={!category}>
+            Všechny
+          </CategoryPill>
+          {CATEGORIES.map((item) => (
             <CategoryPill
-              label="Všechny"
-              href={allHref}
-              active={!category}
-            />
-            {CATEGORIES.map((item) => (
-              <CategoryPill
-                key={item.slug}
-                label={item.label}
-                href={categoryHref(item.slug, q || undefined)}
-                active={category === item.slug}
-              />
-            ))}
-          </div>
-
-          <div className="text-meta">
-            {data
-              ? `Zobrazeno ${modelCountLabel(data.models.length)}`
-              : hasError
-                ? "Knihovna nedostupná"
-                : "Načítání…"}
-          </div>
-        </div>
-
-        {hasFilters ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span>
-              {q ? `Hledání: „${q}“` : null}
-              {q && category ? " · " : null}
-              {category ? `Kategorie: ${categoryLabel(category)}` : null}
-            </span>
-            <Link
-              href="/explore"
-              className="text-accent underline-offset-4 hover:underline"
+              key={item.slug}
+              label={item.label}
+              href={buildExploreHref({
+                q: q || undefined,
+                category: item.slug,
+              })}
+              active={category === item.slug}
             >
-              Vymazat filtry
-            </Link>
-          </div>
-        ) : null}
-      </section>
+              {item.label}
+            </CategoryPill>
+          ))}
+        </div>
+      </div>
 
-      <section className="mx-auto w-full max-w-7xl px-4 pb-16 pt-4 sm:px-6 sm:pb-20 lg:px-8">
+      <section className="mt-8">
         {hasError ? (
           <ErrorState
-            title="Nepodařilo se načíst modely"
-            description="Zkontrolujte dostupnost API a zkuste to znovu. Změna hledání může pomoci, pokud je problém dočasný."
+            title="Nepodařilo se načíst knihovnu"
+            description="Zkontrolujte dostupnost API a zkuste to znovu. Vyhledávání a kategorie zůstávají k dispozici."
             actionLabel="Zkusit znovu"
-            actionHref="/explore"
+            actionHref={buildExploreHref({
+              q: q || undefined,
+              category: category || undefined,
+              page,
+            })}
           />
-        ) : data && data.models.length > 0 ? (
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {data.models.map((model) => (
-              <li key={model.id}>
-                <ModelCard model={model} />
-              </li>
-            ))}
-          </ul>
-        ) : data ? (
+        ) : pageOutOfBounds ? (
           <EmptyState
-            title="Nic nebylo nalezeno"
-            description={
-              q || category
-                ? "Zkuste jiný výraz nebo vypněte filtr kategorie."
-                : "Knihovna je zatím prázdná."
-            }
+            title="Strana neexistuje"
+            description={`Knihovna obsahuje ${data?.total ?? 0} modelů. Zkuste jinou stránku nebo prohledejte znovu.`}
             action={
-              <ButtonLink href="/explore" variant="secondary" size="sm">
-                Zobrazit všechny modely
+              <ButtonLink href={lastPageHref} variant="secondary" size="sm">
+                Přejít na poslední stranu
               </ButtonLink>
             }
             icon={<Icon name="search" className="h-5 w-5" />}
           />
-        ) : null}
+        ) : data && data.models.length > 0 ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {data.models.map((model) => (
+                <ModelCard key={model.id} model={model} />
+              ))}
+            </div>
+            <div className="mt-8">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                buildHref={(nextPage) =>
+                  buildExploreHref({
+                    q: q || undefined,
+                    category: category || undefined,
+                    page: nextPage,
+                  })
+                }
+              />
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            title="Žádné modely neodpovídají hledání"
+            description={
+              q || category
+                ? "Zkuste obecnější hledání nebo jinou kategorii."
+                : "Knihovna je zatím prázdná."
+            }
+            action={
+              <ButtonLink href="/explore" variant="secondary" size="sm">
+                Prohledat celou knihovnu
+              </ButtonLink>
+            }
+            icon={<Icon name="search" className="h-5 w-5" />}
+          />
+        )}
       </section>
     </main>
   );

@@ -40,7 +40,7 @@ export default async function Home() {
   let hasError = false;
 
   try {
-    data = await fetchModels(undefined, undefined, 100);
+    data = await fetchModels(undefined, undefined, 12);
   } catch {
     hasError = true;
   }
@@ -105,7 +105,7 @@ export default async function Home() {
               <p className="text-meta mt-4">
                 {hasError
                   ? "Zatím se nepodařilo načíst modely."
-                  : `Zobrazeno ${modelCountLabel(models.length)}`}
+                  : `Zobrazeno ${modelCountLabel(models.length, data?.total)}`}
               </p>
             </div>
 
@@ -200,7 +200,7 @@ export default async function Home() {
               <p className="text-small mt-1">
                 {hasError
                   ? "Modely se zatím nepodařilo načíst."
-                  : `Zobrazeno ${modelCountLabel(featured.length)}`}
+                  : `Zobrazeno ${modelCountLabel(featured.length, data?.total)}`}
               </p>
             </div>
             <ButtonLink href="/explore" variant="secondary" size="sm">

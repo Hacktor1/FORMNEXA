@@ -1,6 +1,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 import type { ModelCardData } from "../../lib/api";
+import { buildExploreHref } from "../../lib/explore-href";
 import { categoryLabel } from "../../lib/categories";
 import { cx } from "../../lib/cx";
 import { Badge } from "../ui/badge";
@@ -19,7 +20,7 @@ function ModelPlaceholder() {
   );
 }
 
-function ModelPreviewImage({
+export function ModelMedia({
   model,
   priority,
   sizes,
@@ -84,7 +85,7 @@ export function ModelCard({
       )}
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
-        {preview ?? <ModelPreviewImage model={model} priority={priority} sizes={sizes} />}
+        {preview ?? <ModelMedia model={model} priority={priority} sizes={sizes} />}
         <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
           <Badge tone="neutral" className="bg-surface/85 backdrop-blur">
             {categoryLabel(model.category)}
@@ -137,10 +138,10 @@ export function ModelCard({
           </dl>
         ) : null}
 
-        <div className="mt-1 flex items-center justify-end gap-3">
+        <div className="mt-1 flex items-center justify-between gap-3">
           {model.category ? (
             <ButtonLink
-              href={`/explore?category=${encodeURIComponent(model.category)}`}
+              href={buildExploreHref({ category: model.category })}
               variant="ghost"
               size="sm"
               className="shrink-0"
@@ -151,6 +152,15 @@ export function ModelCard({
           ) : (
             <span className="text-meta">Bez kategorie</span>
           )}
+          <ButtonLink
+            href={`/models/${encodeURIComponent(model.slug)}`}
+            variant="primary"
+            size="sm"
+            className="shrink-0"
+          >
+            Detail
+            <Icon name="arrow-right" className="h-3.5 w-3.5" />
+          </ButtonLink>
         </div>
       </div>
     </article>

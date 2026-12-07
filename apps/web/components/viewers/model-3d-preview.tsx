@@ -1,0 +1,122 @@
+"use client";
+
+import "@google/model-viewer";
+import { useEffect, useRef, useState } from "react";
+import type { ComponentType, CSSProperties, Ref } from "react";
+import { Icon } from "../ui/icon";
+import { cx } from "../../lib/cx";
+
+type ModelViewerProps = {
+  src: string;
+  poster?: string;
+  alt?: string;
+  "aria-label"?: string;
+  "camera-controls"?: boolean | string;
+  "camera-orbit"?: string;
+  "min-camera-orbit"?: string;
+  "max-camera-orbit"?: string;
+  "auto-rotate"?: boolean | string;
+  "shadow-intensity"?: string;
+  "exposure"?: string;
+  loading?: string;
+  className?: string;
+  style?: CSSProperties;
+  ref?: Ref<HTMLElement>;
+};
+
+const ModelViewer = "model-viewer" as unknown as ComponentType<ModelViewerProps>;
+
+type Model3DPreviewProps = {
+  src: string;
+  alt: string;
+  poster?: string | null;
+  autoRotate?: boolean;
+  className?: string;
+};
+
+export function Model3DPreview({
+  src,
+  alt,
+  poster,
+  autoRotate = false,
+  className,
+}: Model3DPreviewProps) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) {
+      return;
+    }
+
+    const handleLoad = () => setStatus("loaded");
+    const handleError = () => setStatus("error");
+
+    element.addEventListener("load", handleLoad);
+    element.addEventListener("error", handleError);
+
+    return () => {
+      element.removeEventListener("load", handleLoad);
+      element.removeEventListener("error", handleError);
+    };
+  }, [src, attempt]);
+
+  return (
+    <div
+      className={cx(
+        "relative aspect-square w-full overflow-hidden rounded-xl border border-border bg-surface-2",
+        className,
+      )}
+    >
+      <ModelViewer
+        ref={ref}
+        key={attempt}
+        src={src}
+        poster={poster ?? undefined}
+        alt={alt}
+        aria-label={alt}
+        camera-controls
+        camera-orbit="0deg 75deg 105%"
+        min-camera-orbit="auto"
+        max-camera-orbit="auto"
+        auto-rotate={autoRotate ? "" : undefined}
+        shadow-intensity="1"
+        exposure="1"
+        loading="lazy"
+        className="h-full w-full"
+      />
+
+      {status === "loading" ? (
+        <div className="absolute inset-0 grid place-items-center bg-surface-2/80 text-small text-muted">
+          Načítá 3D náhled…
+        </div>
+      ) : null}
+
+      {status === "error" ? (
+        <div
+          role="alert"
+          className="absolute inset-0 grid place-items-center bg-surface-2 p-6 text-center"
+        >
+          <div>
+            <Icon name="alert" className="mx-auto h-6 w-6 text-danger" />
+            <p className="text-small mt-2 text-muted">
+              3D náhled se nepodařilo načíst.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setStatus("loading");
+                setAttempt((value) => value + 1);
+              }}
+              className="mt-3 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
+            >
+              Zkusit znovu
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
