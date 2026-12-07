@@ -1,21 +1,20 @@
-"""Version 0001 — initial schema (PHASE 0).
+"""Version 0001 — initial schema and seed data (PHASE 0).
 
-Creates the seven FORMNEXA entities from the spec:
+Creates the seven FORMNEXA entities:
     authors, categories, licenses, models, model_files,
-    collections, collection_models.
+    collections, collection_models
 
-Foreign keys are declared inline at `create_table` time because the
-SQLite dialect (PHASE 0 local dev) cannot add constraints after
-creation. The PostgreSQL target (Docker, PHASE 3+) can use the same
-tables via Alembic upgrade head on a server.
+The migration is portable across SQLite (local dev) and PostgreSQL
+(Docker).  All timestamps are supplied as ISO-8601 strings from Python
+instead of SQL functions, because the two dialects disagree on
+``datetime('now')`` / ``now()``.
 
-Zero soft-deletes; simple FK with realistic ondelete behaviour.
+Seed data is idempotent where practical (looked up by natural key), so
+the migration is safe to inspect/re-run on a scratch database.
 """
-from datetime import datetime
-from typing import Sequence
+from datetime import datetime, timezone
 
 from alembic import op
-from sqlalchemy import text
 import sqlalchemy as sa
 
 # Revision identifiers
@@ -25,7 +24,18 @@ branch_labels: str | None = None
 depends_on: str | None = None
 
 
+def _now() -> str:
+    """UTC timestamp as an ISO-8601 string accepted by both dialects."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _scalar(bind, sql: str, params: dict):
+    return bind.execute(sa.text(sql), params).scalar()
+
+
 def upgrade() -> None:
+    now = _now()
+
     # ── authors ──────────────────────────────────────────────
     op.create_table(
         "authors",
@@ -38,7 +48,6 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_authors_display_name", "authors", ["display_name"])
-    op.create_index("ix_authors_id", "authors", ["id"])
 
     # ── categories ───────────────────────────────────────────
     op.create_table(
@@ -56,9 +65,8 @@ def upgrade() -> None:
             ondelete="SET NULL",
         ),
     )
-    op.create_index("ix_categories_id", "categories", ["id"])
     op.create_index("ix_categories_name", "categories", ["name"])
-    op.create_index("ix_categories_slug", "categories", ["slug"])
+    op.create_index("ix_categories_slug", "categories", ["slug"], unique=True)
 
     # ── licenses ─────────────────────────────────────────────
     op.create_table(
@@ -73,7 +81,6 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_licenses_id", "licenses", ["id"])
 
     # ── models ───────────────────────────────────────────────
     op.create_table(
@@ -95,10 +102,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["author_id"], ["authors.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["license_id"], ["licenses.id"], ondelete="SET NULL"),
     )
-    op.create_index("ix_models_id", "models", ["id"])
     op.create_index("ix_models_slug", "models", ["slug"], unique=True)
     op.create_index("ix_models_title", "models", ["title"])
     op.create_index("ix_models_visibility", "models", ["visibility"])
+    op.create_index("ix_models_category_id", "models", ["category_id"])
+    op.create_index("ix_models_author_id", "models", ["author_id"])
+    op.create_index("ix_models_license_id", "models", ["license_id"])
 
     # ── model_files ──────────────────────────────────────────
     op.create_table(
@@ -112,15 +121,10 @@ def upgrade() -> None:
         sa.Column("checksum", sa.String(length=128), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
-        sa.ForeignKeyConstraint(
-            ["model_id"], ["models.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["model_id"], ["models.id"], ondelete="CASCADE"),
     )
-    op.create_index("ix_model_files_id", "model_files", ["id"])
     op.create_index("ix_model_files_model_id", "model_files", ["model_id"])
-    op.create_index(
-        "ix_model_files_checksum", "model_files", ["checksum"]
-    )
+    op.create_index("ix_model_files_checksum", "model_files", ["checksum"])
     op.create_index("ix_model_files_format", "model_files", ["format"])
 
     # ── collections ──────────────────────────────────────────
@@ -134,7 +138,6 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
     )
-    op.create_index("ix_collections_id", "collections", ["id"])
     op.create_index("ix_collections_title", "collections", ["title"])
 
     # ── collection_models (many-to-many) ─────────────────────
@@ -147,162 +150,97 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(
             ["collection_id"], ["collections.id"], ondelete="CASCADE"
         ),
-        sa.ForeignKeyConstraint(
-            ["model_id"], ["models.id"], ondelete="CASCADE"
-        ),
+        sa.ForeignKeyConstraint(["model_id"], ["models.id"], ondelete="CASCADE"),
     )
     op.create_index(
-        "ix_collection_models_collection_id",
-        "collection_models",
-        ["collection_id"],
+        "ix_collection_models_collection_id", "collection_models", ["collection_id"]
     )
-    op.create_index(
-        "ix_collection_models_model_id",
-        "collection_models",
-        ["model_id"],
-    )
+    op.create_index("ix_collection_models_model_id", "collection_models", ["model_id"])
 
-    # ── DEFAULT SEED DATA ────────────────────────────────────
-    # A small set of categories so the Explore/Homepage has data.
-    seed_categories = [
-        ("Electronics", "electronics", None),
-        ("Mechanical Engineering", "mechanical-engineering", None),
-        ("Workshop", "workshop", None),
-        ("Home & Living", "home-living", None),
-        ("Robotics", "robotics", None),
-        ("Tools", "tools", None),
-    ]
     bind = op.get_bind()
-    # Deterministic seed ids; idempotent on re-run (SQLite unique slug).
-    _seed_cats = {
-        "electronics": 1,
-        "mechanical-engineering": 2,
-        "workshop": 3,
-        "home-living": 4,
-        "robotics": 5,
-        "tools": 6,
-    }
-    for slug, cat_id in _seed_cats.items():
-        exists = bind.execute(
-            sa.text("SELECT 1 FROM categories WHERE slug = :slug LIMIT 1"),
-            {"slug": slug},
-        ).fetchone()
-        if not exists:
-            bind.execute(
-                sa.text(
-                    "INSERT INTO categories "
-                    "(id, name, slug, parent_id, created_at, updated_at) "
-                    "VALUES (:id, :name, :slug, :parent_id, :created_at, :updated_at)"
-                ),
-                {
-                    "id": cat_id,
-                    "name": slug.replace("-", " ").title(),
-                    "slug": slug,
-                    "parent_id": None,
-                    "created_at": "datetime('now')",
-                    "updated_at": "datetime('now')",
-                },
-            )
 
-    # Default licenses (per the spec's fields).
-    seed_licenses = [
-        (
-            "CC BY 4.0",
-            False,
-            True,
-            True,
-            "https://creativecommons.org/licenses/by/4.0/",
-        ),
-        (
-            "CC BY-SA 4.0",
-            False,
-            True,
-            True,
-            "https://creativecommons.org/licenses/by-sa/4.0/",
-        ),
-        (
-            "CC BY-NC 4.0",
-            False,
-            True,
-            True,
-            "https://creativecommons.org/licenses/by-nc/4.0/",
-        ),
-        (
-            "CC0 1.0",
-            True,
-            True,
-            False,
-            "https://creativecommons.org/publicdomain/zero/1.0/",
-        ),
-        (
-            "Custom",
-            True,
-            True,
-            False,
-            None,
-        ),
+    # ── seed: categories (id is deterministic for a clean database) ──
+    seed_categories = [
+        (1, "Electronics", "electronics"),
+        (2, "Mechanical Engineering", "mechanical-engineering"),
+        (3, "Workshop", "workshop"),
+        (4, "Home & Living", "home-living"),
+        (5, "Robotics", "robotics"),
+        (6, "Tools", "tools"),
     ]
-    for idx, (name, commercial_use, modification_allowed, attribution, src) in enumerate(
-        seed_licenses, start=1
-    ):
-        exists = bind.execute(
-            sa.text("SELECT 1 FROM licenses WHERE name = :name LIMIT 1"),
-            {"name": name},
-        ).fetchone()
-        if not exists:
-            bind.execute(
-                sa.text(
-                    "INSERT INTO licenses "
-                    "(id, name, commercial_use, modification_allowed, "
-                    "attribution_required, source_url, created_at, updated_at) "
-                    "VALUES (:id, :name, :commercial_use, :modification_allowed, "
-                    ":attribution_required, :source_url, :created_at, :updated_at)"
-                ),
-                {
-                    "id": idx,
-                    "name": name,
-                    "commercial_use": commercial_use,
-                    "modification_allowed": modification_allowed,
-                    "attribution_required": attribution,
-                    "source_url": src,
-                    "created_at": "datetime('now')",
-                    "updated_at": "datetime('now')",
-                },
-            )
-
-    # Seed authors.
-    seed_authors = [
-        ("Formnex Labs", None),
-        ("Community Contributor", None),
-        ("Open Makers", None),
-        ("Professional Studio", None),
-    ]
-    for idx, (display_name, _) in enumerate(seed_authors, start=1):
-        exists = bind.execute(
+    for cat_id, name, slug in seed_categories:
+        if _scalar(bind, "SELECT 1 FROM categories WHERE slug = :slug", {"slug": slug}):
+            continue
+        bind.execute(
             sa.text(
-                "SELECT 1 FROM authors WHERE display_name = :name LIMIT 1"
+                "INSERT INTO categories "
+                "(id, name, slug, parent_id, created_at, updated_at) "
+                "VALUES (:id, :name, :slug, NULL, :now, :now)"
             ),
-            {"name": display_name},
-        ).fetchone()
-        if not exists:
-            bind.execute(
-                sa.text(
-                    "INSERT INTO authors "
-                    "(id, display_name, profile_image, description, "
-                    "created_at, updated_at) "
-                    "VALUES (:id, :display_name, NULL, NULL, "
-                    "datetime('now'), datetime('now'))"
-                ),
-                {
-                    "id": idx,
-                    "display_name": display_name,
-                },
-            )
+            {"id": cat_id, "name": name, "slug": slug, "now": now},
+        )
 
-    # Seed a handful of models tied to the seed data so the API
-    # demonstrates a working entity graph out of the box.
+    # ── seed: licenses ───────────────────────────────────────
+    seed_licenses = [
+        (1, "CC BY 4.0", False, True, True, "https://creativecommons.org/licenses/by/4.0/"),
+        (2, "CC BY-SA 4.0", False, True, True, "https://creativecommons.org/licenses/by-sa/4.0/"),
+        (3, "CC BY-NC 4.0", False, True, True, "https://creativecommons.org/licenses/by-nc/4.0/"),
+        (4, "CC0 1.0", True, True, False, "https://creativecommons.org/publicdomain/zero/1.0/"),
+        (5, "Custom", True, True, False, None),
+    ]
+    for lic_id, name, commercial, modification, attribution, source_url in seed_licenses:
+        if _scalar(bind, "SELECT 1 FROM licenses WHERE name = :name", {"name": name}):
+            continue
+        bind.execute(
+            sa.text(
+                "INSERT INTO licenses "
+                "(id, name, commercial_use, modification_allowed, "
+                "attribution_required, source_url, created_at, updated_at) "
+                "VALUES (:id, :name, :commercial, :modification, "
+                ":attribution, :source_url, :now, :now)"
+            ),
+            {
+                "id": lic_id,
+                "name": name,
+                "commercial": commercial,
+                "modification": modification,
+                "attribution": attribution,
+                "source_url": source_url,
+                "now": now,
+            },
+        )
+
+    # ── seed: authors ────────────────────────────────────────
+    # "Proprietary" was referenced by the smart-lock seed but missing;
+    # without it that model silently failed to insert.
+    seed_authors = [
+        (1, "Formnex Labs"),
+        (2, "Community Contributor"),
+        (3, "Open Makers"),
+        (4, "Professional Studio"),
+        (5, "Proprietary"),
+    ]
+    for author_id, display_name in seed_authors:
+        exists = _scalar(
+            bind,
+            "SELECT 1 FROM authors WHERE display_name = :name",
+            {"name": display_name},
+        )
+        if exists:
+            continue
+        bind.execute(
+            sa.text(
+                "INSERT INTO authors "
+                "(id, display_name, profile_image, description, created_at, updated_at) "
+                "VALUES (:id, :name, NULL, NULL, :now, :now)"
+            ),
+            {"id": author_id, "name": display_name, "now": now},
+        )
+
+    # ── seed: models ─────────────────────────────────────────
     seed_models = [
         (
+            1,
             "starter-robot-arm",
             "Starter Robot Arm Kit",
             "A small 3-axis robotic arm for education and prototyping. "
@@ -312,6 +250,7 @@ def upgrade() -> None:
             "Custom",
         ),
         (
+            2,
             "desktop-calculator",
             "Desk Calculator",
             "A precision desktop calculator with a large LCD display and "
@@ -321,6 +260,7 @@ def upgrade() -> None:
             "CC0 1.0",
         ),
         (
+            3,
             "smart-lock",
             "Smart Door Lock",
             "A low-power smart lock with BLE connectivity and a simple "
@@ -330,6 +270,7 @@ def upgrade() -> None:
             "Custom",
         ),
         (
+            4,
             "modular-rack",
             "Modular Electronics Rack",
             "A 19-inch shallow rack with cable-management channels. "
@@ -339,47 +280,63 @@ def upgrade() -> None:
             "CC BY 4.0",
         ),
     ]
-    for idx, (slug, title, desc, cat_slug, author_name, lic_name) in enumerate(
-        seed_models, start=1
-    ):
-        cat_id = bind.execute(
-            sa.text("SELECT id FROM categories WHERE slug = :slug"),
-            {"slug": cat_slug},
-        ).scalar()
-        auth_id = bind.execute(
-            sa.text("SELECT id FROM authors WHERE display_name = :name"),
+    for (
+        model_id,
+        slug,
+        title,
+        description,
+        category_slug,
+        author_name,
+        license_name,
+    ) in seed_models:
+        if _scalar(bind, "SELECT 1 FROM models WHERE slug = :slug", {"slug": slug}):
+            continue
+        category_id = _scalar(
+            bind,
+            "SELECT id FROM categories WHERE slug = :slug",
+            {"slug": category_slug},
+        )
+        author_id = _scalar(
+            bind,
+            "SELECT id FROM authors WHERE display_name = :name",
             {"name": author_name},
-        ).scalar()
-        lic_id = bind.execute(
-            sa.text("SELECT id FROM licenses WHERE name = :name"),
-            {"name": lic_name},
-        ).scalar()
-        if cat_id and auth_id and lic_id:
-            bind.execute(
-                sa.text(
-                    "INSERT INTO models "
-                    "(id, slug, title, description, category_id, author_id, license_id, "
-                    "thumbnail, preview_file, visibility, created_at, updated_at) "
-                    "VALUES (:id, :slug, :title, :desc, :cat_id, :auth_id, :lic_id, "
-                    ":thumb, :preview, 'public', "
-                    "datetime('now'), datetime('now'))"
-                ),
-                {
-                    "id": idx,
-                    "slug": slug,
-                    "title": title,
-                    "desc": desc,
-                    "cat_id": cat_id,
-                    "auth_id": auth_id,
-                    "lic_id": lic_id,
-                    "thumb": f"https://cdn.formnexa.dev/thumbs/{slug}.jpg",
-                    "preview": f"previews/{slug}.jpg",
-                },
+        )
+        license_id = _scalar(
+            bind,
+            "SELECT id FROM licenses WHERE name = :name",
+            {"name": license_name},
+        )
+        if not (category_id and author_id and license_id):
+            # Fail loudly instead of silently skipping a seed model.
+            raise RuntimeError(
+                f"Seed model {slug!r} has unresolved references "
+                f"(category={category_id}, author={author_id}, license={license_id})"
             )
+        bind.execute(
+            sa.text(
+                "INSERT INTO models "
+                "(id, slug, title, description, category_id, author_id, license_id, "
+                "thumbnail, preview_file, visibility, created_at, updated_at) "
+                "VALUES (:id, :slug, :title, :desc, :cat_id, :auth_id, :lic_id, "
+                ":thumb, :preview, 'public', :now, :now)"
+            ),
+            {
+                "id": model_id,
+                "slug": slug,
+                "title": title,
+                "desc": description,
+                "cat_id": category_id,
+                "auth_id": author_id,
+                "lic_id": license_id,
+                "thumb": f"https://cdn.formnexa.dev/thumbs/{slug}.jpg",
+                "preview": f"previews/{slug}.jpg",
+                "now": now,
+            },
+        )
 
 
 def downgrade() -> None:
-    # Drop in reverse order of creation to respect FK constraints.
+    # Drop in reverse dependency order to respect foreign keys.
     op.drop_table("collection_models")
     op.drop_table("collections")
     op.drop_table("model_files")

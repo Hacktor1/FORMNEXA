@@ -62,6 +62,14 @@ class License(Base):
     modification_allowed = Column(Boolean, nullable=False, default=False)
     attribution_required = Column(Boolean, nullable=False, default=True)
     source_url = Column(String(512))
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
     models = relationship("Model", back_populates="license", foreign_keys="Model.license_id")
 

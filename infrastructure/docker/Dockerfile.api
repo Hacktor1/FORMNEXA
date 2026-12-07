@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
-# FORMNEXA backend (FastAPI). Production-ready slim image.
+# FORMNEXA backend (FastAPI). Production image: non-root, no build toolchain
+# required (psycopg ships binary wheels), migrations run on boot.
+
 FROM python:3.11-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -10,18 +12,25 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# System dependencies for psycopg + build tooling (kept during build).
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libc-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY requirements.lock.txt /app/
+COPY requirements.lock.txt /app/requirements.lock.txt
 RUN pip install --upgrade pip \
-    && pip install -r requirements.lock.txt
+    && pip install -r /app/requirements.lock.txt
 
-COPY apps/api /app
+COPY apps/api/ /app/
+
+COPY infrastructure/docker/entrypoint.sh /usr/local/bin/formnexa-entrypoint
+RUN chmod +x /usr/local/bin/formnexa-entrypoint \
+    && useradd --create-home --shell /usr/sbin/nologin appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
 
 EXPOSE 8000
 
-# gunicorn + uvicorn workers for production; `uvicorn` for dev.
-CMD ["gunicorn", "app.main:app", "-k", "uvicorn.workers.UvicornWorker", "-w", "4", "-b", "0.0.0.0:8000", "--timeout", "120"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
+
+# Native uvicorn workers (no extra gunicorn dependency; uvicorn.workers was
+# removed from modern uvicorn). Migrations run once in the entrypoint before
+# the workers start.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]

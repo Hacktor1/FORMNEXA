@@ -23,4 +23,13 @@ dev = [
     "pytest==8.4.1",
     "pytest-asyncio==1.1.0",
     "pytest-cov==6.2.1",
+    # Required by fastapi.testclient.TestClient.
+    "httpx==0.28.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "postgres: requires TEST_DATABASE_URL and a scratch PostgreSQL database",
 ]

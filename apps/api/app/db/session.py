@@ -23,10 +23,10 @@ engine = create_engine(
     future=True,
 )
 
-TestingSessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
+SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def get_db() -> Generator:
     """Yield a DB session; closes automatically on exit."""
-    with TestingSessionLocal() as session:
+    with SessionLocal() as session:
         yield session

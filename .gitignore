@@ -17,6 +17,8 @@ out/
 # ── Docker / infra ─────────────────────────────────────────────────
 !.env.example
 .env
+.env.*
+!.env.example
 *.log
 docker-compose.override.yml
 

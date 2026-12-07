@@ -1,19 +1,66 @@
-"""Model listing endpoint (PHASE 0)."""
-from fastapi import APIRouter, Depends
-from sqlalchemy import text
+"""Model listing endpoint (PHASE 0).
+
+Supports the minimal search/filter surface needed by the frontend:
+free-text search over slug/title/description and filtering by category
+slug.  A larger query language is deferred to PHASE 3.
+"""
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.db.models import Category, Model
 from app.db.session import get_db
 
 models_router = APIRouter(prefix="/models", tags=["models"])
 
 
 @models_router.get("")
-def list_models(db: Session = Depends(get_db)):
-    """Return every model row in the database (id, slug, title)."""
-    rows = db.execute(
-        text(
-            "SELECT id, slug, title FROM models ORDER BY id"
+def list_models(
+    q: str | None = Query(
+        default=None,
+        max_length=200,
+        description="Search term matched (case-insensitively) against slug, title and description",
+    ),
+    category: str | None = Query(
+        default=None,
+        max_length=120,
+        description="Filter by category slug",
+    ),
+    limit: int = Query(default=100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    """Return models matching the optional filters."""
+    stmt = select(Model)
+
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            or_(
+                Model.slug.ilike(like),
+                Model.title.ilike(like),
+                Model.description.ilike(like),
+            )
         )
-    ).fetchall()
-    return {"count": len(rows), "models": [dict(r._mapping) for r in rows]}
+
+    if category:
+        stmt = stmt.join(Category, Model.category_id == Category.id).where(
+            Category.slug == category
+        )
+
+    rows = db.execute(stmt.order_by(Model.id).limit(limit)).scalars().all()
+
+    return {
+        "count": len(rows),
+        "query": q or None,
+        "category": category,
+        "models": [
+            {
+                "id": model.id,
+                "slug": model.slug,
+                "title": model.title,
+                "description": model.description,
+                "category": model.category.slug if model.category else None,
+            }
+            for model in rows
+        ],
+    }

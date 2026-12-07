@@ -1,0 +1,24 @@
+# Build context for the API Docker image.
+.git
+.github
+**/.git
+**/__pycache__
+**/*.py[cod]
+**/.venv
+**/venv
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/*.egg-info
+**/formnexa-dev.db
+**/*.db
+**/node_modules
+**/.next
+**/dist
+**/build
+.env
+.env.*
+!.env.example
+docs/
+README.md
+REPORT.md

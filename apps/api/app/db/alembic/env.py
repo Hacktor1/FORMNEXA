@@ -1,47 +1,37 @@
-"""Alembic configuration for the FORMNEXA backend.
+"""Alembic environment for FORMNEXA.
 
-Registers models so Alembic can autogenerate/apply migrations.
-
-The `app` package lives at `<repo>/apps/api/app/`. We unconditionally add
-that directory to `sys.path` so `import app.core.config`, `app.db.*` and
-the `Base` metadata resolve regardless of the caller's CWD or how
-Alembic pre-populates `sys.path`.
-
-Run from the repo root:
-    PYTHONPATH=apps/api  alembic -c apps/api/alembic.ini revision ...
+Paths are derived from this file, so migrations work from any CWD and
+outside the original user directory.  The database URL comes from
+``DATABASE_URL`` (or ``.env`` via pydantic-settings); ``alembic.ini`` is
+only a fallback for tooling that reads it directly.
 """
 from __future__ import annotations
 
 import os
 import sys
-
-from sqlalchemy import engine_from_config, pool
+from pathlib import Path
 
 from alembic import context
+from sqlalchemy import create_engine, pool
 
-# Absolute path of the directory that contains the `app` package
-# (i.e. `<repo>/apps/api`). dirname(__file__) is
-# `<repo>/apps/api/app/db/alembic`; three `..` brings us there.
-_PKG_ROOT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "..")
-)
-
-if _PKG_ROOT not in sys.path:
-    sys.path.insert(0, _PKG_ROOT)
+# <repo>/apps/api/app/db/alembic/env.py -> <repo>/apps/api
+_PKG_ROOT = Path(__file__).resolve().parents[3]
+if str(_PKG_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PKG_ROOT))
 
 from app.core.config import settings  # noqa: E402
-from app.db.session import engine  # noqa: E402
 from app.db.models import Base  # noqa: E402
 
 config = context.config
-
-# `target_metadata` feeds the autogenerate and MigrateScript logic.
 target_metadata = Base.metadata
+
+url = os.getenv("DATABASE_URL") or settings.database_url
+# configparser treats % as interpolation; escape it for URLs that contain it.
+config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode (no DB connection)."""
-    url = settings.database_url
+    """Run migrations without a live DB connection (SQL generation)."""
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -53,8 +43,8 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode (with a DB connection)."""
-    connectable = engine
+    """Run migrations against the configured database."""
+    connectable = create_engine(url, poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
