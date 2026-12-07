@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
 **Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, and the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests). PHASE 0 is closed; the PHASE 1 first delivery and the PHASE 1.2 model library slice are implemented; PHASE 1.2.1 is implemented and verified locally. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`).
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified locally; its code commit and GitHub Actions run are recorded at the end of the PHASE 1.2.1 section. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed); a docs-only follow-up commit records this report update. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Result
 
@@ -233,8 +233,8 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 
 ### CI
 
-- Code commit: the implementation commit for this section (recorded in the follow-up docs commit).
-- GitHub Actions run: recorded there after the first push; the frontend job now includes `npm test`.
+- Code commit: `e59b166` (full hash `e59b16656f9b46fefcdefd8b66add68a7bda94f0`).
+- GitHub Actions run: **47948769282** (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47948769282>) — all three jobs passed: Backend (Python) 35s, Docker (API image) 43s, Frontend (Next.js) 29s. The frontend job's new `Test` step ran the 12 frontend tests, including the new model-detail and 3D lifecycle tests. A docs-only follow-up commit records this result; it is not a code-verification run.
 
 ## What was changed
 
@@ -257,7 +257,7 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 
 ## Not verified / blocked
 
-- **GitHub Actions:** the final hardening commit `5ed4288` is on `main`; run 47881621814 passed all three jobs. The PHASE 1.2 code commit `7a1fe9d` is the next commit to verify (its run is recorded in the PHASE 1.2 section). The earlier code fix `ef178f2` was verified by run 47867928706. Nothing is blocked by CI.
+- **GitHub Actions:** `5ed4288` run 47881621814 passed; `7a1fe9d` run 47941429470 passed; PHASE 1.2.1 code commit `e59b166` run 47948769282 passed all three jobs (Backend 35s, Frontend 29s, Docker 43s); the docs-only follow-up commit that records this report update is a separate run. The earlier code fix `ef178f2` was verified by run 47867928706. Nothing is blocked by CI.
 - **Docker daemon / `docker compose up`:** the Docker daemon is not accessible locally, so the image was built/run with Podman and compose was validated with `docker compose config`, not `up`.
 - **CI Docker job:** ran and passed on GitHub in the final run 47881621814 (and in the earlier run 47867928706); the local Docker daemon is still unavailable, so the local image checks use Podman + PostgreSQL 17.
 - **Production deployment:** not performed. The configuration is ready for secret injection and a migration job.
@@ -278,4 +278,4 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 ## Next step
 
-Continue with **user accounts/authentication** and then **community publishing** (create/edit/publish models and projects, drafts, uploads, safe storage, authorization); the next implementation stage is recorded in `docs/ROADMAP.md`. The PHASE 0 technical base and the PHASE 1.2 model library slice remain the verified foundation. The PHASE 1.2 code commit is `7a1fe9d`; its GitHub Actions run is recorded above.
+Continue with **user accounts/authentication** and then **community publishing** (create/edit/publish models and projects, drafts, uploads, safe storage, authorization); the next implementation stage is recorded in `docs/ROADMAP.md`. The PHASE 0 technical base, the PHASE 1.2 model library slice and the PHASE 1.2.1 audit hardening remain the verified foundation: `7a1fe9d` (run 47941429470) and `e59b166` (run 47948769282). The docs-only follow-up commit records the final report.
