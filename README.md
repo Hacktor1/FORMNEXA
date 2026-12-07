@@ -1,8 +1,8 @@
 # FORMNEXA
 
 FORMNEXA is a model discovery platform for 3D printable products: search a
-catalogue of models by title, description, category or author, with a clear
-API and a small, dependency-light web front end. It is not a simple STL
+catalogue of models by slug, title or description (plus a category filter),
+with a clear API and a small, dependency-light web front end. It is not a simple STL
 catalogue — it is designed to become a product with collections, file
 provenance and licensing metadata.
 
@@ -13,8 +13,9 @@ system) is **not** started.
 ## What is implemented
 
 - **API (FastAPI):** `GET /healthz` reports service/database health.
-  `GET /api/models` accepts `q` (case-insensitive search),
-  `category` (category slug) and `limit` (1–500, default 100) and returns
+  `GET /api/models` accepts `q` (case-insensitive search across `slug`,
+  `title` and `description`), `category` (category slug) and
+  `limit` (1–500, default 100) and returns
   `count` and `models`. The seed contains 4 models:
   `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
 - **Web (Next.js App Router + React):** `/` is a server component with a
@@ -31,11 +32,12 @@ system) is **not** started.
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
   PostgreSQL 17 plus `depends_on: service_healthy`.
-- **Security:** production rejects a missing/short/placeholder `SECRET_KEY`,
-  a default database password and a CORS wildcard; CORS uses an explicit
+- **Security:** production rejects a missing/short/placeholder `SECRET_KEY`
+  (including every `.env.example` placeholder), a common or placeholder
+  database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Tests/CI:** 25 passed + 1 skipped on SQLite, 1 PostgreSQL migration
+- **Tests/CI:** 29 passed + 1 skipped on SQLite (30 collected), 1 PostgreSQL migration
   test, frontend lint/typecheck/build, and a GitHub Actions workflow with
   backend, frontend and Docker jobs. CI uses dummy values only.
 
@@ -61,9 +63,13 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. If the API is not on
-`http://localhost:8000`, set `NEXT_PUBLIC_API_URL` before building
-(`/explore` is a server component and reads it at request time).
+Open `http://localhost:3000`. The API address is read from the non-public
+`API_BASE_URL` variable by `/explore` at request time. Set it in the
+environment where Next.js runs, e.g.
+`API_BASE_URL=http://127.0.0.1:8000 npm run dev`; no rebuild is needed to
+change it. For `next start`, set the same variable in the runtime
+environment. Do not use `NEXT_PUBLIC_API_URL` for this — it would embed the
+address in the client JavaScript.
 
 ### Docker Compose
 
@@ -83,7 +89,7 @@ Docker is not usable, and the image was verified with Podman instead.
 cd apps/api && uv run pytest -q
 ```
 
-Result in this workspace: **25 passed, 1 skipped** (26 collected). The skipped test is the PostgreSQL migration test; run it with an empty
+Result in this workspace: **29 passed, 1 skipped** (30 collected). The skipped test is the PostgreSQL migration test; run it with an empty
 PostgreSQL URL:
 
 ```bash
@@ -108,7 +114,7 @@ Current result: lint 0, typecheck 0, build 0.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness/health plus database reachability and request id. |
-| GET | `/api/models` | List/search models. Query: `q`, `category`, `limit`. Response: `count`, `models`. |
+| GET | `/api/models` | List/search models; `q` searches `slug`, `title` and `description`. Query: `q`, `category`, `limit`. Response: `count`, `models`. |
 
 Example:
 

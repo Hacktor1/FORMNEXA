@@ -8,8 +8,12 @@
 
 | Area | Check | Result |
 | --- | --- | --- |
-| Backend tests | `cd apps/api && uv run pytest -q` | **25 passed, 1 skipped** (26 collected) |
-| PostgreSQL migration test | `TEST_DATABASE_URL=... uv run pytest -q -m postgres` | **1 passed** |
+| Backend tests | `cd apps/api && uv run pytest -q` | **29 passed, 1 skipped** (30 collected) |
+| Env example placeholders | Production config tests reading `.env.example` | `change...only`/`change...ring` rejected; valid unique values accepted |
+| Frontend runtime API URL | Clean build with `API_BASE_URL=18081`, `next start` with `18082` | served `mock-b` (not `mock-a`); no client-chunk leaks |
+| Frontend error state | `next start` with closed API port `19999` | error state preserved; no internal URL in HTML |
+| PostgreSQL migration test (17) | `TEST_DATABASE_URL=... uv run pytest -q -m postgres` (Podman `postgres:17-alpine`) | **1 passed** |
+| Docker build/run (17) | image build + container on PostgreSQL 17 | migrations complete, `/healthz` 200, `/api/models` 4, `appuser` |
 | Frontend install | `npm ci` in `apps/web` | OK |
 | Frontend lint | `npm run lint` | **0** errors/warnings |
 | Frontend typecheck | `npm run typecheck` (`tsc --noEmit`, strict) | **0** |
@@ -54,6 +58,18 @@
 - **Frontend/Docker CI jobs:** executed and passed in run 47867928706; the workflow job definitions were also compared as unchanged against HEAD.
 - **PostgreSQL service:** the GitHub backend job ran its `postgres:17-alpine` service and the migration test passed in run 47867928706; the local Podman `postgres:17-alpine` run is a separate local check.
 
+## Final hardening (second pass, 2026-12-07)
+
+This pass closes the three remaining PHASE 0 findings. The detailed per-finding report is in `docs/AUDIT_FIX_REPORT.md` section 2.10.
+
+| Finding | Fix | Actual verification |
+| --- | --- | --- |
+| Production config accepted `change...only` / `change...ring` from `.env.example` | `config.py` registers `_ENV_PLACEHOLDERS` in both `_PLACEHOLDER_SECRETS` and `_DEFAULT_DB_PASSWORDS`; new tests read the template, assert registration, reject both placeholders and accept unique values. | `pytest -q` → **29 passed, 1 skipped** (30); targeted `-k "env_example or accepts_unique"` → **4 passed**; PostgreSQL 17 migration → **1 passed**. |
+| Frontend embedded `NEXT_PUBLIC_API_URL` at build time | `/explore` reads `API_BASE_URL` per request in the server component and passes it to `fetchModels`; no `NEXT_PUBLIC_*`; error copy no longer prints the URL. | Clean build with `18081`, `next start` with `18082`: `/explore?q=runtime` served `mock-b`, not `mock-a`; client chunks had no `18081`/`18082`/`127.0.0.1:1808`; closed port `19999` kept the error state with no URL in HTML. |
+| README claimed author search; API searches slug/title/description | Corrected the README and the `/explore` copy to the actual implementation; no search feature was added (accurate documentation preferred over scope creep). | API search tests pass; real `/explore?q=rack` → 1 result (`Modular Electronics Rack`), empty query → empty state, `/explore` → full list. |
+
+Also checked: Dockerfile entrypoint path (`/usr/local/bin/formnexa-entrypoint`), `.env.example` placeholder comments, `.gitignore`/tracked files (no `.env`, `node_modules`, `.next`, DB files), and the frontend/backend variable names (`API_BASE_URL` vs `DATABASE_URL`/`SECRET_KEY`/`CORS_ORIGINS`). Docker image build/run on PostgreSQL 17: migrations complete, `/healthz` 200, `/api/models` 4, runs as `uid=1000(appuser)`.
+
 ## What was changed
 
 - **Backend hardening:** production guard for `SECRET_KEY` (≥32 chars, not a placeholder), unique DB password, no wildcard CORS in production; CORS allow-list middleware; Alembic relative paths and `DATABASE_URL`; migration init with 5 authors (including `Proprietary`), 6 categories, 5 licenses, 4 models, unique `ix_categories_slug`, SQLite/PostgreSQL compatibility, `downgrade`; removed the nonexistent `uvicorn-standard` from the lockfile; entrypoint runs migrations before uvicorn; Dockerfile runs as `appuser` with `--workers 4`; compose requires secrets and uses PostgreSQL 17.
@@ -61,6 +77,7 @@
 - **Frontend:** server-rendered home with a native GET form; new dynamic `/explore` with `q`/`category`, results, empty and API-error states; corrected Czech text; removed fake counts and nonexistent "Collections" links; removed `next/font/google`; Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, fixed invalid selector; flat ESLint config; TypeScript 6.0.3 + `typescript-eslint` 8.74.0 (TS 7.0 is not supported by the pinned ESLint stack).
 - **CI:** `.github/workflows/ci.yml` with backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only, no production secrets, `permissions: contents: read`.
 - **CI fix:** backend install path corrected to `../../requirements.lock.txt`; `cache-dependency-path` verified as repo-relative `requirements.lock.txt` and left unchanged; no other workflow or PostgreSQL changes. GitHub Actions run 47867928706 passed for the fix commit.
+- **Final hardening:** production placeholder sets include every `.env.example` value (`change...only`, `change...ring`); `/explore` reads runtime `API_BASE_URL` (no `NEXT_PUBLIC_*`, no URL in the client or the error HTML); README and UI search copy now match slug/title/description; docs and the Dockerfile entrypoint path were corrected; `.env.example` comments state that the placeholders are rejected.
 - **Docs:** `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, new `docs/SECURITY.md`, new `docs/AUDIT_FIX_REPORT.md` with per-finding original state, fix, files, test result and remaining issues.
 - **Docs accuracy:** `README.md`, `docs/SECURITY.md` and `docs/ARCHITECTURE.md` now state the single-stage Dockerfile (no build stage); the Dockerfile was not changed.
 

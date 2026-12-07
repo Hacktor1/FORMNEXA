@@ -2,8 +2,6 @@ import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
 const CATEGORY_LABELS: Record<string, string> = {
   electronics: "Elektronika",
   "mechanical-engineering": "Strojírenství",
@@ -58,6 +56,7 @@ function categoryLabel(slug: string | null): string {
 }
 
 async function fetchModels(
+  apiBaseUrl: string,
   q: string | undefined,
   category: string | undefined,
 ) {
@@ -71,7 +70,7 @@ async function fetchModels(
   params.set("limit", "100");
 
   const response = await fetch(
-    `${API_BASE_URL}/api/models?${params.toString()}`,
+    `${apiBaseUrl}/api/models?${params.toString()}`,
     {
       cache: "no-store",
     },
@@ -90,12 +89,13 @@ export default async function ExplorePage({
   const params = await searchParams;
   const q = firstParam(params.q) ?? undefined;
   const category = firstParam(params.category) ?? undefined;
+  const apiBaseUrl = process.env.API_BASE_URL ?? "http://localhost:8000";
 
   let data: ModelsResponse | null = null;
   let error: string | null = null;
 
   try {
-    data = await fetchModels(q, category);
+    data = await fetchModels(apiBaseUrl, q, category);
   } catch (exc) {
     error = exc instanceof Error ? exc.message : "Neznámá chyba";
   }
@@ -126,7 +126,7 @@ export default async function ExplorePage({
           Prohledávat modely
         </h1>
         <p className="mt-2 text-[#98A3AF] max-w-2xl">
-          Hledejte podle názvu, popisu nebo URL modelu. Můžete přidat i filtr
+          Hledejte podle slug, názvu nebo popisu. Můžete přidat i filtr
           kategorie.
         </p>
 
@@ -183,7 +183,7 @@ export default async function ExplorePage({
           >
             <p className="font-medium">API není dostupné.</p>
             <p className="mt-1 text-xs text-red-300/80">
-              Zkontrolujte, že běží FastAPI na {API_BASE_URL}. Technický detail:{" "}
+              Zkontrolujte konfiguraci API a dostupnost FastAPI. Technický detail:{" "}
               {error}
             </p>
             <Link

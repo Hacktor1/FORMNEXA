@@ -31,6 +31,17 @@ _DEFAULT_DB_PASSWORDS = {
     "formnexa",
 }
 
+# Placeholders documented in .env.example.  They are rejected wherever
+# they appear as a secret or database password, so a copy/paste mistake
+# cannot silently start production with an insecure value.
+_ENV_PLACEHOLDERS = {
+    "change...only",
+    "change...ring",
+}
+
+_PLACEHOLDER_SECRETS |= _ENV_PLACEHOLDERS
+_DEFAULT_DB_PASSWORDS |= _ENV_PLACEHOLDERS
+
 _ALLOWED_DB_SCHEMES = {
     "sqlite",
     "postgresql+psycopg",

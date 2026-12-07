@@ -46,7 +46,7 @@ formnexa/
 ## 3. Runtime and data flow
 
 1. Browser requests `/` or `/explore`.
-2. The Next server component fetches `GET /api/models?q=&category=` server-side with `NEXT_PUBLIC_API_URL`.
+2. The Next server component fetches `GET /api/models?q=&category=` server-side with `API_BASE_URL` from the runtime environment. It is not a `NEXT_PUBLIC_*` variable, so the API URL is not embedded in the client JavaScript and can be changed without a rebuild.
 3. FastAPI validates `q` (case-insensitive), `category` (slug) and `limit` (1–500, default 100); SQLAlchemy queries the database; the response is `{count, models}`.
 4. Next renders results, an empty state or an API error; `/explore` is `force-dynamic` and preserves filters.
 5. On a fresh container, the entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then starts uvicorn with 4 workers as `appuser`.
@@ -66,7 +66,7 @@ Seven entities: authors, categories, licenses, models, model_files, collections,
 
 ## 6. Docker / deployment
 
-- Single-stage `Dockerfile.api` (no build stage); non-«redacted:secret-source» `appuser`; `ENTRYPOINT ["/app/entrypoint.sh"]`; `RUN_MIGRATIONS`; uvicorn `--workers 4`; `/healthz` healthcheck.
+- Single-stage `Dockerfile.api` (no build stage); non-«redacted:secret-source» `appuser`; `ENTRYPOINT ["/usr/local/bin/formnexa-entrypoint"]`; `RUN_MIGRATIONS`; uvicorn `--workers 4`; `/healthz` healthcheck.
 - `docker-compose.yml`: PostgreSQL 17-alpine, healthcheck, `depends_on: service_healthy`, required `SECRET_KEY`/`POSTGRES_PASSWORD` (`:?`), API published on `127.0.0.1:8000`.
 - Verified with Podman (build/run/health/data) because the local Docker daemon is not usable; compose config was validated with `docker compose config`.
 - The image does not contain a production secret; `.env` is ignored.
@@ -74,14 +74,14 @@ Seven entities: authors, categories, licenses, models, model_files, collections,
 ## 7. Frontend
 
 - `app/page.tsx`: server component with a native `<form action="/explore" method="get">`; no fake counts; no "Collections" links to nonexistent routes.
-- `app/explore/page.tsx`: `force-dynamic`, server-side fetch, results / empty / error states, preserves filters.
+- `app/explore/page.tsx`: `force-dynamic`, server-side fetch, results / empty / error states, preserves filters. It reads the non-public `API_BASE_URL` variable at request time (not a `NEXT_PUBLIC_*` value), so the internal API URL is not exposed in client JS.
 - Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, no Google Fonts; flat ESLint; TypeScript strict.
 
 ## 8. CI and verification
 
 `.github/workflows/ci.yml` has backend (SQLite + PostgreSQL migration), frontend (`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models) jobs. Dummy values only; `permissions: contents: read`.
 
-Local results: backend 25 passed + 1 skipped (26), PostgreSQL migration 1 passed, frontend lint/typecheck/build 0, HTTP pages/filters/CORS, Docker build/run/health/data, lockfile 18 packages. The workflow is YAML-valid; GitHub Actions run 47867928706 (commit ef178f2) passed.
+Local results: backend 29 passed + 1 skipped (30), PostgreSQL 17 migration 1 passed, frontend lint/typecheck/build 0, runtime API URL test (build with one URL, run with another: served the runtime data, no client-chunk leaks, error state preserved), HTTP pages/filters/CORS, Docker build/run/health/data against PostgreSQL 17, lockfile 18 packages. The workflow is YAML-valid; GitHub Actions run 47867928706 (commit ef178f2) passed.
 
 ## 9. Known limitations
 

@@ -18,7 +18,7 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
 | Bezpečnost | produkční placeholdery, default DB heslo, CORS `*` | guardy v `config.py`, CORS allow-list, `.env.example` bez reálných hodnot, `.env` ignorován | 5 negativních kontejnerových testů exit 1, CORS allow/deny |
 | Frontend | client page, `onSubmit`, smyšlené počty, chybějící `/explore`, chyby češtiny, `next/font/google` | server component, native GET formulář, `/explore`, API + stavy chyby/prázdno, texty, systémový font | HTTP 200, filtry, prázdný stav, API down/up, bez Google Fonts, CSS |
 | Tailwind/ESLint/TS | chyběl postcss config, `globals.css` neimportován, neplatný selektor, bez ESLint flat config | postcss, import, `:«redacted:secret-source»`, `eslint.config.mjs`, TypeScript 6.0.3 | lint 0, typecheck 0, build 0, CSS 20 353 B |
-| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů, `pythonpath`, workflow 3 jobs | 25 passed + 1 skipped, PostgreSQL test 1 passed; workflow validní, GitHub Actions run 47867928706 (ef178f2) prošel |
+| Testy/CI | chyběly testy a CI; `uv run pytest` padal na importu `app` | 5 testovacích souborů + nové bezpečnostní testy, `pythonpath`, workflow 3 jobs | 29 passed + 1 skipped (30), PostgreSQL 17 test 1 passed; předchozí run 47867928706 (ef178f2) prošel, finální hardening má nový run (viz sekce 2.10 a REPORT.md) |
 | Dokumentace | staré čísla/stratigrafie, chyběla `SECURITY.md` | `README.md`, `REPORT.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, nový `docs/SECURITY.md`, tento report | dokumentace odpovídá kódu |
 
 ## 2. Findings
@@ -103,11 +103,60 @@ Projekt prošel technickým auditem. Hlavní překážky byly v spouštění a m
   - Hledání `(?i)multi[- ]stage` → 0 zbývajících tvrzení po úpravách README/SECURITY/ARCHITECTURE.
 - **Zůstává:** GitHub Actions run 47867928706 (ef178f2) prošel; frontend/docker joby se spustily a prošly. PostgreSQL 17 test běžel lokalitně v Podmanu a v rámci GitHub service v runu. Na NEXUS nebyly provedeny žádné změny.
 
+### 2.10 Finální hardening (2026-12-07)
+
+Tato sekce obsahuje tři zbývající nálezy z požadavku na uzavření PHASE 0 a kontrolu, která je tím potvrzena. Žádná nová homepage, autentizace, upload ani nová produktová funkce nebyly přidány.
+
+#### 2.10.1 Bezpečnost: placeholdery z `.env.example`
+
+- **Původní stav:** produkční guardy znaly jen některé placeholdery; konkrétní hodnoty z `.env.example` (`change...only` jako `POSTGRES_PASSWORD`, `change...ring` jako `SECRET_KEY`) nemusely být odmítnuty. Testovací `PROD_DB` mělo také default heslo, takže některé negativní testy mohly procházet z důvodu, který není cílem kontroly.
+- **Oprava:** `config.py` má `_ENV_PLACEHOLDERS` a přidává ji do `_PLACEHOLDER_SECRETS` i `_DEFAULT_DB_PASSWORDS`, takže obě hodnoty jsou zakázané v produkci jak v `SECRET_KEY`, tak v `DATABASE_URL`. Test `test_env_example_placeholders_are_registered` čte aktuální hodnoty z `.env.example` a ověří, že jsou v sadách; parametrizovaný test odmítne `change...only` a `change...ring`; `test_production_accepts_unique_secret_and_database_password` ověří, že unikátní hodnoty projdou. `PROD_DB` bylo nahrazeno unikátním testem.
+- **Změněné soubory:** `apps/api/app/core/config.py`, `apps/api/tests/test_security.py`.
+- **Ověření:**
+  - `cd apps/api && .venv/bin/python -m pytest -q -o addopts= -p no:warnings` → **29 passed, 1 skipped** (30 collected; skip je PostgreSQL marker).
+  - `-k "env_example or accepts_unique"` → **4 passed** (2 parametrizované + registrace + unikátní přijetí).
+  - PostgreSQL 17 migrace → **1 passed**.
+  - Skutečná hesla/secrety se do testů ani logů nezapisují; testy používají unikátní testovací hodnoty.
+- **Zůstává:** žádná. Guardy jsou importovány i v produkčním kontejneru; `.env.example` má komentáře, že placeholdery jsou zakázané.
+
+#### 2.10.2 Frontend: runtime `API_BASE_URL`
+
+- **Původní stav:** `/explore` používal `process.env.NEXT_PUBLIC_API_URL` v module-level konstantě. V produkčním buildu je to zabalené do kódu; změna adresy vyžadovala rebuild a interní adresa mohla zůstat v klientském JavaScriptu.
+- **Oprava:** `app/explore/page.tsx` čte `process.env.API_BASE_URL` v serverové komponentě při každém requestu a předává ho do `fetchModels(apiBaseUrl, ...)`. Neexistuje žádná `NEXT_PUBLIC_*` proměnná. Chybový text už nezobrazuje adresu API (jen "Zkontrolujte konfiguraci API a dostupnost FastAPI" + technický detail), takže interní adresa neunikne ani do HTML chybového stavu. UI text byl upraven na "Hledejte podle slug, názvu nebo popisu."
+- **Změněné soubory:** `apps/web/app/explore/page.tsx`, `.env.example`, `README.md`, `docs/ARCHITECTURE.md`.
+- **Ověření (skutečně spuštěno):**
+  - Čistý `next build` s `API_BASE_URL=http://127.0.0.1:18081`.
+  - `next start` na portu 3111 s `API_BASE_URL=http://127.0.0.1:18082`.
+  - `GET /explore?q=runtime` → 200, obsahuje `mock-b`, ne `mock-a`; stránka `Prohledávat modely`.
+  - Klientské chunky `.next/static/chunks` neobsahují `18081`, `18082` ani `127.0.0.1:1808` (0 leaks).
+  - S API na zavřeném portu `19999` → `/explore?q=down` 200, stav "API není dostupné", nový text, ale v HTML žádná `19999`.
+  - Reálný API `http://127.0.0.1:8000`: `/explore?q=rack` → 1 výsledek `Modular Electronics Rack`; `/explore?q=does-not-exist` → prázdný stav; `/explore` → celý seznam.
+- **Zůstává:** `/explore` je `force-dynamic` (žádání na každý request); to je záměr pro aktuální data. Pro čisté SSR/SEO by bylo potřeba cache/revalidate, ale to by kompromitovalo aktuální chování. API adresa není v client JS; pokud by se později používal client-side fetch, je nutné ji předat server-to-server nebo z secret store.
+
+#### 2.10.3 Dokumentace: vyhledávání podle autora
+
+- **Původní stav:** README uvádělo vyhledávání podle autora, ale API `q` vyhledává jen `slug`, `title` a `description`; autor není v textovém vyhledávání. UI navíc tvrdilo "nazev, popis nebo URL modelu".
+- **Oprava:** podle preference přesné dokumentace před rozšířením funkcí bylo zvoleno opravit dokumentaci a UI text, ne přidávat full-text na autory. README: úvod a API sekce popisují `slug`/`title`/`description` + `category` filtr; `explore/page.tsx` má "Hledejte podle slug, názvu nebo popisu." Autor zůstává datovým polem a může být rozšířen později, ale není součástí PHASE 0.
+- **Změněné soubory:** `README.md`, `apps/web/app/explore/page.tsx`.
+- **Ověření:** API testy `test_models_search_by_title_slug_and_description` (a další) prochází; reálný `/explore?q=rack` → 1 výsledek, neexistující dotaz → prázdný stav. Žádná změna datového modelu nebo endpointu.
+
+#### 2.10.4 Další kontrola
+
+- **Docker/entrypoint:** `Dockerfile.api` má `ENTRYPOINT ["/usr/local/bin/formnexa-entrypoint"]` (dřív v dokumentaci špatně `/app/entrypoint.sh`); dokumentace byly opraveny. `podman build` → úspěch; run na čistém PostgreSQL 17 → `migrations complete`, `/healthz` 200, `/api/models` 4 modely; `podman run --rm --entrypoint id` → `uid=1000(appuser)`.
+- **`.env.example`:** komentáře jasně říkají, že `POSTGRES_PASSWORD=change...only` a `SECRET_KEY=change...ring` jsou placeholdery, které produkce odmítá; žádná skutečná hodnota.
+- **Repozitář/secret scan:** `git check-ignore .env` → ignorováno; `git ls-files` neobsahuje skutečné `.env`, `node_modules`, `.next`, SQLite/DB soubory (jediný `.env...` je `.env.example`); `.gitignore` má `.env*` s výjimkou `.env.example`.
+- **Proměnné:** frontend používá `API_BASE_URL`; backend `DATABASE_URL`, `SECRET_KEY`, `CORS_ORIGINS`, `POSTGRES_*`; žádný konflikt. `NEXT_PUBLIC_API_URL` už v kódu není (kontrola `grep` v `apps/web/app` a `apps/web/lib` → none; dokumentace ho zmiňuje pouze jako zakázanou náhradu).
+- **Regression:** full suite 29+1, PostgreSQL 17 1, frontend lint/typecheck/build 0, runtime test. Žádná regrese z předchozích oprav.
+
 ## 3. Ověřovací matice
 
 | Kontrola | Příkaz / metoda | Výsledek |
 | --- | --- | --- |
-| Backend testy (SQLite) | `cd apps/api && .venv/bin/python -m pytest -q` | 25 passed, 1 skipped (26) |
+| Backend testy (SQLite) | `cd apps/api && .venv/bin/python -m pytest -q` | 29 passed, 1 skipped (30) |
+| Placeholdery z `.env.example` | Production config test reading the template | `change...only`/`change...ring` rejected; valid unique values accepted |
+| Frontend runtime API URL | Clean build with `API_BASE_URL=18081`, `next start` with `18082` | served `mock-b` (not `mock-a`), no client-chunk leaks |
+| Frontend error state | `next start` with a closed API port (`19999`) | "API není dostupné" preserved; no internal URL in HTML |
+| Explore/search (real API) | `/explore?q=rack`, `?q=does-not-exist`, `/explore` | 1 result / empty / full list |
 | PostgreSQL migrace (17) | `TEST_DATABASE_URL=... .venv/bin/python -m pytest -q -m postgres` (Podman postgres:17-alpine) | 1 passed |
 | Frontend lint | `cd apps/web && npm run lint` | 0 |
 | Frontend typecheck | `npm run typecheck` (`tsc --noEmit`, strict) | 0 |
