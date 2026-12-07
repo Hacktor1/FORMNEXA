@@ -189,7 +189,7 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 ### CI
 
 - Code commit: `7a1fe9d`.
-- GitHub Actions run: **to be recorded after push** (the three jobs must pass).
+- GitHub Actions run: **47941429470** (<https://github.com/Hacktor1/FORMNEXA/actions/runs/47941429470>) — all three jobs passed: Backend (Python), Frontend (Next.js), Docker (API image). The run was triggered by the docs commit `a6691df` on top of `7a1fe9d`, so it verifies the same code plus this report.
 
 ## What was changed
 
