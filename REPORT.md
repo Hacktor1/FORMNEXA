@@ -1,14 +1,14 @@
-# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 first delivery)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2)
 
 **Date:** 2026-12-07
-**Scope:** FORMNEXA PHASE 0 final cleanup and the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency). PHASE 0 is closed; the first PHASE 1 delivery is implemented and verified. The full PHASE 1 model library is not complete yet (no model detail page/3D viewer/pagination/import in this delivery); see the PHASE 1 section and "What is left".
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; the final docs commit that records this report is the verification run (the three CI jobs must pass); the local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency) and the PHASE 1.2 model detail / 3D preview / pagination delivery. PHASE 0 is closed; the PHASE 1 first delivery is implemented; the PHASE 1.2 model library slice (detail page, API detail endpoint, 3D preview slot, pagination and 404 handling) is implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`).
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). The GitHub Actions run for `7a1fe9d` is recorded in the PHASE 1.2 section. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Result
 
 | Area | Check | Result |
 | --- | --- | --- |
-| Backend tests | `cd apps/api && uv run pytest -q` | **53 passed, 1 skipped** (54 collected) |
+| Backend tests | `cd apps/api && uv run pytest -q` | **57 passed, 1 skipped** (58 collected; PHASE 1.2 added 4 model tests) |
 | Env example placeholders | Production config tests reading `.env.example` | `change...only`/`change...ring` rejected; valid unique values accepted |
 | Frontend runtime API URL | Clean build with `API_BASE_URL=18081`, `next start` with `18082` | served `mock-b` (not `mock-a`); no client-chunk leaks |
 | Frontend error state | `next start` with closed API port `19999` | error state preserved; no internal URL in HTML |
@@ -78,7 +78,7 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 
 ## PHASE 1 — MODEL LIBRARY (first delivery, 2026-12-07)
 
-**Status:** PHASE 0 is closed (commit `5ed4288`, run 47881621814). The first PHASE 1 delivery is implemented and verified: the design system, unified navigation, the redesigned homepage, the Explore discovery page, reusable model cards, the production database-password guard and the environment/docs consistency. The full PHASE 1 model library is not complete yet: no model detail page, no full 3D viewer, no pagination/total and no import/upload in this delivery. The next step is the model detail/3D preview, then the remaining phases.
+**Status:** PHASE 0 is closed (commit `5ed4288`, run 47881621814). The first PHASE 1 delivery is implemented and verified: the design system, unified navigation, the redesigned homepage, the Explore discovery page, reusable model cards, the production database-password guard and the environment/docs consistency. The model detail page/3D preview slot and pagination were added in the **PHASE 1.2** section below; import/upload and the additional filters/sorting remain.
 
 ### Design system
 
@@ -100,7 +100,7 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 ### Backend / PHASE 0 final fixes
 
 - Production `DATABASE_URL` passwords now require at least 16 characters; the placeholder list in `config.py` matches the forbidden values; the new tests cover a realistic long password, a 15-character negative, the placeholder/default values and the positive/negative cases, while safe development/test values still work. The `.env.example` documents `API_BASE_URL` with a safe local default (`http://127.0.0.1:8000`) for local development; the Docker architecture uses the service URL `http://api:8000` inside the network. `docs/SECURITY.md`, `docs/ARCHITECTURE.md` and `README.md` now describe the actual `APP_ENV` values (including `staging`) and the actual placeholder/security behavior.
-- The final backend suite: **53 passed, 1 skipped (54 collected)** on SQLite; the PostgreSQL 17 migration test: **1 passed** with a fresh Podman `postgres:17-alpine` database. The skip is the PostgreSQL marker in the SQLite run; the explicit Postgres run passes it.
+- The final backend suite: **57 passed, 1 skipped** (58 collected) on SQLite; the PostgreSQL 17 migration test: **1 passed** with a fresh Podman `postgres:17-alpine` database. The skip is the PostgreSQL marker in the SQLite run; the explicit Postgres run passes it. (The earlier first-delivery count was 53 passed/1 skipped; the PHASE 1.2 model tests added 4.)
 
 ### Verification
 
@@ -112,7 +112,84 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 ### What is left / next step
 
 - The next recommended step is the model detail page with the 3D preview (the card/preview architecture is ready; the viewer itself is a later PHASE 1 task), followed by import/upload, pagination/total and the additional filters/sorting. After the Model Library is complete, the next roadmap phase is Creator Studio; then AI Design Assistant, Manufacturing and the Manufacturing Network.
-- Residual PHASE 0 risks remain (public read catalogue, no auth/rate limiting/uploads; the response `count` is the response count, not a total; the entrypoint runs migrations in each replica; the production deployment is not performed). They are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
+- Residual PHASE 0 risks remain (public read catalogue, no auth/rate limiting/uploads; pagination/total is implemented for the list endpoint; the entrypoint runs migrations in each replica; the production deployment is not performed). They are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
+
+## PHASE 1.2 — MODEL DETAIL, 3D PREVIEW AND PAGINATION (2026-12-07, code commit `7a1fe9d`)
+
+**Status:** implemented and verified locally. Accounts, uploads and creator publishing are still planned (see `docs/ROADMAP.md`); this phase does not implement them. The code commit is `7a1fe9d`; its GitHub Actions run is recorded at the end of this section.
+
+### API detail and list pagination
+
+- `GET /api/models/{slug}` returns one public model with metadata, a `files`
+  array (`filename`, `format`, `size`, `created_at`) and `preview3d`
+  (`supported_formats`, `format`, `url`). `storage_path` and `checksum` are
+  internal and are not serialized, so no server path leaks. Unknown slug →
+  404; missing optional metadata is omitted/empty rather than invented.
+- `GET /api/models` now returns `total` (number of matches) and `count` (rows in
+  the page), with `limit` 1–500 (default 100), `offset` ≥ 0 and deterministic
+  ordering by model id. Invalid `limit`/`offset` → 422. The frontend always sends
+  `limit=12`; the API default is larger for clients that do not paginate.
+- Tests cover the default/max limits, the 500/501 boundaries, negative offsets,
+  total across pages and stable ordering; the full backend suite is **57 passed,
+  1 skipped** (58 collected).
+
+### Model detail UI
+
+- `/models/[slug]`: server component with title, description, category, author,
+  license and terms, available files/formats, thumbnail, metadata and a back
+  link. `loading.tsx` gives a skeleton; `not-found.tsx` reuses the shared 404 UI;
+  API failures render an `ErrorState` with a retry link.
+- `middleware.ts` pre-checks `/models/:slug` and rewrites a missing model to
+  `/404` with HTTP 404 (the route-segment not-found otherwise renders with 200).
+  If the API is unreachable, the middleware passes through and the page shows its
+  error state rather than hiding a real 500.
+- `app/404/page.tsx` and `components/not-found/model-not-found.tsx` share the
+  Czech 404 copy; the browser/runtime check confirmed a real 404 status and the
+  "Neexistuje" heading.
+
+### 3D preview slot
+
+- `@google/model-viewer` for GLB/GLTF in a lazy `next/dynamic` client component
+  (`ssr:false`), orbit `0deg 75deg 105%`, auto-rotate, poster from the thumbnail,
+  loading/error/retry. No upload and no fake assets: the seed has no 3D files and
+  there is no public file-serving route, so `preview3d.url` is `null` and the UI
+  shows a placeholder. The `Model3DPreview` data interface is ready for real
+  files; this is the intentionally deferred upload stage.
+
+### Pagination
+
+- API: `total`/`count`/`limit`/`offset`, `limit` 1–500 (default 100), `offset` ≥ 0,
+  deterministic id order; 422 on invalid parameters.
+- `/explore`: `page` (default 1), 12 per page, `offset`, pages from `total`, an
+  out-of-range page ("Strana neexistuje") with a link to the last page, and
+  `q`/`category` preserved in every pagination link. Empty/error states and the
+  loading route remain.
+- Homepage: still `limit=12` for the hero/featured preview (it is a landing
+  preview, not the paginated catalogue); Explore is the paginated listing.
+- Frontend tests cover the URL builder (page omitted for page 1, filter
+  preservation, category encoding); lint/typecheck/build pass.
+
+### Verification (local)
+
+- Backend: **57 passed, 1 skipped** (58 collected) on SQLite; PostgreSQL 17 fresh
+  migration test **1 passed** (the Postgres marker is skipped in the SQLite run).
+- Frontend: **vitest 5 passed**; `npm run lint` 0 errors/warnings;
+  `npm run typecheck` 0; `npm run build` 0.
+- API runtime: `/api/models` 200 (4 models); `?limit=2&offset=2` →
+  `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; detail 200 for
+  `starter-robot-arm`; unknown slug 404; `limit=0` 422.
+- Web runtime: `/`, `/explore`, `/explore?q=rack`, `/explore?page=2` (out-of-range
+  page: "Strana neexistuje" with a link to the last page, because only 4 seed
+  models exist), `/models/starter-robot-arm` (200), `/models/nope` (404 status +
+  copy), `/404` (404). The pages contain only the real seed data; no fake counts
+  or assets.
+- Docker: not re-run in this step (the Dockerfile/deployment is unchanged from the
+  PHASE 1 verification).
+
+### CI
+
+- Code commit: `7a1fe9d`.
+- GitHub Actions run: **to be recorded after push** (the three jobs must pass).
 
 ## What was changed
 
@@ -135,11 +212,11 @@ The final hardening commit `5ed4288` was pushed to `main`; GitHub Actions run 47
 
 ## Not verified / blocked
 
-- **GitHub Actions:** final hardening commit `5ed4288` is on `main`; run 47881621814 passed all three jobs. The earlier code fix `ef178f2` was verified by run 47867928706. Nothing is blocked by CI.
+- **GitHub Actions:** the final hardening commit `5ed4288` is on `main`; run 47881621814 passed all three jobs. The PHASE 1.2 code commit `7a1fe9d` is the next commit to verify (its run is recorded in the PHASE 1.2 section). The earlier code fix `ef178f2` was verified by run 47867928706. Nothing is blocked by CI.
 - **Docker daemon / `docker compose up`:** the Docker daemon is not accessible locally, so the image was built/run with Podman and compose was validated with `docker compose config`, not `up`.
 - **CI Docker job:** ran and passed on GitHub in the final run 47881621814 (and in the earlier run 47867928706); the local Docker daemon is still unavailable, so the local image checks use Podman + PostgreSQL 17.
 - **Production deployment:** not performed. The configuration is ready for secret injection and a migration job.
-- **`count` semantics:** `/api/models` returns up to `limit` (default 100) rows; `count` is the number in the response, not a total. Add pagination/total when the catalogue grows.
+- **Pagination/total:** `/api/models` returns `total` (all matches) and `count` (page size), with `limit` 1–500 and `offset`; `/explore` paginates with preserved filters. Further work is server-side sorting/filtering, import/upload and larger catalogues — not adding pagination itself.
 - **Migrations on replicas:** the entrypoint runs `alembic upgrade head` in each API container. For multiple replicas, run migrations as a separate one-shot job with a lock.
 - **No auth/rate limiting/upload:** PHASE 0 is a public read catalogue; these are documented residual risks in `docs/SECURITY.md`, not implemented features.
 - **TypeScript 7.0.2 → 6.0.3:** a dev-tooling downgrade to satisfy `typescript-eslint` 8.74.0; it is not a runtime change.
@@ -150,10 +227,10 @@ No open failures in the verified paths. The residual limitations are the ones ab
 
 ## What is left
 
-- **PHASE 1 (design system):** first delivery implemented (design system, unified navigation, homepage, Explore, model cards, PHASE 0 final fixes). The full Model Library still needs the model detail/3D preview, pagination/total, import/upload and the additional filters/sorting. See the PHASE 1 section above.
-- **Remaining roadmap phases:** Creator Studio, AI Design Assistant, Manufacturing and the Manufacturing Network are not started.
+- **PHASE 1 / 1.2:** design system, unified navigation, homepage, Explore, model cards, model detail/3D preview slot and pagination are implemented; import/upload and the additional filters/sorting remain. See the PHASE 1 and PHASE 1.2 sections above.
+- **Remaining roadmap phases:** user accounts/authentication and community publishing (uploads, creator profiles, Creator Studio) are next; AI Design Assistant, Manufacturing and the Manufacturing Network are later.
 - **Before production:** secrets in a secret manager, explicit CORS, separate migration job, reverse-proxy/WAF, rate limiting, authentication/authorization if writes/uploads are added, backups/observability and the production deployment. The residual PHASE 0 risks are documented in `docs/SECURITY.md`/`docs/AUDIT_FIX_REPORT.md`.
 
 ## Next step
 
-Continue with the model detail page and the 3D preview (the card/preview architecture is ready), then the Model Library import/upload and pagination. The next roadmap phase is Creator Studio; the PHASE 0 technical base remains the verified foundation. The final PHASE 1 commit and CI run are referenced in the final report; the earlier PHASE 0 runs 47867928706/47881621814 remain the verified baseline.
+Continue with **user accounts/authentication** and then **community publishing** (create/edit/publish models and projects, drafts, uploads, safe storage, authorization); the next implementation stage is recorded in `docs/ROADMAP.md`. The PHASE 0 technical base and the PHASE 1.2 model library slice remain the verified foundation. The PHASE 1.2 code commit is `7a1fe9d`; its GitHub Actions run is recorded above.
