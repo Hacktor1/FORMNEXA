@@ -111,7 +111,7 @@ Key facts:
 
 `.github/workflows/ci.yml` has three jobs: backend (SQLite tests + PostgreSQL 17 migration test), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **35 passed** in 11 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **35 passed** in 10 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 

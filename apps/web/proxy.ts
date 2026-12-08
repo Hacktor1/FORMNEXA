@@ -8,8 +8,9 @@ function localeFromPath(pathname: string): "en" | "cs" {
 }
 
 /**
- * Guards model detail pages and publishes the active locale to the RSC tree.
- * Missing slugs return a real 404 while still rendering the localized 404 UI.
+ * Publishes the active locale to the RSC tree and keeps missing model URLs on a
+ * real 404. The page also handles API/network errors as an error state, so the
+ * proxy only needs to guarantee a proper 404 for a confirmed missing slug.
  */
 export async function proxy(request: NextRequest) {
   const locale = localeFromPath(request.nextUrl.pathname);
@@ -40,8 +41,7 @@ export async function proxy(request: NextRequest) {
       });
     }
   } catch {
-    // If the API is temporarily unavailable, let the page render its own
-    // error state rather than returning a misleading 404.
+    // Let the page render its error state when the API is unavailable.
   }
 
   return NextResponse.next({ request: { headers } });

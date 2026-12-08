@@ -105,7 +105,7 @@ npm run typecheck
 npm run build
 ```
 
-Current result: **35 tests passed in 11 files**, lint 0, typecheck 0, build 0.
+Current result: **35 tests passed in 10 files**, lint 0, typecheck 0, build 0.
 
 ## API
 

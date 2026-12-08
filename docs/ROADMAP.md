@@ -18,7 +18,7 @@
 - ✅ **PHASE 1.2 — model detail, 3D slot, pagination:** `/models/[slug]` detail page, API detail endpoint with 404 handling, file metadata, a prepared `@google/model-viewer` 3D slot (no real files; `preview3d.url` is `null`), `total`/`count` pagination, 404/error/empty states.
 - ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
 - ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
-- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **35 passed** in 11 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
+- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **35 passed** in 10 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
 
 **What is not implemented**
 
