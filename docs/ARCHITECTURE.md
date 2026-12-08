@@ -1,6 +1,6 @@
 # FORMNEXA — Architecture: current system and target direction
 
-**Status:** current implementation = PHASE 1.2 read-only model library; implementation baseline `efcbd3bd` (code commit `e59b166`). Target = project-centric DIY ecosystem described in this document. The target is **not implemented**; this documentation pass is docs-only and creates no migrations and no code changes.
+**Status:** current implementation = PHASE 1.3.1 (English default + Czech `/cs`, corrected `FORMNEXA` brand spelling, ecosystem-positioned homepage/footer/meta copy, regression tests); the PHASE 1.3 localization delivery is on `main`. Target = project-centric DIY ecosystem described in this document. The target is **not implemented**; this documentation pass is docs-only and creates no migrations and no code changes.
 **Legend:** **Implemented** = present in the current code. **Proposed** = a design concept for the future, not in the database or API. **Vision** = long-term aspiration.
 
 ---
@@ -30,7 +30,7 @@ It deliberately does **not** prescribe a complete migration, a new schema, or a 
 - **Database:** PostgreSQL 17 in Docker; SQLite locally. The API reads `DATABASE_URL` from the environment.
 - **Topology:** one API process (Docker runs 4 uvicorn workers) and the Next.js front end. The web app calls the API server-side with `API_BASE_URL`; the address is not exposed to the browser as `NEXT_PUBLIC_*`. There is no separate auth service, file service, queue, search service or worker in the current build.
 - **Deployment:** single-stage API Docker image, non-root `appuser`, entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then uvicorn. `docker-compose.yml` runs the API and PostgreSQL 17; the web app is run separately (currently local development). Production deployment is not performed in this environment.
-- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`. The web app has `/`, `/explore`, `/models/[slug]` and a 404 route. There are no write, upload, auth, account, community, learning or workspace routes.
+- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`. The web app has `/`, `/explore`, `/models/[slug]` and a 404 route. There are no write, upload, auth, account, community, learning or workspace routes. The PHASE 1.4 authentication and project-ownership design is a proposal only; see `REPORT.md` — no auth routes, sessions or user tables exist.
 
 ### 2.2 Repository map
 

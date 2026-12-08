@@ -8,7 +8,7 @@ connect 3D models, PCB/electronics, firmware, components, documentation, build
 guides and (much later) manufacturing. The long-term vision and roadmap are in
 [`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening and the PHASE 1.3 localization pass are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented.
+**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening, the PHASE 1.3 localization pass and the PHASE 1.3.1 brand/ecosystem pass are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented.
 
 ## What is implemented
 
@@ -37,7 +37,7 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Tests/CI:** backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **12 passed** in 4 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the last code commit `e59b166` was verified by run 47948769282. CI uses dummy values only.
+- **Tests/CI:** backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **37 passed** in 10 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the latest run for the PHASE 1.3.1 change set is recorded in `REPORT.md`. CI uses dummy values only.
 
 ## Quick start
 

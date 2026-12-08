@@ -3,13 +3,13 @@
 **Status legend:** ✅ implemented and verified · 🟧 planned (not implemented) · ⬜ later / long-term / directional.
 **Scope:** this roadmap is a planning document. It does not authorize implementation, and no dates are promises. Stages can overlap in discovery and research; implementation should not skip an earlier exit criterion.
 
-> **Directional, not a delivery schedule.** FORNEXA is expanding from a 3D model library into a global DIY ecosystem. The stages below describe the order in which capabilities should become real, not a commitment to ship them on a particular date.
+> **Directional, not a delivery schedule.** FORMNEXA is expanding from a 3D model library into a global DIY ecosystem. The stages below describe the order in which capabilities should become real, not a commitment to ship them on a particular date.
 
 ---
 
 ## Current project status
 
-**Repository state:** the implementation baseline is `efcbd3bd` (a docs-only commit on top of code commit `e59b166`). The PHASE 1.3 localization work extends that baseline with code and documentation; the final commit SHA is recorded in `REPORT.md` / the final report. The working tree was clean before this pass.
+**Repository state:** the PHASE 1.3 localization delivery is on `main` (`b80b8b2`, `673f0a7`, `db08892`). This pass records **PHASE 1.3.1 — brand cleanup and ecosystem positioning**: corrected the incorrect brand spelling in user-facing dictionaries/header/docs, replaced the 3D-only homepage/footer/meta copy with an honest “3D models today, connected DIY ecosystem next” position, added regression tests for the brand spelling and the broader positioning, and recorded the PHASE 1.4 auth and project-ownership proposals without implementing either. The final commit SHA is recorded in `REPORT.md` / the final report. The working tree was clean before this pass.
 
 **What is implemented and verified**
 
@@ -18,7 +18,8 @@
 - ✅ **PHASE 1.2 — model detail, 3D slot, pagination:** `/models/[slug]` detail page, API detail endpoint with 404 handling, file metadata, a prepared `@google/model-viewer` 3D slot (no real files; `preview3d.url` is `null`), `total`/`count` pagination, 404/error/empty states.
 - ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
 - ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
-- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **35 passed** in 10 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
+- ✅ **PHASE 1.3.1 — brand cleanup and ecosystem positioning:** all occurrences of the incorrect uppercase brand spelling were corrected to the canonical name; the homepage eyebrow/lead, footer description/phase/copyright and home metadata now describe the current 3D model library plus the broader DIY project ecosystem, without claiming implemented PCB/firmware/AI features. Regression tests assert the correct spelling and the broader positioning. No authentication, database or product capability was added.
+- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **37 passed** in 10 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
 
 **What is not implemented**
 
@@ -37,7 +38,7 @@
 
 | # | Stage | Core outcome | Status |
 |---|---|---|---|
-| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library implemented; accounts/publishing/i18n planned |
+| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library and i18n implemented; accounts/publishing planned |
 | 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | 🟧 planned |
 | 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | ⬜ long-term / later |
 | 4 | FORMNEXA Studio & AI | Browser-based creation and AI assistance across asset types | ⬜ long-term / later |
@@ -226,7 +227,7 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 ### 4.4 Shared studio platform
 
 - Consistent project/asset/version handling across tools; import/export; previews; permissions; publishing.
-- Tools should feel like part of FORNEXA, not disconnected downloads.
+- Tools should feel like part of FORMNEXA, not disconnected downloads.
 
 ### Stage 4 exit criteria
 

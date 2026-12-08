@@ -66,7 +66,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
               </svg>
             </span>
             <span className="text-sm font-semibold tracking-tight sm:text-base">
-              FORNEXA
+              FORMNEXA
             </span>
           </Link>
         </div>

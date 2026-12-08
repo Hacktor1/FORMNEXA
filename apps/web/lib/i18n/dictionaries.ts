@@ -16,16 +16,16 @@ const en = {
   "nav.browseModels": "Browse models",
 
   "footer.description":
-    "A modern platform for discovering, searching, and presenting 3D models.",
-  "footer.phase": "Model Library is the current phase.",
+    "A modern platform for discovering 3D models today and a growing DIY project ecosystem for the future.",
+  "footer.phase": "The 3D model library is live; the project ecosystem is in preparation.",
   "footer.product": "Product",
   "footer.prepared": "In preparation",
-  "footer.copyright": "© 2026 FORNEXA — 3D model library",
+  "footer.copyright": "© 2026 FORMNEXA — for makers",
   "footer.stack": "FastAPI · PostgreSQL · Next.js",
 
-  "home.eyebrow": "3D model library",
+  "home.eyebrow": "3D models today, a connected DIY ecosystem next",
   "home.title": "Discover models that work.",
-  "home.lead": "FORNEXA connects a catalog of 3D models with fast search, clear categorization, and clear metadata. Start searching or browse categories.",
+  "home.lead": "FORMNEXA starts with a searchable 3D model library and grows into a connected DIY project ecosystem — models, documents, firmware, components and more. Browse what exists today.",
   "home.searchPlaceholder": "Search a model, category, or author…",
   "home.searchLabel": "Search models",
   "home.examplePrefix": "e.g.",
@@ -141,9 +141,9 @@ const en = {
   "language.selector": "Language",
   "language.nav": "Language",
 
-  "meta.homeTitle": "FORMNEXA — 3D model library",
+  "meta.homeTitle": "FORMNEXA — 3D models and a DIY project ecosystem",
   "meta.homeDescription":
-    "Discover, search, and browse 3D models with clear metadata and categories.",
+    "Explore 3D models today and a growing DIY project ecosystem, with clear metadata and categories for makers.",
   "meta.exploreTitle": "Search and browse 3D models",
   "meta.exploreDescription":
     "Search 3D models by title, description, or slug and filter by category.",
@@ -172,16 +172,16 @@ const cs: Messages = {
   "nav.browseModels": "Prohledat modely",
 
   "footer.description":
-    "Moderní platforma pro objevování, vyhledávání a prezentaci 3D modelů.",
-  "footer.phase": "Knihovna modelů je aktuální fáze.",
+    "Moderní platforma pro objevování 3D modelů dnes a pro rostoucí ekosystém DIY projektů v budoucnu.",
+  "footer.phase": "Knihovna 3D modelů je živá; ekosystém projektů se připravuje.",
   "footer.product": "Produkt",
   "footer.prepared": "V přípravě",
-  "footer.copyright": "© 2026 FORNEXA — knihovna 3D modelů",
+  "footer.copyright": "© 2026 FORMNEXA — pro tvůrce",
   "footer.stack": "FastAPI · PostgreSQL · Next.js",
 
-  "home.eyebrow": "3D modelová knihovna",
+  "home.eyebrow": "Dnes 3D modely, zítra propojený ekosystém DIY",
   "home.title": "Objevujte modely, které dělají práci.",
-  "home.lead": "FORNEXA propojuje katalog 3D modelů s rychlým hledáním, jasnou kategorizací a přehlednými metadata. Začněte hledat nebo projděte kategorie.",
+  "home.lead": "FORMNEXA začíná prohledatelnou knihovnou 3D modelů a roste do propojeného ekosystému DIY projektů — modely, dokumenty, firmware, komponenty a další. Prohlédněte si, co dnes existuje.",
   "home.searchPlaceholder": "Hledejte model, kategorii nebo autor…",
   "home.searchLabel": "Hledat modely",
   "home.examplePrefix": "Např.:",
@@ -297,9 +297,9 @@ const cs: Messages = {
   "language.selector": "Jazyk",
   "language.nav": "Jazyk",
 
-  "meta.homeTitle": "FORMNEXA — knihovna 3D modelů",
+  "meta.homeTitle": "FORMNEXA — 3D modely a ekosystém DIY projektů",
   "meta.homeDescription":
-    "Objevujte, vyhledávejte a procházejte 3D modely s přehlednými metadata a kategoriemi.",
+    "Procházejte 3D modely dnes a rostoucí ekosystém DIY projektů s přehlednými metadata a kategoriemi pro tvůrce.",
   "meta.exploreTitle": "Hledejte a procházejte 3D modely",
   "meta.exploreDescription":
     "Prohledávejte 3D modely podle názvu, popisu nebo slugu a filtrujte je podle kategorie.",

@@ -1,6 +1,6 @@
 # FORMNEXA — Database: current schema and proposed target model
 
-**Status:** current = PHASE 1.2, Alembic revision `0001_init` only. Proposed = project-centric target model for the expanded vision. **Everything in section 3 is proposed and is not in the database.** This documentation pass creates no migrations and changes no schema.
+**Status:** current = PHASE 1.3.1 (PHASE 1.3 localization plus brand/ecosystem copy cleanup), Alembic revision `0001_init` only. No schema changes are part of PHASE 1.3.1. Proposed = project-centric target model and the PHASE 1.4 auth/ownership design for the expanded vision; **everything in section 3 and the auth design is proposed and is not in the database**. This documentation pass creates no migrations and changes no schema.
 
 **Legend:** **Implemented** = current code/migration. **Proposed** = design concept for the future. **Vision** = long-term aspiration.
 
@@ -191,7 +191,7 @@ The current schema is a good model catalog, but it cannot represent the expanded
 - **Build guides/steps.** There is no guide, step, tool/time/skill/safety metadata or version linkage.
 - **Discussions.** There is no comment/question/answer/thread/moderation model.
 - **Production specifications.** There is no optional manufacturing data, process/material/quantity/compliance model, kept separate from the core library.
-- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. There are no users, sessions or roles.
+- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. There are no users, sessions or roles. The PHASE 1.4 proposal (users, sessions, ownership) is documented in `REPORT.md`; none of it exists in this schema.
 - **Per-asset licensing and remix lineage.** `licenses` has basic flags only; there is no per-asset override, compatibility metadata, parent/child project or attribution chain.
 - **Tags.** Only hierarchical categories exist; there is no tag taxonomy.
 - **Owned, visible collections.** `collections` has no owner/visibility and is not exposed by the API/UI. It is not yet the target “collection of projects” entity.

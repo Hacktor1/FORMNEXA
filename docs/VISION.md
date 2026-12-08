@@ -18,7 +18,7 @@ FORMNEXA must not become another Printables/Thingiverse clone, or a generic file
 
 ---
 
-## 2. Who FORNEXA is for
+## 2. Who FORMNEXA is for
 
 - **DIY creators and hobbyists** who want to print, build, modify or fix something and share what they learned.
 - **Makers and tinkerers** who work across 3D printing, electronics, code and mechanical design.
