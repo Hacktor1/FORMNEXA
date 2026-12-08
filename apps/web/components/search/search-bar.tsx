@@ -1,5 +1,7 @@
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
+import { getT } from "../../lib/i18n/dictionaries";
+import { DEFAULT_LOCALE, type Locale } from "../../lib/i18n/types";
 
 export type SearchBarProps = {
   action: string;
@@ -9,6 +11,7 @@ export type SearchBarProps = {
   label: string;
   hiddenCategory?: string;
   submitLabel?: string;
+  locale?: Locale;
   id?: string;
 };
 
@@ -19,9 +22,11 @@ export function SearchBar({
   placeholder,
   label,
   hiddenCategory,
-  submitLabel = "Hledat",
+  submitLabel,
+  locale = DEFAULT_LOCALE,
   id = "search",
 }: SearchBarProps) {
+  const t = getT(locale);
   return (
     <form
       role="search"
@@ -47,7 +52,7 @@ export function SearchBar({
         <input type="hidden" name="category" value={hiddenCategory} />
       ) : null}
       <Button type="submit" size="sm" className="shrink-0">
-        {submitLabel}
+        {submitLabel ?? t("search.submit")}
       </Button>
     </form>
   );

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, type ModelDetail } from "../../../lib/api";
-import ModelDetailPage from "./page";
+import { ModelDetailPage } from "../../../components/pages/model-detail-page";
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -41,8 +41,11 @@ const detail: ModelDetail = {
   visibility: "public",
 };
 
-async function renderPage(slug = "starter-robot-arm") {
-  const element = await ModelDetailPage({ params: Promise.resolve({ slug }) });
+async function renderPage(slug = "starter-robot-arm", locale: "en" | "cs" = "en") {
+  const element = await ModelDetailPage({
+    locale,
+    params: Promise.resolve({ slug }),
+  });
   return renderToStaticMarkup(element);
 }
 
@@ -57,8 +60,17 @@ describe("Model detail page", () => {
     const html = await renderPage();
 
     expect(html).toContain("Testovací robot");
-    expect(html).not.toContain("Nepodařilo se načíst model");
+    expect(html).not.toContain("Couldn't load model");
     expect(html).not.toContain("model-viewer");
+  });
+
+  it("renders Czech labels when the locale is cs", async () => {
+    mockedFetchModel.mockResolvedValue(detail);
+
+    const html = await renderPage("starter-robot-arm", "cs");
+
+    expect(html).toContain("Vytvořeno");
+    expect(html).not.toContain("Created");
   });
 
   it("renders ErrorState for an API error instead of a false 404", async () => {
@@ -66,7 +78,7 @@ describe("Model detail page", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain("Nepodařilo se načíst model");
+    expect(html).toContain("load model");
     expect(html).not.toContain("Neexistuje");
   });
 
@@ -75,7 +87,7 @@ describe("Model detail page", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain("Nepodařilo se načíst model");
+    expect(html).toContain("load model");
     expect(html).not.toContain("Neexistuje");
   });
 
@@ -84,7 +96,7 @@ describe("Model detail page", () => {
 
     const html = await renderPage();
 
-    expect(html).toContain("Nepodařilo se načíst model");
+    expect(html).toContain("load model");
   });
 
   it("calls notFound for a real API 404", async () => {

@@ -9,7 +9,7 @@
 
 ## Current project status
 
-**Repository state:** the implementation baseline is `efcbd3bd` (a docs-only commit on top of code commit `e59b166`). This expanded documentation pass is docs-only on top of that baseline; it does not change the implementation. The working tree was clean before this documentation pass. The final commit SHA is recorded in `REPORT.md` / the final report.
+**Repository state:** the implementation baseline is `efcbd3bd` (a docs-only commit on top of code commit `e59b166`). The PHASE 1.3 localization work extends that baseline with code and documentation; the final commit SHA is recorded in `REPORT.md` / the final report. The working tree was clean before this pass.
 
 **What is implemented and verified**
 
@@ -17,7 +17,8 @@
 - ✅ **PHASE 1 — model library:** design system, homepage, Explore with search/category filters and pagination, reusable model cards.
 - ✅ **PHASE 1.2 — model detail, 3D slot, pagination:** `/models/[slug]` detail page, API detail endpoint with 404 handling, file metadata, a prepared `@google/model-viewer` 3D slot (no real files; `preview3d.url` is `null`), `total`/`count` pagination, 404/error/empty states.
 - ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
-- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **12 passed** in 4 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
+- ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
+- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **35 passed** in 11 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
 
 **What is not implemented**
 
@@ -26,7 +27,7 @@
 - Project versions, components/BOM, build guides, discussions, production specifications.
 - Community, Learn, a unified Create experience or My Workspace.
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
-- i18n: the UI is Czech-only; seed metadata is English; there is no locale routing or catalog.
+- Content translation/import: UI copy is localized, but model metadata and content remain in their source language.
 
 **Current position:** **Stage 1 — Foundation & Model Library**, with the foundation and the first model-library slice implemented. Stage 1 is not complete until accounts, publishing and real 3D file serving exist. The roadmap below keeps completed work intact and marks the rest as planned.
 
@@ -92,12 +93,6 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 - Recommendations based on real signals, with explainability and no fake engagement.
 - Collections/bookmarks for users; curated collections as a distinct concept if needed.
 - Facets for license, file type, creator and other meaningful dimensions.
-
-**1.2.5 i18n foundation**
-
-- English default UI + Czech, with locale-aware URLs and message catalogs.
-- Localized dates/times, numbers and pluralization; no hard-coded Czech in new UI.
-- Content language kept separate from UI language; translation workflow for public copy.
 
 ### Stage 1 exit criteria
 

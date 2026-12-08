@@ -1,13 +1,18 @@
+import { localizedPath } from "./i18n/routing";
+import { DEFAULT_LOCALE, type Locale } from "./i18n/types";
+
 export type ExploreHrefInput = {
   q?: string;
   category?: string;
   page?: number;
+  locale?: Locale;
 };
 
 export function buildExploreHref({
   q,
   category,
   page = 1,
+  locale = DEFAULT_LOCALE,
 }: ExploreHrefInput = {}): string {
   const params = new URLSearchParams();
   const normalizedQuery = q?.trim();
@@ -24,5 +29,6 @@ export function buildExploreHref({
   }
 
   const query = params.toString();
-  return query ? `/explore?${query}` : "/explore";
+  const explorePath = query ? `/explore?${query}` : "/explore";
+  return localizedPath(explorePath, locale);
 }

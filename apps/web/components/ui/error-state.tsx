@@ -1,22 +1,30 @@
 import { ButtonLink } from "./button-link";
 import { Icon } from "./icon";
 import { cx } from "../../lib/cx";
+import { localizedPath } from "../../lib/i18n/routing";
+import { getT } from "../../lib/i18n/dictionaries";
+import { DEFAULT_LOCALE, type Locale } from "../../lib/i18n/types";
 
 export type ErrorStateProps = {
   title: string;
   description: string;
   actionLabel?: string;
   actionHref?: string | null;
+  locale?: Locale;
   className?: string;
 };
 
 export function ErrorState({
   title,
   description,
-  actionLabel = "Zkusit znovu",
-  actionHref = "/explore",
+  actionLabel,
+  actionHref,
+  locale = DEFAULT_LOCALE,
   className,
 }: ErrorStateProps) {
+  const t = getT(locale);
+  const resolvedActionLabel = actionLabel ?? t("model.retry");
+  const resolvedActionHref = actionHref ?? localizedPath("/explore", locale);
   return (
     <div
       role="alert"
@@ -30,10 +38,10 @@ export function ErrorState({
       </div>
       <h2 className="text-h3 mt-4">{title}</h2>
       <p className="text-small mx-auto mt-1 max-w-md">{description}</p>
-      {actionHref ? (
+      {resolvedActionHref ? (
         <div className="mt-4">
-          <ButtonLink href={actionHref} variant="secondary" size="sm">
-            {actionLabel}
+          <ButtonLink href={resolvedActionHref} variant="secondary" size="sm">
+            {resolvedActionLabel}
           </ButtonLink>
         </div>
       ) : null}

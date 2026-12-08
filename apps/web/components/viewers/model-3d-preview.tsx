@@ -5,6 +5,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, Ref } from "react";
 import { Icon } from "../ui/icon";
 import { cx } from "../../lib/cx";
+import { getT } from "../../lib/i18n/dictionaries";
+import { DEFAULT_LOCALE, type Locale } from "../../lib/i18n/types";
 
 type ModelViewerProps = {
   src: string;
@@ -32,6 +34,7 @@ type Model3DPreviewProps = {
   alt: string;
   poster?: string | null;
   autoRotate?: boolean;
+  locale?: Locale;
   className?: string;
 };
 
@@ -58,8 +61,10 @@ export function Model3DPreview({
   alt,
   poster,
   autoRotate = false,
+  locale = DEFAULT_LOCALE,
   className,
 }: Model3DPreviewProps) {
+  const t = getT(locale);
   const ref = useRef<HTMLElement | null>(null);
   const [status, setStatus] = useState<"loading" | "loaded" | "error">(
     "loading",
@@ -108,7 +113,7 @@ export function Model3DPreview({
 
       {status === "loading" ? (
         <div className="absolute inset-0 grid place-items-center bg-surface-2/80 text-small text-muted">
-          Načítá 3D náhled…
+          {t("viewer.loading")}
         </div>
       ) : null}
 
@@ -120,7 +125,7 @@ export function Model3DPreview({
           <div>
             <Icon name="alert" className="mx-auto h-6 w-6 text-danger" />
             <p className="text-small mt-2 text-muted">
-              3D náhled se nepodařilo načíst.
+              {t("viewer.error")}
             </p>
             <button
               type="button"
@@ -130,7 +135,7 @@ export function Model3DPreview({
               }}
               className="mt-3 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
             >
-              Zkusit znovu
+              {t("viewer.retry")}
             </button>
           </div>
         </div>

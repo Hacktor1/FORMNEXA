@@ -8,7 +8,7 @@ connect 3D models, PCB/electronics, firmware, components, documentation, build
 guides and (much later) manufacturing. The long-term vision and roadmap are in
 [`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Status:** PHASE 0 foundation plus the PHASE 1.2.1 audit hardening are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) is implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented. This documentation pass records the expanded product vision and target architecture; it does not add product functionality.
+**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening and the PHASE 1.3 localization pass are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented.
 
 ## What is implemented
 
@@ -21,15 +21,8 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   metadata, file metadata and a prepared 3D preview slot. The seed contains
   4 models: `starter-robot-arm`, `desktop-calculator`, `smart-lock`,
   `modular-rack`.
-- **Web (Next.js App Router + React):** `/` is a server component with a
-  native GET form (`action="/explore" method="get"`, no JavaScript required
-  for search). `/explore` is dynamic, accepts the same filters, renders
-  results, a 12-per-page grid, pagination (preserving `q`/`category`),
-  an empty state, an out-of-range page state and an API-error state.
-  `/models/[slug]` renders a detail page with metadata, file metadata, a
-  prepared 3D slot, loading/error/404 states; a missing/non-public slug
-  returns HTTP 404 via middleware. The UI shows real data only; there are
-  no fake model counts.
+- **Web (Next.js App Router + React):** `/` is a server component with a native GET form (`action="/explore" method="get"`, no JavaScript required for search). `/explore` is dynamic, accepts the same filters, renders results, a 12-per-page grid, pagination (preserving `q`/`category`), an empty state, an out-of-range page state and an API-error state. `/models/[slug]` renders a detail page with metadata, file metadata, a prepared 3D slot, loading/error/404 states; a missing/non-public slug returns HTTP 404 via the proxy. The UI shows real data only; there are no fake model counts.
+- **Localization (PHASE 1.3):** English is the default (`/`) and Czech is `/cs`; both use the same routes with a locale prefix. A shared message catalog supplies UI strings, the `<html>` language comes from the active locale, dates/numbers/file sizes use `Intl`, and Czech pluralization follows 1 / 2–4 / 5+ rules. A language switcher preserves the current page and query string. Per-page metadata emits localized titles/descriptions, canonical URLs and hreflang alternates for both locales. Canonical/hreflang URLs use `NEXT_PUBLIC_SITE_URL` or `VERCEL_URL` when set; otherwise they fall back to `http://localhost:3000`. Model content is never translated; only interface copy is localized.
 - **Data:** SQLAlchemy + Alembic. PostgreSQL 17 in Docker; SQLite locally.
   Migration `0001_init` creates the seven entities (`authors`, `categories`,
   `licenses`, `models`, `model_files`, `collections`, `collection_models`),
@@ -106,12 +99,13 @@ Frontend:
 ```bash
 cd apps/web
 npm ci
+npm test
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-Current result: lint 0, typecheck 0, build 0.
+Current result: **35 tests passed in 11 files**, lint 0, typecheck 0, build 0.
 
 ## API
 
@@ -143,6 +137,10 @@ curl -fsS 'http://127.0.0.1:8000/api/models?q=rack' | jq
 │   └── web/
 │       ├── app/page.tsx        # server component + search form
 │       ├── app/explore/page.tsx# filtered, dynamic results
+│       ├── app/models/[slug]/  # localized detail page + 404
+│       ├── proxy.ts            # locale header + model 404 guard
+│       ├── lib/i18n/           # catalogs, routing, formatting, metadata
+│       ├── components/layout/  # header, footer, language switcher
 │       └── package.json
 ├── infrastructure/docker/      # Dockerfile, entrypoint, compose
 ├── docs/
@@ -166,12 +164,13 @@ curl -fsS 'http://127.0.0.1:8000/api/models?q=rack' | jq
 - [`docs/DATABASE.md`](docs/DATABASE.md) — current schema/seed/migration and proposed target entities.
 - [`docs/AUDIT_FIX_REPORT.md`](docs/AUDIT_FIX_REPORT.md) — technical audit, fixes, changed files, test results and residual limitations.
 - [`docs/SECURITY.md`](docs/SECURITY.md) — security baseline and configuration.
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — visual and interaction design system.
 
 ## Note on scope
 
-This repository is a verified PHASE 0/PHASE 1.2.1 foundation: a read-only
+This repository is a verified PHASE 0/PHASE 1.2.1/PHASE 1.3 foundation: a read-only
 3D model library with a design system, search/filter/pagination, model
-detail pages and a prepared 3D preview slot. The expanded global DIY
+detail pages, an en/cs localization layer and a prepared 3D preview slot. The expanded global DIY
 ecosystem — accounts, uploads, publishing, Creator Studio, PCB/firmware,
 AI, marketplace and manufacturing — is documented in `docs/VISION.md` and
 `docs/ROADMAP.md` as **future work, not implemented**.

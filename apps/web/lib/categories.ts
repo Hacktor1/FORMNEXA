@@ -1,39 +1,42 @@
+import { buildExploreHref } from "./explore-href";
+import { getT } from "./i18n/dictionaries";
+import { DEFAULT_LOCALE, type Locale } from "./i18n/types";
+
 export type Category = {
   slug: string;
-  label: string;
+  labels: Record<Locale, string>;
 };
 
 export const CATEGORIES = [
-  { slug: "electronics", label: "Elektronika" },
-  { slug: "mechanical-engineering", label: "Strojírenství" },
-  { slug: "workshop", label: "Pracovna" },
-  { slug: "home-living", label: "Domácnost" },
-  { slug: "robotics", label: "Robotika" },
-  { slug: "tools", label: "Nástroje" },
+  { slug: "electronics", labels: { en: "Electronics", cs: "Elektronika" } },
+  {
+    slug: "mechanical-engineering",
+    labels: { en: "Mechanical engineering", cs: "Strojírenství" },
+  },
+  { slug: "workshop", labels: { en: "Workshop", cs: "Pracovna" } },
+  { slug: "home-living", labels: { en: "Home & living", cs: "Domácnost" } },
+  { slug: "robotics", labels: { en: "Robotics", cs: "Robotika" } },
+  { slug: "tools", labels: { en: "Tools", cs: "Nástroje" } },
 ] as const satisfies readonly Category[];
 
 export function getCategory(slug: string): Category | undefined {
   return CATEGORIES.find((category) => category.slug === slug);
 }
 
-export function categoryLabel(slug: string | null | undefined): string {
+export function categoryLabel(
+  slug: string | null | undefined,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
   if (!slug) {
-    return "Bez kategorie";
+    return getT(locale)("categories.uncategorized");
   }
-  return getCategory(slug)?.label ?? slug;
+  return getCategory(slug)?.labels[locale] ?? slug;
 }
 
-export function categoryHref(slug: string | undefined, q?: string): string {
-  const params = new URLSearchParams();
-  const normalizedQuery = q?.trim();
-
-  if (normalizedQuery) {
-    params.set("q", normalizedQuery);
-  }
-  if (slug) {
-    params.set("category", slug);
-  }
-
-  const query = params.toString();
-  return query ? `/explore?${query}` : "/explore";
+export function categoryHref(
+  slug: string | undefined,
+  q?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return buildExploreHref({ q, category: slug, locale });
 }

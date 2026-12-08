@@ -1,18 +1,23 @@
 import Link from "next/link";
 import { Badge } from "../ui/badge";
+import { getT, type MessageKey } from "../../lib/i18n/dictionaries";
+import { localizedPath } from "../../lib/i18n/routing";
+import type { Locale } from "../../lib/i18n/types";
 
-const productLinks = [
-  { label: "Domů", href: "/" },
-  { label: "Prohledávat", href: "/explore" },
+const productLinks: Array<{ labelKey: MessageKey }> = [
+  { labelKey: "nav.home" },
+  { labelKey: "nav.explore" },
 ];
 
-const preparedItems = [
-  { label: "Kolekce" },
-  { label: "Creator Studio" },
-  { label: "AI Design Assistant" },
+const preparedItems: Array<{ labelKey: MessageKey }> = [
+  { labelKey: "nav.collections" },
+  { labelKey: "nav.creatorStudio" },
+  { labelKey: "nav.aiAssistant" },
 ];
 
-export function SiteFooter() {
+export function SiteFooter({ locale }: { locale: Locale }) {
+  const t = getT(locale);
+
   return (
     <footer className="border-t border-border bg-surface/60">
       <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -35,23 +40,24 @@ export function SiteFooter() {
               </span>
               <span className="text-sm font-semibold tracking-tight">FORMNEXA</span>
             </div>
-            <p className="text-small mt-3 max-w-sm">
-              Moderní platforma pro objevování, vyhledávání a prezentaci 3D
-              modelů.
-            </p>
-            <p className="text-meta mt-3">Model Library je aktuální fáze.</p>
+            <p className="text-small mt-3 max-w-sm">{t("footer.description")}</p>
+            <p className="text-meta mt-3">{t("footer.phase")}</p>
           </div>
 
           <div>
-            <h2 className="text-eyebrow">Produkt</h2>
+            <h2 className="text-eyebrow">{t("footer.product")}</h2>
             <ul className="mt-3 space-y-2 text-sm">
               {productLinks.map((link) => (
-                <li key={link.label}>
+                <li key={link.labelKey}>
                   <Link
-                    href={link.href}
+                    href={
+                      link.labelKey === "nav.home"
+                        ? localizedPath("/", locale)
+                        : localizedPath("/explore", locale)
+                    }
                     className="text-muted transition-colors hover:text-foreground"
                   >
-                    {link.label}
+                    {t(link.labelKey)}
                   </Link>
                 </li>
               ))}
@@ -59,13 +65,13 @@ export function SiteFooter() {
           </div>
 
           <div>
-            <h2 className="text-eyebrow">V přípravě</h2>
+            <h2 className="text-eyebrow">{t("footer.prepared")}</h2>
             <ul className="mt-3 space-y-2 text-sm text-faint">
               {preparedItems.map((item) => (
-                <li key={item.label} className="flex items-center gap-2">
-                  {item.label}
+                <li key={item.labelKey} className="flex items-center gap-2">
+                  {t(item.labelKey)}
                   <Badge tone="neutral" className="px-1.5 py-0.5 text-[10px]">
-                    Připravováno
+                    {t("nav.comingSoon")}
                   </Badge>
                 </li>
               ))}
@@ -74,8 +80,8 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-border pt-5 text-xs text-faint sm:flex-row sm:items-center sm:justify-between">
-          <p>© 2026 FORMNEXA — 3D modelová knihovna</p>
-          <p>FastAPI · PostgreSQL · Next.js</p>
+          <p>{t("footer.copyright")}</p>
+          <p>{t("footer.stack")}</p>
         </div>
       </div>
     </footer>

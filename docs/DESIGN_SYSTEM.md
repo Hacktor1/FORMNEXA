@@ -123,6 +123,7 @@ The system is implemented with these reusable components (all under `apps/web/co
 | `layout/site-footer.tsx` | Site footer | Product/prepared links, metadata and legal/technical information; no fake links. |
 | `ui/empty-state.tsx` | Empty data | Title, explanation and an action; used when the API has no results. |
 | `ui/error-state.tsx` | API/load failure | Title, explanation and an action (retry/explore); used when the API is unavailable. |
+| `layout/language-switcher.tsx` | Locale switch | EN/CS links that keep the current path and query string, with the active locale marked. |
 
 `ModelCard` is the reusable presentation primitive. It shows only fields that the API provides: preview image (or a generated placeholder when there is no thumbnail), title, category, author if present, license if present, and the slug/metadata that is useful for scanning. The card is prepared for a future 3D preview: the preview slot is a separate component (`ModelPreviewImage`/placeholder) so a viewer can be swapped in without changing the card's data or layout contract.
 
@@ -153,7 +154,7 @@ The existing API contract is preserved: `/api/models` with the `q`/`category`/li
 ## 10. Data, loading, empty and error behavior
 
 - All model/category/author/license data comes from the API. The frontend never invents model names, counts, authors or licenses.
-- The API response count is the number of models in the current response; the UI uses `modelCountLabel()` for correct Czech pluralization (`1 model`, `2–4 modely`, `5+ modelů`, `0 modelů`/the empty state). The response is not presented as a total unless the API provides a total (it does not; see the residual note).
+- The API response includes the current response count and a total; the UI uses `modelCountLabel()`/`modelRangeLabel()` for correct localized pluralization (`1 model`, `2–4 modely`, `5+ modelů`, `0 modelů`/the empty state). The range is presented from real API values; no counts are invented.
 - Loading: the app uses the route-level loading UI and the natural server-request latency. There is no fake skeleton that pretends to be a model grid for a long time.
 - Empty: a distinct empty state explains that no models match and offers a path back to the full catalogue/Explore.
 - Error: an API failure is shown as an error state with a clear action, not a blank page or a fake success state. The error copy does not print internal URLs.
@@ -173,16 +174,28 @@ The existing API contract is preserved: `/api/models` with the `q`/`category`/li
 - Root layout, fonts, header/footer placement: `apps/web/app/layout.tsx`.
 - Homepage: `apps/web/app/page.tsx`.
 - Explore: `apps/web/app/explore/page.tsx`; loading UI: `apps/web/app/explore/loading.tsx`.
+- Locale catalogs/routing/formatting/metadata: `apps/web/lib/i18n/`; locale header/model guard: `apps/web/proxy.ts`.
+- Layout components: `apps/web/components/layout/` (including `language-switcher.tsx`).
 - UI components: `apps/web/components/ui/` (`button`, `button-link`, `badge`, `icon`, `empty-state`, `error-state`).
 - Model/category/search components: `apps/web/components/cards/`, `categories/`, `filters/`, `search/`.
-- Layout components: `apps/web/components/layout/`.
 - API client and helpers: `apps/web/lib/api.ts`, `categories.ts`, `count.ts`, `cx.ts`.
 - Build/asset configuration: `apps/web/next.config.ts`.
 
-## 13. Deliberately not in this system yet
+## 13. Language switching and localization
+
+The interface is English by default and Czech under `/cs`; the language is part of the URL, not a client-only preference. EN keeps `/…` and CS uses `/cs/…`, so a page identity is stable across the switch and the current query (`q`, `category`, `page`) is preserved.
+
+- **Header language switcher:** compact EN/CS links; the active locale is visually and semantically marked. It is a real navigation control, not a form submission.
+- **Document language:** the root layout reads the locale header set by `proxy.ts` and emits `<html lang="en">` or `<html lang="cs">`; screen readers and browser settings get the right language without a client toggle.
+- **Metadata:** every page has a localized title/description, a canonical URL and `hreflang` alternates for both locales. Model detail pages use the model-specific title, not the generic page title.
+- **Copy:** shared dictionaries are keyed and validated to have identical keys in both directions; a missing key throws in development instead of silently showing English or blank text. Only interface copy is translated — model titles, descriptions and other user content stay in their source language.
+- **Numbers/dates/pluralization:** `Intl` formats dates, numbers and file sizes in the active locale. Czech counts use the CLDR 1 / 2–4 / 5+ categories; the implementation covers the cases that matter for the library (including 21/31/101-style counts).
+- **Content vs UI language:** content translation/import is not implemented. A Czech user still sees English model metadata unless the source data was authored in Czech.
+
+## 14. Deliberately not in this system yet
 
 - A full Three.js/3D viewer. The model card/preview architecture is ready for one, but the viewer itself is a later part of PHASE 1.
 - A model detail page with the full viewer, download/import actions and a complete metadata table.
 - Light mode. The first delivery is a dark-only technical theme; light mode would be a separate token/theme pass.
-- Filters beyond text search and category (for example author, license, price/size), sorting, pagination and totals. These are natural next steps once the catalogue/API grows.
+- Filters beyond text search and category (for example author, license, price/size), sorting, and total-based pagination/facets. Pagination is implemented; sorting and richer facets are not.
 - Any fake statistics, fake models or fake feature claims.

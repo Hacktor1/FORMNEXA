@@ -103,15 +103,15 @@ Key facts:
 - `/explore` is dynamic, reads `q`/`category`/`page`, calls the API with `limit=12`, renders a responsive card grid, pagination, empty/out-of-range/error states and preserves filters in the URL.
 - `/models/[slug]` is a server component: media, the 3D block, title/description/category/author/license, a files table, license terms, metadata and a back link. It has a loading skeleton and shared not-found UI.
 - `components/viewers/model-3d-block.tsx` / `model-3d-preview.tsx` use `@google/model-viewer` dynamically (`ssr:false`) when a URL exists; the demo has no real GLB/GLTF file, so the viewer is a prepared slot, not a working preview.
-- `middleware.ts` pre-checks `/models/:slug` against the API and rewrites missing models to `/404` with status 404; API failures pass through.
-- The UI is Czech-only. Seed metadata is English. Date formatting uses `Intl.DateTimeFormat("cs-CZ", ...)`; pluralization is a small helper in `lib/count.ts`. There is no i18n routing, message catalog or locale switching.
+- `proxy.ts` publishes the active locale to the RSC tree and pre-checks `/models/:slug` against the API, rewriting missing models to `/404` with status 404; API failures pass through so the page can show its own error state.
+- The UI is English by default with Czech at `/cs`. `lib/i18n` holds per-locale catalogs, path helpers, `Intl` date/number/file-size formatting, Czech CLDR pluralization, and metadata helpers. The layout reads `x-formnexa-locale` to set `<html lang>`; every page exports `pageMetadata(locale, path, ...)` with canonical and hreflang alternates. The language switcher preserves the current path and query. Only UI copy is localized; model metadata/content stays in its source language.
 - The design system (`docs/DESIGN_SYSTEM.md`) defines the dark technical theme, type scale, spacing, components and states. The design system is not replaced in this work.
 
 ### 2.7 CI and verification
 
 `.github/workflows/ci.yml` has three jobs: backend (SQLite tests + PostgreSQL 17 migration test), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **12 passed** in 4 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **35 passed** in 11 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 
@@ -120,7 +120,7 @@ At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLit
 - No project versions, components/BOM, build guides, discussions or production specifications.
 - `collections` exists in the schema but is model-only, unowned, empty and not exposed by the API/UI.
 - Search covers slug/title/description and category only; no full-text ranking, filters for license/file type/creator, recommendations or facets.
-- The UI is Czech-only; there is no i18n layer.
+- UI copy is localized for English and Czech, but model metadata/content is not translated. There is no content-management/translation workflow yet.
 - The API runs migrations in each replica via the entrypoint; for multiple replicas this should become a one-shot migration job.
 - `visibility` is a free-text string with a default of `public`; there is no database check constraint restricting it to a small set. (The API only exposes `public`.)
 - Meilisearch settings exist in `config.py` but are not wired into the application; search is database-backed.
@@ -290,7 +290,7 @@ The modular monolith can expose internal module interfaces (function/service cal
 - **Progressive disclosure:** simple project creation first; advanced asset types, versions, components and production options behind clear affordances. A beginner should not see PCB/firmware fields unless they choose that path.
 - **Design system:** retain and develop the dark technical identity, typography, spacing, components, motion and accessibility rules in `docs/DESIGN_SYSTEM.md`. Do not copy Printables/Thingiverse/GitHub/Tinkercad.
 - **3D experience:** current `@google/model-viewer` slot is sufficient for a preview when a real file exists. A future 3D Studio is a separate creation surface, embedded/linked from a project, not a replacement for the library page.
-- **i18n:** locale-aware URLs, message catalogs, `Intl` for dates/numbers/currency, pluralization, `<html lang>`, language switcher, SEO/hreflang, RTL later. **UI language vs content language** must be separate: a user’s interface language need not equal the language of a project. Current UI is Czech-only; seed metadata is English; this is a known gap.
+- **i18n:** locale-aware URLs, message catalogs, `Intl` for dates/numbers/currency, pluralization, `<html lang>`, language switcher, SEO/hreflang, RTL later. **UI language vs content language** must be separate: a user’s interface language need not equal the language of a project. The implemented pass covers English and Czech UI strings, `/cs` routing, catalogs, metadata alternates and Czech pluralization; model content remains source-language and needs a future content/translation workflow.
 - **Performance/accessibility:** server-rendered where possible, lazy 3D/heavy media, explicit loading/error/empty states, reduced-motion support, keyboard/focus/contrast targets, responsive layouts.
 - **No fake data:** empty states should say what is missing and what to do next; no placeholder counts or invented URLs.
 
@@ -337,7 +337,7 @@ The modular monolith can expose internal module interfaces (function/service cal
 | No discussions | `discussions` | Comments/Q&A/feedback with moderation. |
 | No production specs | `production_specifications` (optional, separate) | Manufacturing extension, not core. |
 | Read-only API | Authorized write/publish/upload APIs | Auth, validation, idempotency, file serving. |
-| Czech-only UI | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
+| English-only UI (before PHASE 1.3) | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
 | 4 seed models | Backfilled seed + real creator content | Data migration/import in a later phase; not now. |
 
 ### 3.13 Evolution path (proposed, not now)
