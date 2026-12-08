@@ -8,7 +8,7 @@
 
 **Status:** documentation-only. This pass updates `docs/VISION.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `README.md` and this report. **It does not implement any product feature.** No application code, API route, schema, migration, UI, service, dependency or test was changed by this pass. The implementation remains the verified PHASE 1.2.1 foundation: code commit `e59b166`, HEAD before this documentation pass `efcbd3bd`.
 
-**Commit:** this is a docs-only commit on `main` above `efcbd3bd`. The exact commit SHA is in the final report after push; the implementation baseline it documents is `efcbd3bd` / code `e59b166` / CI run 47948769282.
+**Commit:** the documentation expansion is commit `02a67c903e1d9753fa4d46852ed7384756b1a061` (`02a67c9`), pushed to `main` above `efcbd3bd`. This record update is a follow-up docs-only commit on top of it; it does not change the implementation. The baseline this pass documents is `efcbd3bd` / code `e59b166` / CI run 47948769282.
 
 **What changed**
 
@@ -86,8 +86,8 @@ The ordering principle is a proven vertical slice: accounts/publishing before mu
 **Verification for this documentation pass**
 
 - **No code/tests were changed.** Existing verified state remains: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately against PostgreSQL 17; frontend **12 passed** in 4 files; lint/typecheck/build 0. The last code commit `e59b166` was verified by GitHub Actions run 47948769282 (all three jobs passed). The baseline docs-only commit `efcbd3bd` is the parent of this documentation pass.
-- `git diff --check` must be clean before commit; the full diff is reviewed after writing. No secrets, `.env`, database files, `node_modules`, `.next` or `.venv` are staged.
-- CI is docs-only; the resulting GitHub Actions run verifies the docs commit and must pass. The exact run is recorded after push. No feature behavior is claimed by this pass.
+- `git diff --check` was clean and the full diff was reviewed before commit. No secrets, `.env`, database files, `node_modules`, `.next` or `.venv` are staged.
+- CI run `48002833552` for `02a67c9` passed all three jobs (Backend, Docker, Frontend): https://github.com/Hacktor1/FORMNEXA/actions/runs/48002833552 . This record commit is docs-only and adds no functional change; it will be covered by the next CI run. No feature behavior is claimed by this pass.
 - Local Docker daemon/compose-up and production deployment remain unavailable/not performed; image checks previously used Podman + PostgreSQL 17.
 
 **Deliberately NOT implemented by this pass**
