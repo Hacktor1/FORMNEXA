@@ -1,8 +1,8 @@
-# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + PHASE 1.3 localization + docs-only vision/architecture pass)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + PHASE 1.3 localization + PHASE 1.3.1 brand/ecosystem pass + docs-only vision/architecture pass)
 
 **Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
-**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), the **PHASE 1.3 localization delivery** (English default + Czech `/cs`, locale routing, shared catalogs, localized metadata/canonical/hreflang, Czech pluralization, language switcher and a localized 404), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; PHASE 1, PHASE 1.2, PHASE 1.2.1 and PHASE 1.3 are implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed). **PHASE 1.3 is implemented and verified on GitHub:** implementation commits `b80b8b2` and `673f0a7` are on `main` at `db08892`, with a docs-only follow-up commit recording this report; the first CI run for this delivery (48036466039) failed only because its stale homepage assertion still expected the old Czech default, and the corrected check in `db08892` produced a green run 48037026830 with all three jobs passed. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), the **PHASE 1.3 localization delivery** (English default + Czech `/cs`, locale routing, shared catalogs, localized metadata/canonical/hreflang, Czech pluralization, language switcher and a localized 404), the **PHASE 1.3.1 brand/ecosystem cleanup** (incorrect brand spelling, homepage/footer/meta positioning and regression tests), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; PHASE 1, PHASE 1.2, PHASE 1.2.1 and PHASE 1.3 are implemented and verified. PHASE 1.3.1 is a copy/test/docs pass with no product capability. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed). **PHASE 1.3 is implemented and verified on GitHub:** implementation commits `b80b8b2` and `673f0a7` are on `main` at `db08892`, with a docs-only follow-up commit recording this report; the first CI run for this delivery (48036466039) failed only because its stale homepage assertion still expected the old Czech default, and the corrected check in `db08892` produced a green run 48037026830 with all three jobs passed. **PHASE 1.3.1** is implemented as a brand/copy/test/docs pass: it adds regression coverage for the canonical brand spelling and the broader DIY positioning, and it updates the roadmap/architecture/database/README/report. It changes no authentication, database or product capability; its verification and the non-implementation boundary for PHASE 1.4 are recorded below. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Documentation pass — expanded FORMNEXA vision, roadmap, architecture and database model (2026-12-08)
 
@@ -406,6 +406,222 @@ Continue with **user accounts/authentication** and then **community publishing**
 
 **GitHub state**
 
-- `main` and `origin/main` are clean; the implementation commits `b80b8b2`, `673f0a7` and `db08892` are on `main`, with this report as a docs-only follow-up commit on top.
-- Commits: `b80b8b2` (localization implementation), `673f0a7` (localized 404/test-count follow-up), `db08892` (CI homepage assertion correction).
+- At the time of the PHASE 1.3 section, `main` and `origin/main` were clean; the implementation commits `b80b8b2`, `673f0a7` and `db08892` are on `main`, with that report as a docs-only follow-up commit on top. Later commits: `06d1300` (PHASE 1.3.1 brand/ecosystem pass) and this report (PHASE 1.3.1 documentation).
+- Commits: `b80b8b2` (localization implementation), `673f0a7` (localized 404/test-count follow-up), `db08892` (CI homepage assertion correction), `06d1300` (PHASE 1.3.1 brand/ecosystem implementation and docs), this report (PHASE 1.3.1 verification and proposals).
 - No pull request exists for this work; the user asked for a direct push to `main`.
+
+## PHASE 1.3.1 — brand cleanup, ecosystem positioning and PHASE 1.4 proposals (2026-12-08)
+
+**Status:** implemented and pushed to GitHub `main` in commit `06d1300`. GitHub Actions run **48043110698** passed all three jobs (Frontend, Backend, Docker). This is a copy/test/docs pass: it adds no authentication, database schema, API route, upload, publishing, profile or product capability. The PHASE 1.4 auth and project-ownership proposals below are design only and are not implemented. This REPORT section is a follow-up docs commit; the implementation and the ROADMAP/ARCHITECTURE/DATABASE/README updates are commit `06d1300`.
+
+### What changed
+
+- `apps/web/lib/i18n/dictionaries.ts` (EN/CS):
+  - `footer.description`: now describes the current 3D model library and the future DIY project ecosystem, not a 3D-only catalogue.
+  - `footer.phase`: states that the 3D model library is live and the project ecosystem is in preparation.
+  - `footer.copyright`: corrected the brand and removed the exclusive “3D model library” suffix.
+  - `home.eyebrow`, `home.lead`, `meta.homeTitle` and `meta.homeDescription`: updated to an honest “3D models today, connected DIY ecosystem next” position. The copy does not claim implemented PCB/firmware/AI/marketplace/accounts features.
+- `apps/web/components/layout/site-header.tsx`: corrected the literal header mark from the incorrect spelling to `FORMNEXA`.
+- `apps/web/lib/i18n/dictionaries.test.ts`: added two regression tests:
+  - no `FORNEXA` or `Fornexa` string may appear in any user-facing English or Czech dictionary value;
+  - both locales must describe the broader DIY ecosystem, not only a 3D model library.
+- `docs/ROADMAP.md`: current status, PHASE 1.3.1 entry, updated local test count (**37 passed / 10 files**), Stage 1 status (“Foundation/library and i18n implemented; accounts/publishing planned”), and the brand typo in the roadmap prose.
+- `docs/VISION.md`: corrected the section heading brand typo.
+- `docs/ARCHITECTURE.md`: current status updated to PHASE 1.3.1; explicit note that the PHASE 1.4 authentication/ownership design is a proposal only and that no auth routes, sessions or user tables exist.
+- `docs/DATABASE.md`: status updated to PHASE 1.3.1; explicit note that there are no schema changes and that the PHASE 1.4 auth/ownership design is not in the database.
+- `README.md`: status and test count updated to the PHASE 1.3.1 pass (frontend 37 / 10 files).
+
+### Verification (local, 2026-12-08)
+
+- Frontend: `npm test` → **37 passed / 10 files**; `npm run lint` → **0**; `npm run typecheck` → **0**; `npm run build` → **success** (`/`, `/cs`, `/explore`, `/cs/explore`, `/models/[slug]`, `/cs/models/[slug]`, `/404`).
+- Production copy smoke on the built app (`next start` on port 3100, mock API): `/` → **200**, header/hero/footer show `FORMNEXA` and “3D models today, a connected DIY ecosystem next”; `/cs` → **308** to `/cs/`, then **200**, header/hero/footer show `FORMNEXA`, “Dnes 3D modely, zítra propojený ekosystém DIY” and the Czech description; `FORNEXA` is absent from both. This confirms the copy is in the production render, not only in the source dictionaries.
+- Backend: `pytest` → **61 passed, 1 skipped** (62 collected; the skip is the PostgreSQL marker, which passes separately against PostgreSQL 17). No backend code changed.
+- `git diff --check` → clean.
+- `git grep FORNEXA` over tracked files → only the negative assertion regex in the new test; no user-facing app or doc copy.
+- GitHub Actions run **48043110698** for `06d1300`: **Frontend** (install, 37 tests, lint, typecheck, production build, homepage check), **Backend** (SQLite suite + PostgreSQL migration test) and **Docker** (API image + PostgreSQL 17 + health/data) all passed.
+
+### Non-implementation boundary for this pass
+
+No `/api/auth/*`, login/register UI, session table, password hash, user/ownership column, authorization middleware, email verification, password reset or admin feature was added. The current public API remains `/healthz`, `GET /api/models` and `GET /api/models/{slug}`; public data remains a read-only catalog. No migration or schema change was made.
+
+---
+
+## Part B — Technical proposal: PHASE 1.4 authentication (not implemented)
+
+### B.1 Goal and non-goals
+
+**Goal:** add a safe, revocable account foundation to the existing FastAPI/Next.js read-only catalogue, then use it only when publishing/editing is implemented. Authentication must not be bolted onto public content; it exists to gate future owned writes and, optionally, personal workspaces.
+
+**Non-goals for this proposal:** do not implement login/registration, do not change the public read API, do not add user columns to `models`, do not add password hashes or session rows now, and do not build Creator Studio, payments or profiles in the same slice. Auth is the prerequisite; publishing is the first consumer.
+
+### B.2 Recommended architecture
+
+- **Keep a modular monolith.** Put auth in the existing FastAPI app (`app/api/auth.py`, `app/core/security.py`, `app/db/auth.py`) behind the existing Alembic versioning. Do not introduce a second auth service or microservice for a single-tenant catalogue.
+- **Own sessions server-side.** Issue an opaque session ID (at least 256 bits from `secrets.token_urlsafe(32)`) stored hashed in the database. The browser receives only the opaque ID in a cookie. Server-side lookup gives immediate revocation, easy session listing and simple expiry; stateless JWTs are not needed for this scale.
+- **Use first-party cookies, not localStorage.** The cookie should be `HttpOnly; Secure; SameSite=Lax` (Strict for the session if the UX allows), `Path=/`, with a bounded `Max-Age`/`Expires`. Prefer the `__Host-session` prefix in production when the cookie is host-only and `Secure`. Rotate the session ID on login and on privilege changes; revoke all sessions on password change/logout everywhere.
+- **Keep API and web on one site origin** where possible (reverse proxy or same-domain deployment) so cookies are first-party. If they are split, use an explicit, reviewed CORS policy with credentials, exact origins, and the same cookie domain rules; avoid relying on `localhost` in production.
+- **CSRF:** for cookie-based mutations, use `SameSite=Lax/Strict` plus a CSRF defense: either a double-submit token bound to the session or an `Origin`/`Sec-Fetch-Site` check plus custom header for JSON mutations. Do not accept state-changing requests based solely on a cookie.
+- **No client-trusted identity.** Every ownership/authorization decision reads the user ID from the server-side session, never from a request body, query parameter or client-supplied “owner_id”.
+- **OAuth/SSO:** optional later via `auth_identities` (provider, subject, linked email), but do not make it a prerequisite for email/password. Passwordless/OTP is a later option.
+
+### B.3 Target data model (not in the database)
+
+Proposed only, for the future phase:
+
+- `users`
+  - `id` BigInteger/UUID primary key.
+  - `email` normalized (lowercase/trimmed), `NOT NULL`, unique index.
+  - `email_verified_at` nullable.
+  - `password_hash` nullable if passwordless/OAuth-only users are allowed; never plaintext.
+  - `display_name` not null; optional `status` (`active`, `disabled`, `deleted`).
+  - `created_at`, `updated_at`, `last_login_at` nullable.
+- `sessions`
+  - `id` primary key (or session token hash as key); `user_id` FK `users.id` with `ON DELETE CASCADE`.
+  - `token_hash` unique (hash the opaque token before storing; never store the raw token).
+  - `created_at`, `last_seen_at`, `expires_at`, `revoked_at` nullable.
+  - optional `user_agent`, `ip` hashed/limited; privacy/minimization.
+  - index on `user_id`, `expires_at`, `token_hash`.
+- `email_verifications`
+  - `id`, `user_id` FK, `token_hash` unique, `purpose` (`email_verify`, `password_reset`), `expires_at`, `consumed_at`, `created_at`.
+  - one active token per purpose/purpose-user, hashed at rest; single use.
+- `password_resets` (can share the token table with `email_verifications` by purpose)
+  - `id`, `user_id`, `token_hash`, `expires_at` (short, e.g. 15–60 minutes), `used_at`, `requested_ip`/`requested_user_agent` optional, `created_at`.
+- `auth_audit_events` (append-only)
+  - `id`, `actor_user_id` nullable, `event_type` (`login`, `login_failed`, `logout`, `password_change`, `email_verified`, `session_revoked`, etc.), `ip`/`user_agent` optional, `created_at`, `metadata` JSON with no secrets/PII beyond what is necessary.
+- Optional `auth_identities` for OAuth/SSO later: `(provider, provider_subject)` unique, `user_id`, email, created/updated.
+
+Constraints: unique normalized email; unique session token hash; FK `ON DELETE CASCADE` for sessions/token rows; `expires_at` checks in SQL/application; no plaintext tokens; no password reset tokens in logs. If UUIDs are preferred, use them consistently; do not mix BigInteger public IDs with UUID token keys without a clear policy.
+
+### B.4 API surface (proposal only)
+
+All under `/api/auth` and rate-limited; existing public endpoints unchanged.
+
+- `POST /api/auth/register` — validate email/password; create user and (optionally) send verification; return generic success/201 or 409 only after registration to avoid enumeration? Prefer generic response and rate limiting; if the UI needs “email already registered”, accept the enumeration trade-off deliberately.
+- `POST /api/auth/login` — verify password in constant-time-ish fashion (Argon2 verification is naturally variable; add dummy hash for unknown users to reduce timing signals), issue session cookie, rotate session; return generic invalid credentials; set `Cache-Control: no-store`.
+- `POST /api/auth/logout` — revoke current session; clear cookie; maybe revoke all for “log out everywhere”.
+- `GET /api/auth/session` — return minimal public profile/display name, auth status, session expiry; never email/password hashes/tokens unless explicitly needed and minimized.
+- `POST /api/auth/password/forgot` — always generic response; rate-limited; issue single-use reset token if the email exists.
+- `POST /api/auth/password/reset` — validate token, set new password, revoke other sessions.
+- `POST /api/auth/email/verify` — consume verification token.
+- `POST /api/auth/password/change` — authenticated; require current password; revoke other sessions.
+- Future: `POST /api/auth/mfa/*`, `GET /api/auth/sessions`, `DELETE /api/auth/sessions/{id}`.
+
+Status codes: 200/201 success, 400/422 validation, 401 unauthenticated/invalid credentials, 403 authenticated but not allowed, 409 conflicts where the product explicitly exposes them, 429 rate limited, 503 for dependency failures. Do not leak whether an email exists unless the UX explicitly accepts that risk. Add `Cache-Control: no-store` and `Pragma: no-cache` on auth responses.
+
+### B.5 Password, account and abuse controls
+
+- **Hashing:** Argon2id (or a reviewed bcrypt cost) via `argon2-cffi`/`passlib` with per-password salt; tune parameters to the target hardware (memory/time/parallelism) and document them. Never log passwords, hashes, reset tokens or full session cookies.
+- **Password policy:** minimum 12 characters (recommend 16 or use a breach-checked passphrase), maximum bounded to prevent DoS (e.g. 1024 bytes), no composition rules that punish long passphrases; check against a breached-password list via k-anonymity or a reviewed service if available.
+- **Email:** verify before sensitive actions/publishing; send email via a reviewed provider; use single-use, hashed, expiring tokens; do not put tokens in referrer headers or logs.
+- **Rate limiting:** per IP and per account/email, with progressive delays/lockout or CAPTCHA after repeated failures; protect registration, login, reset and verification endpoints; use a distributed store if more than one worker/replica. The current single-process dev setup is not sufficient for production.
+- **Enumeration/timing:** generic error messages; uniform response shapes; dummy password verification for unknown users; avoid different status codes for “no such email” vs “wrong password”; rate-limit by both.
+- **Session security:** rotate on login; idle and absolute expiry (e.g. idle 30–60 minutes, absolute 7–30 days, product-specific); bind to user-agent/IP only as a risk signal, not a hard requirement (mobile networks change); provide “log out all devices”; revoke on password change and account disable.
+- **MFA:** later, TOTP or WebAuthn; store encrypted/OTP secrets; recovery codes hashed; do not enable before the base account/session model is stable.
+- **Privacy/data:** minimize PII; store email normalized; retention for audit logs; export/delete support (GDPR/CCPA-style); anonymize or delete sessions/audit rows per policy; no data broker/selling; document lawful basis and retention.
+- **Headers/transport:** HTTPS only, HSTS, `Secure` cookies, CSP, `X-Content-Type-Options`, `Referrer-Policy`, frame protection; secret manager; dependency scanning; structured logs with redaction.
+
+### B.6 UI/routing proposal
+
+- Add `/login`, `/register`, `/forgot-password` and `/account` (later) behind the existing locale strategy: `/` English default and `/cs/...` Czech; auth UI must be localized and preserve the original path/query after login.
+- Keep public pages accessible without a session. Do not put auth in the root `proxy.ts` as a blanket redirect; use it only for known protected routes or rely on server components/API checks. Never trust a client-side “logged in” flag.
+- Login form: email, password, error summary, submit, link to register/forgot; no password autocomplete issues; accessible labels/errors; progressive enhancement where practical.
+- After login: return to the originally requested safe local path; reject absolute/external redirects (open-redirect prevention).
+- Account page later: display name, email, sessions/devices, sign out all, password change, delete/export. Do not expose password hashes, reset tokens or full internal IDs unnecessarily.
+
+### B.7 Integration with the existing stack
+
+- **FastAPI:** Pydantic v2 schemas, dependency injection for the current session, service functions separated from routers, repository methods for users/sessions/tokens, transaction boundaries; use the existing Alembic and settings patterns. Add `Authorization`-independent cookie parsing; do not read cookies for public APIs.
+- **Next.js:** server components may call a session endpoint or use server-side session checks; client components must not store tokens. The existing `proxy.ts` should only protect known future routes; it can forward the cookie and CSRF headers to the API, but the API remains the authorization authority. If using the API under a different origin, configure CORS credentials and cookie attributes explicitly.
+- **Deployment:** reverse proxy/TLS; cookie `Domain` only if a real parent domain is intended; `Secure` in production; same-origin preferred; session store shared across workers (Postgres is enough at small scale; Redis if needed); no session state in the browser.
+- **Observability:** log event type, user ID (internal), outcome, request ID; never passwords/tokens/full cookies; alert on spikes in login failures/429s; test failure modes.
+
+### B.8 Acceptance criteria for the future phase
+
+- Register/login/logout/session work end-to-end in EN and CS; invalid credentials are generic; existing users can log in after migration (or migration is explicitly not supported until designed).
+- Cookie has `HttpOnly`, `Secure` in production, `SameSite` and `Path` as intended; CSRF blocks cross-site state changes; session rotation works; logout revokes server-side.
+- Rate limiting, validation and password hashing are tested; no plaintext secrets in logs or DB; token hashes are unique and single-use where applicable.
+- Auth is testable in CI (unit + integration with the real database), with a Playwright smoke for login/logout and a security test matrix (CSRF, expiry, revocation, unauthenticated protected route).
+- Public pages and read APIs remain unchanged and accessible without auth; no new dependency on accounts for the catalogue.
+- Rollback: sessions can be revoked; if auth is disabled in a future feature flag, the read path still works.
+
+### B.9 Risks and open questions
+
+- Email deliverability and reset flow are often the largest operational risk; use a reviewed provider and monitor bounces.
+- Cookie/session topology across domains, proxies and Vercel-like hosting must be settled before implementation.
+- Session store choice (Postgres vs Redis) depends on scale and revocation requirements; Postgres is adequate initially.
+- User enumeration vs helpful UX is a product/legal decision; document the chosen policy.
+- Password reset and account deletion require support/legal review; deletion may need anonymization rather than hard delete for audit/legal reasons.
+- OAuth/SSO, MFA and organizations are later; do not let them block the first safe email/password slice.
+
+---
+
+## Part C — Project ownership model (no migrations, no implementation)
+
+### C.1 Principles
+
+- **Explicit ownership:** every project has exactly one owning account (the “owner”) in the target model. Ownership is a database fact and an authorization rule, not an inferred property from a token, slug or UI state.
+- **Public visibility is separate from ownership:** a project can be public, unlisted/private or draft without changing who owns it. Public does not mean editable by visitors.
+- **No anonymous or guest publishing:** creators must have an authenticated account. The current read-only catalogue has no ownership; that is a temporary limitation, not a permanent model.
+- **Explicit collaboration:** sharing is an invitation with a role and an acceptance state; never assume editing rights from a shared link alone. (Shared links, if later used, are access grants with expiry, not ownership.)
+- **Transfer is a deliberate, audited operation:** ownership moves from one account to another with acceptance; it is not a silent overwrite.
+- **One owner, optional collaborators:** avoid multiple “co-owners” in the first version. If co-ownership is required, model it explicitly as roles plus a transfer/approval policy; do not rely on a list of owners with ambiguous precedence.
+
+### C.2 Roles and permissions (proposed)
+
+- **Owner:** can edit/publish/unpublish/delete/archive (subject to product policy), change metadata/assets/license, invite/remove collaborators, transfer ownership, view audit history.
+- **Editor/Contributor (later):** can edit within explicit scopes, cannot transfer ownership or change billing/legal/ownership without owner approval; see their exact capabilities in the invite/role UI.
+- **Viewer/reader (later):** can view a permitted project; no edits. Public readers do not need a role if the project is public.
+- **Platform admin/moderator:** limited, audited ability to review reports/takedowns; not a hidden owner. Admin actions should be explicit and logged; avoid blanket ownership access.
+- **Organization (later):** an organization can own projects and have member roles; personal accounts remain simpler for the first phase. Do not conflate a personal account with an organization.
+
+Permission checks should be object-level and centralized: `can_read(project, user)`, `can_write(project, user)`, `can_publish`, `can_transfer`, `can_delete`. Public read may bypass ownership only for public content; private reads require an authenticated allowed role.
+
+### C.3 Ownership and project lifecycle
+
+- `projects.owner_id` references a user/account; `owner_id` is not null for a real project. The current `models.author_id`/`authors` is a provisional catalog attribution, not the target ownership model.
+- Project states: `draft` (owner-only or explicit collaborators), `published` (public visibility unless configured otherwise), `archived` (read-only, remains discoverable if public), `removed`/`takedown` (moderation or owner request; preserve legal/attribution records where required). State transitions are audited.
+- Publishing requires a valid slug/title/license/category (and any required fields); publishing does not transfer ownership.
+- Visibility: `draft` (owner/collaborators), `private` (explicit invitees), `unlisted` (link-only, if supported), `public`. The current API has only a public/private-style visibility string; the target model should make the semantics explicit and testable.
+- Deletion vs removal: owner deletion can archive/anonymize rather than hard-delete; published content may need takedown/expiry/legal hold. Preserve attribution and audit metadata where required; do not silently leave content attributed to a deleted account.
+- Transfer: owner initiates, new owner accepts (or admin-only transfer with explicit audit and notification), old owner loses write/publish rights; collaborators may be transferred or reassigned by policy; the transfer is atomic and logged. Transfer should not be possible while there are unresolved moderation/legal holds.
+- Abandoned projects: define a policy (e.g. no automatic ownership takeover; admin review only; notify owner; optional transfer after a long, documented process). Avoid automatic ownership change based on inactivity.
+- Account deletion: allow export/download then account deactivation/deletion; decide project disposition: archive with anonymized owner, transfer to a steward/admin, or takedown. Published projects should not disappear without a documented choice; legal/licensing obligations may require retention.
+- Shared accounts: discourage; if present, ownership is ambiguous. Do not allow multiple personal accounts to silently share one project without an explicit ownership/collaboration record.
+
+### C.4 Data model proposal (not in the database)
+
+- `users` as in B.3 (id, normalized email, status, timestamps).
+- `projects`
+  - `id`, `owner_id` NOT NULL FK `users.id` (`ON DELETE RESTRICT` or a documented cascade/anonymization policy).
+  - `slug` unique per project namespace; `title`, `description`, `status`, `visibility`, `license_id`, category, timestamps.
+  - `created_by_id`/`updated_by_id` optional audit fields; `published_at`, `archived_at`, `deleted_at` nullable.
+  - optional `creator_id` for public identity; for the first phase owner and creator are the same account.
+- `project_collaborators`
+  - `project_id`, `user_id`, `role` (`editor`, `viewer`, `contributor`), `invited_by_id`, `invited_at`, `accepted_at` nullable, `status` (`pending`, `active`, `revoked`).
+  - unique `(project_id, user_id)`; authorization checks status/acceptance; owner is not stored here (owner is authoritative).
+- `auth_audit_events` / `project_audit_events` as appropriate: transfer, invite, role change, publish/unpublish, visibility change, delete/restore, ownership change. Include actor, target, timestamp, request ID, and non-sensitive metadata.
+- Optional `organizations` and `organization_members` later; optional `project_owners` join only if multi-owner is explicitly required, with a primary owner and deterministic precedence.
+- Current `models`/`authors` mapping: treat `authors` as display attribution, not accounts; a future migration would introduce users/projects and backfill ownership explicitly (seed data only today). If real user data ever exists, use additive migration, dual-read/dual-write or a documented cutover; no migration now.
+
+### C.5 Authorization and security rules
+
+- Enforce authorization in the API/server, not the browser. Every read of private data and every write must check the authenticated user and project role.
+- Return 404 for resources the user cannot see where existence disclosure is sensitive; return 403 only when the product should reveal “exists but not allowed” (e.g. authenticated collaborator on a known project). Be consistent and document it.
+- Prevent IDOR: never trust a client-supplied project/user ID for ownership; resolve from the session and object. Validate that a collaborator belongs to the project; prevent privilege escalation by role changes.
+- Rate-limit login, registration, password reset, invites and publishing; validate/size-limit content; scan uploads later; use safe storage and controlled serving.
+- Audit ownership/transfer/role/publish/delete events; make them append-only or tamper-evident; retain per policy; do not log secrets or unnecessary PII.
+- Moderation: report/block/impersonation handling, license/attribution checks, and a takedown path. Ownership must not be a loophole for hosting unlawful content; platform terms/legal review apply.
+- Backup/restore and data migration must preserve ownership and audit records; test restore with ownership constraints.
+
+### C.6 Acceptance criteria for the future phase
+
+- A project can be created only by an authenticated owner; exactly one owner exists and cannot be null for a real project.
+- Owner can publish/unpublish/archive; public readers can view public content; non-owners cannot read private content or write; API returns consistent 404/403/401 behavior.
+- Invite/accept/revoke works for a collaborator with a limited role; the owner cannot be silently demoted or removed; role changes are audited.
+- Transfer requires new-owner acceptance, updates ownership atomically, notifies the old owner, and preserves audit history; old owner loses write rights immediately.
+- Account deletion/export has a documented project disposition; no orphaned unpublished projects are silently dropped; public attribution/legal records are handled deliberately.
+- Tests cover the full matrix: unauthenticated, owner, editor, viewer/collaborator, revoked invite, non-member, transfer in progress, deleted account, private/public visibility; plus a migration/rollback test if schema work is added.
+
+### C.7 Explicitly not implemented
+
+This section is a design proposal only. No `users`, `projects`, `project_collaborators`, ownership columns, sessions, invites, transfer flows, authorization middleware or migrations were added. The current schema remains `0001_init` with `authors`, `categories`, `licenses`, `models`, `model_files`, `collections` and `collection_models`; `authors` is still a seed label, not an account. Public API and routing are unchanged by PHASE 1.3.1.
