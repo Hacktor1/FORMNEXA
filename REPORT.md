@@ -1,8 +1,8 @@
-# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + docs-only vision/architecture pass)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + PHASE 1.3 localization + docs-only vision/architecture pass)
 
 **Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
-**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; the PHASE 1 first delivery and the PHASE 1.2 model library slice are implemented; PHASE 1.2.1 is implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
-**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed); a docs-only follow-up commit records this report update. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), the **PHASE 1.3 localization delivery** (English default + Czech `/cs`, locale routing, shared catalogs, localized metadata/canonical/hreflang, Czech pluralization, language switcher and a localized 404), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; PHASE 1, PHASE 1.2, PHASE 1.2.1 and PHASE 1.3 are implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
+**Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed). **PHASE 1.3 is implemented and verified on GitHub:** implementation commits `b80b8b2` and `673f0a7` are on `main` at `db08892`, with a docs-only follow-up commit recording this report; the first CI run for this delivery (48036466039) failed only because its stale homepage assertion still expected the old Czech default, and the corrected check in `db08892` produced a green run 48037026830 with all three jobs passed. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Documentation pass — expanded FORMNEXA vision, roadmap, architecture and database model (2026-12-08)
 
@@ -376,3 +376,36 @@ No open failures in the verified paths. The residual limitations are the ones ab
 ## Next step
 
 Continue with **user accounts/authentication** and then **community publishing** (create/edit/publish models and projects, drafts, uploads, safe storage, authorization); the next implementation stage is recorded in `docs/ROADMAP.md`. The PHASE 0 technical base, the PHASE 1.2 model library slice and the PHASE 1.2.1 audit hardening remain the verified foundation: `7a1fe9d` (run 47941429470) and `e59b166` (run 47948769282). The docs-only follow-up commit records the final report.
+
+## PHASE 1.3 — localization delivery (2026-12-08)
+
+**Status:** implemented and pushed to GitHub `main` at `db08892`. No pull request was created because the user explicitly asked for a direct commit and push to `main`. The working tree is clean and `main...origin/main` has no divergence.
+
+**What changed**
+
+- Added `apps/web/lib/i18n/` with shared typed catalogs, locale headers, path helpers, metadata/canonical/hreflang generation and explicit Czech pluralization (`one` / `few` / `many`, including 2–4, 22–24, 32–34, 42–44 and 0 handling). UI copy is localized; model content is intentionally not translated.
+- Replaced `middleware.ts` with the Next.js 16 `proxy.ts`. It publishes `x-formnexa-locale` so the layout, metadata and not-found UI know the locale, and returns a real 404 with the localized UI for confirmed missing model slugs. API/network failures still fall through to the page error state rather than becoming false 404s.
+- Added `app/cs/` routes (`/cs`, `/cs/explore`, `/cs/models/[slug]`) and made `/`, `/explore` and `/models/[slug]` English defaults. `<html lang>` is emitted per request; pages use `pageMetadata` with canonical and `hreflang` alternates.
+- Added the `LanguageSwitcher` and wired header/footer/page components to the catalogs. The switcher preserves the current path, query and page in both directions (including `q=robot&page=2`).
+- Added a localized root `app/not-found.tsx` and made `app/404/page.tsx` locale-aware; missing model URLs now return 404 with the correct language-specific title and body.
+- Czech pluralization was implemented with explicit CLDR logic because Node's `Intl.PluralRules("cs").select(21)` reported `"other"` in the runtime. Tests cover 1/2–4/5+, 21, 101 and 0.
+- Updated `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` and `docs/DESIGN_SYSTEM.md` to describe the URL-based en/`/cs` behavior, the proxy, the dictionaries, metadata/canonical/hreflang, the UI-vs-content limitation and the current test count.
+- Fixed the stale CI homepage assertion: it previously required the old Czech text on `/`, which is now correct because `/` is English. It now asserts the English default and also checks `/cs` for the Czech title and localized `/cs/explore` form action.
+
+**Verification (local, 2026-12-08)**
+
+- Frontend: `npm test` → **35 passed / 10 files**; `eslint . --max-warnings 0` → 0; `tsc --noEmit` → 0; `next build` → success (routes `/`, `/cs`, `/explore`, `/cs/explore`, `/models/[slug]`, `/cs/models/[slug]`, `/404`).
+- Backend: `pytest` → **61 passed, 1 skipped** (62 collected; the skip is the PostgreSQL marker, which passes separately against PostgreSQL 17).
+- Production HTTP smoke on the built app (`API_BASE_URL=http://127.0.0.1:8000`):
+  - `/`, `/cs`, `/explore`, `/cs/explore`, `/models/starter-robot-arm`, `/cs/models/starter-robot-arm` → **200**, with correct `lang`, titles and localized Czech/English labels.
+  - `/models/missing` and `/cs/models/missing` → **404** with `Model not found` / `Model nenalezen` titles.
+  - Model detail pages carry the correct canonical and `hreflang` alternates; the model page labels are localized (`Autor`/`Author`, `Licence`/`License`, etc.).
+  - Canonical/hreflang currently resolve to `http://localhost:3000` because `NEXT_PUBLIC_SITE_URL`/`VERCEL_URL` are unset in the local smoke; this is documented and is not a runtime defect.
+- GitHub Actions: run **48036466039** (commit `673f0a7`) failed only the production-homepage check because the assertion still expected the old Czech default. After changing the check in **commit `db08892`**, run **48037026830** passed all three jobs: Frontend (Next.js), Backend (Python) and Docker (API image). The Docker job builds the API image, runs it against PostgreSQL 17 and verifies health plus the four public models.
+- `git diff --check` clean; no secrets, `.env`, DB, `node_modules`, `.next` or build artifacts committed.
+
+**GitHub state**
+
+- `main` and `origin/main` are clean; the implementation commits `b80b8b2`, `673f0a7` and `db08892` are on `main`, with this report as a docs-only follow-up commit on top.
+- Commits: `b80b8b2` (localization implementation), `673f0a7` (localized 404/test-count follow-up), `db08892` (CI homepage assertion correction).
+- No pull request exists for this work; the user asked for a direct push to `main`.
