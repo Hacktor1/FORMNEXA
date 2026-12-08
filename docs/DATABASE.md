@@ -1,71 +1,149 @@
-# FORMNEXA — Database schema and migrations (PHASE 1.2)
+# FORMNEXA — Database: current schema and proposed target model
 
-## Entities
+**Status:** current = PHASE 1.2, Alembic revision `0001_init` only. Proposed = project-centric target model for the expanded vision. **Everything in section 3 is proposed and is not in the database.** This documentation pass creates no migrations and changes no schema.
 
-| Entity | Table | Columns (all) |
+**Legend:** **Implemented** = current code/migration. **Proposed** = design concept for the future. **Vision** = long-term aspiration.
+
+---
+
+## 1. Current schema (implemented)
+
+### 1.1 Tables
+
+#### `authors`
+
+| Column | Type | Constraints / notes |
 |---|---|---|
-| **Author** | `authors` | `id`, `display_name`, `profile_image`, `description`, `created_at`, `updated_at` |
-| **Category** | `categories` | `id`, `name`, `slug`, `parent_id`, `created_at`, `updated_at` |
-| **License** | `licenses` | `id`, `name`, `commercial_use`, `modification_allowed`, `attribution_required`, `source_url`, `created_at`, `updated_at` |
-| **Model** | `models` | `id`, `slug`, `title`, `description`, `category_id`, `author_id`, `license_id`, `thumbnail`, `preview_file`, `visibility`, `created_at`, `updated_at` |
-| **ModelFile** | `model_files` | `id`, `model_id`, `filename`, `format`, `size`, `storage_path`, `checksum`, `created_at` |
-| **Collection** | `collections` | `id`, `title`, `description`, `thumbnail`, `created_at`, `updated_at` |
-| **CollectionModel** | `collection_models` | `collection_id`, `model_id`, `position` |
+| `id` | BigInteger | Primary key. |
+| `display_name` | String(120) | Not null, indexed. Seed natural key for author lookup. |
+| `profile_image` | String(512) | Nullable; public-facing URL only. |
+| `description` | Text | Nullable. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
 
-## Relationships
+There are no credentials, email, account or session fields. `authors` is a seed author label, not a user account.
 
-- **Author — Model:** one-to-many (`models.author_id` → `authors.id`)
-- **Category — Model:** one-to-many (`models.category_id` → `categories.id`)
-- **License — Model:** one-to-many (`models.license_id` → `licenses.id`)
-- **Model — ModelFile:** one-to-many (`model_files.model_id` → `models.id`, `ON DELETE CASCADE`)
-- **Collection — Model:** many-to-many (`collection_models` join table)
-- **Category — Category:** self-referential (`parent_id` → `categories.id`)
+#### `categories`
 
-## Constraints
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key. |
+| `name` | String(120) | Not null, indexed. |
+| `slug` | String(120) | Not null, unique via `ix_categories_slug`, indexed. |
+| `parent_id` | BigInteger | Nullable; FK `categories.id` with `ON DELETE SET NULL`; self-referential. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
 
-- `models.slug` unique
-- `categories.slug` unique through the `ix_categories_slug` index
-- All foreign keys defined and enforced by the database (SQLite foreign keys are
-  enabled for local runs; PostgreSQL enforces them natively)
-- Default visibility: `public`
-- Seed data is validated by looking up each model's category, author and
-  license; a missing reference raises a `RuntimeError` instead of silently
-  skipping the model
+Supports a hierarchy, but the seed only uses top-level categories.
 
-## Indexes
+#### `licenses`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key. |
+| `name` | String(120) | Not null. |
+| `commercial_use` | Boolean | Not null; default false. |
+| `modification_allowed` | Boolean | Not null; default false. |
+| `attribution_required` | Boolean | Not null; default true. |
+| `source_url` | String(512) | Nullable. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
+
+No code/SPDX-style identifier, share-alike scope, compatibility metadata or marketplace terms.
+
+#### `models`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key. |
+| `slug` | String(220) | Not null, unique index. |
+| `title` | String(220) | Not null. |
+| `description` | Text | Nullable. |
+| `category_id` | BigInteger | Nullable; FK `categories.id` with `ON DELETE SET NULL`; indexed. |
+| `author_id` | BigInteger | Nullable; FK `authors.id` with `ON DELETE SET NULL`; indexed. |
+| `license_id` | BigInteger | Nullable; FK `licenses.id` with `ON DELETE SET NULL`; indexed. |
+| `thumbnail` | String(512) | Nullable; public-facing reference only. |
+| `preview_file` | String(512) | Nullable; seed sets a preview path, but there is no file-serving route. |
+| `visibility` | String(20) | Not null; default `public`. No check constraint restricting the value. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
+
+One row = one catalog item, currently one model. There is no asset type, asset purpose, version, project grouping or optional-section concept.
+
+#### `model_files`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key. |
+| `model_id` | BigInteger | Not null; FK `models.id` with `ON DELETE CASCADE`; indexed. |
+| `filename` | String(255) | Not null; public filename only. |
+| `format` | String(20) | Not null; `glb`, `gltf`, `stl`, `3mf`, `obj`, `step` per the ORM comment. |
+| `size` | BigInteger | Not null. |
+| `storage_path` | String(512) | Nullable; internal, not serialized by the API. |
+| `checksum` | String(128) | Not null; SHA-256 per the ORM comment. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+
+Empty in the seed. No asset type, purpose, scan status, visibility or versioning. `storage_path` and `checksum` are intentionally not exposed by the API.
+
+#### `collections`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key. |
+| `title` | String(220) | Not null. |
+| `description` | Text | Nullable. |
+| `thumbnail` | String(512) | Nullable. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
+
+Empty in the seed. No owner/creator, visibility, item ordering beyond the join table, or API/UI. It is a model-only collection table.
+
+#### `collection_models`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `collection_id` | BigInteger | Primary key (composite); FK `collections.id` with `ON DELETE CASCADE`. |
+| `model_id` | BigInteger | Primary key (composite); FK `models.id` with `ON DELETE CASCADE`. |
+| `position` | Integer | Not null; default 0. |
+
+Empty in the seed. Many-to-many between collections and models.
+
+### 1.2 Relationships (current)
+
+- **Author — Model:** one-to-many (`models.author_id` → `authors.id`).
+- **Category — Model:** one-to-many (`models.category_id` → `categories.id`).
+- **License — Model:** one-to-many (`models.license_id` → `licenses.id`).
+- **Model — ModelFile:** one-to-many (`model_files.model_id` → `models.id`, `ON DELETE CASCADE`).
+- **Collection — Model:** many-to-many (`collection_models` join table, `ON DELETE CASCADE` on both sides).
+- **Category — Category:** self-referential (`parent_id` → `categories.id`, `ON DELETE SET NULL`).
+
+All foreign keys are defined and enforced by the database (SQLite foreign keys are enabled for local runs; PostgreSQL enforces them natively). Seed data is validated by looking up each model’s category, author and license; a missing reference raises a `RuntimeError` instead of silently skipping the model.
+
+### 1.3 Indexes (current)
 
 | Table | Columns |
 |---|---|
-| `authors` | `display_name` (lookup by natural key in the seed) |
-| `categories` | `id`, `name`, `slug` (`ix_categories_slug` unique) |
-| `licenses` | `id` |
-| `models` | `id`, `slug`, `title`, `visibility` |
-| `model_files` | `id`, `model_id`, `checksum`, `format` |
-| `collections` | `id`, `title` |
-| `collection_models` | `collection_id`, `model_id` |
+| `authors` | `display_name` (`ix_authors_display_name`). |
+| `categories` | `id`, `name` (`ix_categories_name`), `slug` (`ix_categories_slug`, unique). |
+| `licenses` | `id`. |
+| `models` | `id`, `slug` (`ix_models_slug`, unique), `title` (`ix_models_title`), `visibility`, `category_id`, `author_id`, `license_id`. |
+| `model_files` | `id`, `model_id`, `checksum`, `format`. |
+| `collections` | `id`, `title` (`ix_collections_title`). |
+| `collection_models` | `collection_id`, `model_id` (composite primary key), plus `ix_collection_models_collection_id` and `ix_collection_models_model_id`. |
 
-## Seed data
+### 1.4 Seed data
 
-- **5 authors:** Formnex Labs, Community Contributor, Open Makers, Professional
-  Studio, Proprietary
-- **6 categories:** Electronics, Mechanical Engineering, Workshop, Home &
-  Living, Robotics, Tools
-- **5 licenses:** CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC0 1.0, Custom
-- **4 models:** `starter-robot-arm`, `desktop-calculator`, `smart-lock`,
-  `modular-rack`
-- `model_files`, `collections` and `collection_models` are empty in the seed
-  (metadata only; no uploads in this phase)
+- **5 authors:** Formnex Labs, Community Contributor, Open Makers, Professional Studio, Proprietary.
+- **6 categories:** Electronics, Mechanical Engineering, Workshop, Home & Living, Robotics, Tools.
+- **5 licenses:** CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC0 1.0, Custom.
+- **4 models:** `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
+- `model_files`, `collections` and `collection_models` are empty in the seed (metadata only; no uploads in this phase).
 
-The migration uses explicit IDs and looks up natural keys before inserting, so
-re-running it on a scratch database does not duplicate seed rows. It uses
-Python-generated timestamps (not SQL `now()`), which keeps SQLite and PostgreSQL
-compatible.
+The migration uses explicit IDs and checks natural keys before inserting seed rows; a model with an unresolved category/author/license raises a `RuntimeError` instead of silently skipping that model. It uses Python-generated timestamps (not SQL `now()`), which keeps SQLite and PostgreSQL compatible.
 
-## Migration
+### 1.5 Migration
 
-`app/db/alembic/versions/0001_init.py` — revision `0001_init`, no
-`down_revision`, creates the seven tables, indexes, constraints and the seed,
-with a `downgrade` that drops the tables in reverse dependency order.
+`app/db/alembic/versions/0001_init.py` — revision `0001_init`, no `down_revision`, creates the seven tables, indexes, constraints and the seed, with a `downgrade` that drops the tables in reverse dependency order.
 
 Run with:
 
@@ -82,42 +160,382 @@ DATABASE_URL=postgresql+psycopg://formnexa:${POSTGRES_PASSWORD}@postgres:5432/fo
 alembic -c apps/api/alembic.ini upgrade head
 ```
 
-The Docker image runs `alembic upgrade head` before uvicorn when
-`RUN_MIGRATIONS=true`; this is what makes a fresh PostgreSQL container serve
-`/api/models` instead of returning 500.
+The Docker image runs `alembic upgrade head` before uvicorn when `RUN_MIGRATIONS=true`; this is what makes a fresh PostgreSQL container serve `/api/models` instead of returning 500.
 
-## API/DB notes for PHASE 1.2
+### 1.6 API/DB notes (current)
 
-- `GET /api/models` returns `total` (the number of matches) and `count` (the rows
-  in the page), plus `limit` and `offset`; `limit` is 1–500 (default 100) and
-  `offset` is ≥ 0. Ordering is deterministic by model id ascending.
-- `GET /api/models/{slug}` returns file metadata only: `filename`, `format`,
-  `size`, `created_at`. `model_files.storage_path` and `checksum` are internal
-  and are not serialized, so no server path leaks through the API.
-- `models.preview_file` may point at a 3D asset, but there is no public
-  file-serving route yet. `preview3d.url` is therefore `null` in the API and the
-  UI shows a placeholder; no guessed URL is produced. When uploads/serve exist,
-  this is the field the safe serving route will populate.
-- There is no migration after `0001_init` yet; future PHASE 1/2 changes should add
-  additive migrations and be tested against both SQLite and PostgreSQL.
+- `GET /api/models` returns `total` (number of matches) and `count` (rows in the page), plus `limit` and `offset`; `limit` is 1–500 (default 100) and `offset` is ≥ 0. Ordering is deterministic by model id ascending. Only `visibility = 'public'` rows are returned.
+- `GET /api/models/{slug}` returns file metadata only: `filename`, `format`, `size`, `created_at`. `model_files.storage_path` and `checksum` are internal and are not serialized, so no server path leaks through the API.
+- `models.preview_file` may point at a 3D asset, but there is no public file-serving route yet. `preview3d.url` is therefore `null` in the API and the UI shows a placeholder; no guessed URL is produced.
+- There is no migration after `0001_init` yet. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
 
-## Verification
+### 1.7 Current verification
 
-- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4,
-  `model_files` 0, `collections` 0, `collection_models` 0.
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0.
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
-- PostgreSQL 17 migration test
-  (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a
-  fresh PostgreSQL database (also run against the local `postgres:17-alpine`
-  container).
-- `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` →
-  `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404;
-  `limit=0` → 422.
-- Full backend suite: **57 passed, 1 skipped** (58 collected) on SQLite.
+- PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database (also run against a local `postgres:17-alpine` container).
+- `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
+- Full backend suite: **61 passed, 1 skipped** (62 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately against PostgreSQL 17.
+- Frontend: **12 passed** in 4 test files (vitest).
 
-## Notes
+---
 
-- `count` is the number of rows returned (page size), not a total; `total` is the
-  full match count. Pagination is implemented on the API and `/explore`.
-- The API uses `DATABASE_URL` from the environment; no credentials are hard-coded.
-  `.env` is ignored; `.env.example` contains placeholders only.
+## 2. What the current schema cannot represent
+
+The current schema is a good model catalog, but it cannot represent the expanded vision:
+
+- **One project with multiple asset types.** `models` is one row per item; a project with a PCB, firmware, enclosure, BOM and guide would need many rows and an external way to group them.
+- **Project versions/release snapshots.** There is no version, release date, changelog, parent version or immutable manifest.
+- **Typed assets.** There is no asset type, asset purpose (primary/preview/source/build/datasheet), scan status or type-specific metadata. `model_files` is a flat file list.
+- **Components/BOM.** There is no component catalog, project component link, quantity, role or substitute concept. A BOM can only be a file, if it existed at all.
+- **Build guides/steps.** There is no guide, step, tool/time/skill/safety metadata or version linkage.
+- **Discussions.** There is no comment/question/answer/thread/moderation model.
+- **Production specifications.** There is no optional manufacturing data, process/material/quantity/compliance model, kept separate from the core library.
+- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. There are no users, sessions or roles.
+- **Per-asset licensing and remix lineage.** `licenses` has basic flags only; there is no per-asset override, compatibility metadata, parent/child project or attribution chain.
+- **Tags.** Only hierarchical categories exist; there is no tag taxonomy.
+- **Owned, visible collections.** `collections` has no owner/visibility and is not exposed by the API/UI. It is not yet the target “collection of projects” entity.
+- **Localization/content translation.** There are no locale fields, message catalogs or content-translation structures.
+- **File serving/signing.** There is no public file route, signed URL or access-control model; `preview3d.url` is intentionally `null`.
+
+This is the gap the target model in section 3 is designed to close — incrementally, without pretending the current tables are already that model.
+
+---
+
+## 3. Proposed target model (not implemented)
+
+> **No new table in this section exists in the current database.** `licenses` is an extension of an existing table and `categories` is an extension of an existing table; every other proposed entity is absent. The column lists are illustrative design proposals, not a migration or DDL. Final constraints, indexes and compatibility rules are open questions. Nothing here should be implemented until the roadmap stage that requires it is underway.
+
+### 3.1 Core project entities
+
+#### `creators`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `handle` / `username` | Unique public handle (where used). |
+| `display_name` | Not null. |
+| `kind` | Person or organization (proposed). |
+| `bio`, `avatar_url`, `website_url` | Optional profile fields. |
+| `location` | Optional; for discovery/shipping later, not required. |
+| `verified_at` | Optional verification state. |
+| `account_id` | Nullable link to an identity/account record (future auth). |
+| `created_at`, `updated_at` | Timestamps. |
+
+A creator is a public identity, not necessarily an auth table. An organization can be a creator; an account can be an editor/owner. The current `authors` seed rows are a precursor, not the target.
+
+#### `projects`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `slug` | Unique public slug. |
+| `title`, `summary`, `description` | Core content; localizable content is a separate concern (see 3.5). |
+| `status` | `draft`, `in_review`, `published`, `archived`, `rejected` (proposed). |
+| `visibility` | `private`, `unlisted`, `public` (proposed). |
+| `creator_id` | Not null (owner/creator). |
+| `category_id` | Nullable primary category; categories can be hierarchical. |
+| `default_license_id` | Nullable at the database level; publishing should require a license. |
+| `cover_asset_id` | Nullable; a media asset used as the cover. |
+| `difficulty`, `estimated_time` | Optional; useful for Learn/Explore, not required. |
+| `language` | Content language (optional; separate from UI locale). |
+| `created_at`, `updated_at`, `published_at`, `archived_at` | Timestamps. |
+
+A project must have a creator and a title; it is valid with one 3D asset. PCB, firmware, BOM, guide and production fields are optional. The “sections” are capabilities, not mandatory columns.
+
+#### `project_versions`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` | Not null; FK to `projects`. |
+| `version_number` / `label` | e.g. `1.0`, `1.2`, `rev-b`; unique per project. |
+| `status` | `draft`, `released`, `deprecated`, `archived` (proposed). |
+| `changelog` / `release_notes` | What changed. |
+| `released_at` | Nullable until release. |
+| `parent_version_id` | Nullable; revision chain. |
+| `created_at`, `updated_at` | Timestamps. |
+
+A released version is an immutable snapshot concept. The project continues to evolve; old versions remain inspectable. The exact asset-manifest storage (join table `project_version_assets` versus nullable version links on assets) is an implementation choice; the contract is that a release points to a consistent set of assets and file checksums.
+
+#### `project_assets`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` | Not null; FK to `projects`. |
+| `asset_type_id` | Not null; FK to `asset_types`. |
+| `title`, `description` | Optional human context. |
+| `role` / `display_order` | Optional: primary, enclosure, firmware, datasheet, etc.; ordering for display. |
+| `license_id` | Nullable; project default applies if null. |
+| `uploader_id` / `creator_id` | Who added/maintained the asset; may differ from the project creator. |
+| `metadata` | Optional JSON for type-specific data (units, material, board revision, firmware target, etc.), validated against the asset type schema. |
+| `current_version_id` | Nullable; the released version this asset is associated with (implementation choice). |
+| `status` | Draft/active/archived (proposed). |
+| `created_at`, `updated_at` | Timestamps. |
+
+This is the key extension from `models`: many typed assets per project, each with its own files and optional license. A 3D-only project has one `project_assets` row of type `3d_model`; a full project has many.
+
+#### `asset_types`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `code` | Unique machine code, e.g. `3d_model`, `cad`, `pcb`, `schematic`, `firmware`, `source_code`, `document`, `datasheet`, `bom`, `build_guide`, `image`, `video`. |
+| `display_name` / localized labels | UI labels. |
+| `accepted_mime` / `extensions` | Accepted file types. |
+| `required_metadata` / `optional_metadata` | Schema references or definitions. |
+| `previewable`, `printable`, `manufacturable`, `executable` | Capability flags. |
+| `enabled` | Whether the type is available. |
+
+The registry is the extension point. Adding a type should not require a new `projects` table or a new top-level service.
+
+#### `asset_files`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `asset_id` | Not null; FK to `project_assets`, cascade. |
+| `purpose` | `primary`, `preview`, `source`, `build`, `datasheet`, `documentation`, etc. |
+| `filename`, `mime_type` | Public filename/MIME (validated). |
+| `size` | Byte size. |
+| `checksum_sha256` | Integrity; internal, not publicly exposed. |
+| `storage_key` | Internal object-storage key; never exposed. |
+| `scan_status` | Pending/clean/quarantined/etc. (proposed). |
+| `visibility` | Public/private/unlisted as appropriate. |
+| `created_at` | Timestamp. |
+
+Multiple files per asset are normal (STL + 3MF + preview; schematic + layout + Gerbers). The database stores metadata and a storage key; the object store holds the bytes. No server path is serialized.
+
+### 3.2 Components and BOM
+
+#### `components`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `name`, `manufacturer`, `part_number` | Identification; a unique constraint on manufacturer + part number is proposed where data allows. |
+| `description`, `category` | Catalog context. |
+| `datasheet_url` | Optional link; datasheets may also be assets. |
+| `specs` | Optional JSON for electrical/mechanical specs. |
+| `lifecycle_status` | Active/obsolete/NRND/etc. (proposed). |
+| `created_at`, `updated_at` | Timestamps. |
+
+A component is a catalog entry. A project’s choice of that component is a separate link with quantity/role/notes, so the catalog is not mutated by a build.
+
+#### `project_components`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` / `version_id` | Link to the project and, where relevant, a specific version. |
+| `component_id` | Not null; FK to `components`. |
+| `role` | e.g. main controller, connector, fastener, power element. |
+| `quantity`, `unit` | How many/which unit in the build. |
+| `notes` | Integration/placement notes. |
+| `required_for_build` | Whether the build needs it. |
+| `substitutes` | Optional JSON/list of alternative components. |
+| `created_at`, `updated_at` | Timestamps. |
+
+This is the structured BOM link. A source BOM file can also exist as an asset for exact vendor format, but the structured link enables queries, consistency checks and display. The BOM is tied to a PCB/assembly revision; changing a part creates a new revision/version or an explicit change record.
+
+### 3.3 Learning and community
+
+#### `build_guides`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` / `version_id` | Link to the project and the version the guide applies to. |
+| `title`, `estimated_time`, `skill_level`, `tools`, `safety_notes` | Guide metadata. |
+| `status` | Draft/published/archived (proposed). |
+| `created_at`, `updated_at` | Timestamps. |
+
+A guide is versioned content, not a permanent global page. The same project can have different guides for different revisions; Learn can surface the guide for the version the user is viewing.
+
+#### `build_steps`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `guide_id` | Not null; FK to `build_guides`, cascade. |
+| `step_number` | Ordering; unique per guide (proposed). |
+| `title`, `body` | Step content (rich text/Markdown). |
+| `media_asset_id` | Optional image/video/diagram asset. |
+| `notes`, `warnings` | Optional safety/tooling notes. |
+| `created_at`, `updated_at` | Timestamps. |
+
+Steps can reference components/parts in prose or via optional link tables; a minimal design keeps the reference in the step body/metadata and adds structured links only if needed.
+
+#### `discussions`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` / `version_id` | Link to the project/version (version optional). |
+| `author_id` | Not null; creator/account identity. |
+| `parent_id` | Nullable; threaded replies. |
+| `body` | Message/content. |
+| `kind` | Comment, question, answer, feedback/review (proposed). |
+| `status` | Public/archived/moderated (proposed). |
+| `created_at`, `updated_at` | Timestamps. |
+
+Comments, Q&A and feedback can share this model with a `kind`; a separate Q&A table is not necessary at first. Moderation/reporting fields are an operational extension.
+
+### 3.4 Rights and production
+
+#### `licenses` (extended; current table exists)
+
+The current `licenses` table has `name`, `commercial_use`, `modification_allowed`, `attribution_required` and `source_url`. The target can extend it (or add a license-detail/definition table) with:
+
+- a stable `code` (e.g. `cc-by-4.0`) and localized names;
+- share-alike flag/scope;
+- commercial-use and modification semantics beyond booleans where needed;
+- attribution requirements and recommended credit text;
+- compatibility metadata for remixes/marketplace;
+- source URL and version.
+
+Existing seed licenses can be mapped; the current table should not be dropped or repurposed without a migration/contract plan. Per-project and per-asset overrides need a clear precedence rule (asset override vs project default vs platform terms).
+
+#### `production_specifications`
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `project_id` / `version_id` | Link to the project/version; optional at the project level. |
+| `process` | 3D printing, PCB fabrication/assembly, laser, CNC, electronics assembly, etc. |
+| `material`, `quantities`, `tolerances`, `finish` | Manufacturing requirements (as relevant). |
+| `file_requirements` | Required files/format/checksums. |
+| `compliance` / `quality_notes` | Standards, testing, safety notes. |
+| `partner_constraints` | Optional partner/process constraints. |
+| `status`, `created_at`, `updated_at` | Lifecycle. |
+
+This is deliberately separate from the core library. A project can be complete without a production specification. Manufacturing integrations, quotes and fulfillment are later Stage 6 concerns and must not become core columns or required fields.
+
+#### `project_lineage` (remix/derivative)
+
+| Proposed column | Notes |
+|---|---|
+| `id` | Primary key. |
+| `child_project_id` / `child_version_id` | The derivative. |
+| `parent_project_id` / `parent_version_id` | The original (optional level). |
+| `parent_asset_id` | Optional if the derivative is based on one asset. |
+| `relation` | Remix, fork, translation, adaptation, etc. |
+| `license_compatibility` | Computed/stored check or reference. |
+| `created_at` | Timestamp. |
+
+This makes remixes and attribution explicit rather than a text note. License compatibility rules are a legal/product decision; the data model should support the relationship, not encode a complete legal interpretation.
+
+### 3.5 Discovery and localization
+
+#### `categories` / `tags`
+
+The current `categories` table can be extended (or a new tag table added) with:
+
+- `categories`: `id`, `name`, `slug` (unique), `parent_id`, `description`, `sort_order`, timestamps; keep hierarchy.
+- `tags`: `id`, `name`, `slug` (unique), timestamps; `project_tags` / `asset_tags` join tables for M:N use.
+
+Tags are useful for facets that do not fit a hierarchy (material, difficulty, technology, use case). They should be normalized, curated and searchable, not free-form chaos.
+
+#### `collections` / `bookmarks` (target)
+
+The current `collections` table is model-only and has no owner/visibility. The target can be split/extended into:
+
+- `collections`: `id`, `owner_id`/`creator_id`, `title`, `description`, `visibility`, `cover_asset_id`, timestamps.
+- `collection_items`: `collection_id`, `project_id`, `position`, timestamps; cascade on delete.
+- `bookmarks` (if personal bookmarks are distinct from curated collections): `owner_id`, `project_id`, `created_at`, with a unique constraint.
+
+This is a future model; the existing table should not be assumed to satisfy it without a migration.
+
+#### Localization / content translation
+
+- **UI language:** message catalogs keyed by string/ID, with locale routing; not a database table necessarily.
+- **Content language:** project/asset metadata can carry a language and optional translations. A translation table or localized-field structure is needed only if the product requires editable translations of public content.
+- UI locale and content language are separate. A Czech user can read an English project; a project can be authored in Czech and displayed in Czech with an English UI.
+
+This is proposed; the current build has neither.
+
+---
+
+## 4. Relationships and worked examples (proposed)
+
+```text
+creators ||--o{ projects
+projects ||--o{ project_versions
+projects ||--o{ project_assets
+project_assets ||--o{ asset_files
+project_assets }o--|| asset_types
+projects ||--o{ project_components
+components ||--o{ project_components
+projects ||--o{ build_guides
+build_guides ||--o{ build_steps
+projects ||--o{ discussions
+projects }o--|| licenses (default)
+project_assets }o--o| licenses (optional override)
+projects ||--o{ production_specifications (optional, future)
+project_versions ||--o{ project_version_assets (manifest, proposed)
+projects ||--o{ project_lineage (as child)
+projects ||--o{ project_lineage (as parent)
+collections ||--o{ collection_items }o--|| projects
+```
+
+**Minimal project:** one creator, one project, one released version (or draft + release), one `project_assets` row of type `3d_model`, one or two `asset_files` (STL/3MF), one default license, one category. No components, guides, discussions or production spec. This is complete.
+
+**Smart lock project:** the project has a PCB asset (schematic/layout/Gerbers), a firmware asset (source/build/target/binary) linked to hardware revision B, an enclosure asset linked to the same mechanical interface, a BOM with `project_components` and a source file, datasheet assets linked to components, a build guide tied to version 1.2, media, and optionally a production spec. The viewer can navigate project → PCB → firmware/revision → BOM/components/datasheets → guide/version.
+
+**Enclosure/PCB linkage:** both assets share the project/version. The enclosure has mechanical interface metadata; the PCB has a revision. A PCB revision change creates a new version or an explicit compatibility record; the platform can warn that the enclosure was validated for the old revision without claiming full CAD validation.
+
+**Datasheet → component → BOM:** the component catalog entry has a datasheet asset; the project BOM links the chosen component; the project page can show datasheets for the parts in the build.
+
+**Guide → version:** the guide is attached to a project/version. A new project version can have a new/updated guide; the old guide remains with the old version. Learn content links to the guide without detaching it from its build.
+
+**Version compatibility:** firmware carries a hardware/PCB revision; the BOM/PCB carries a revision; the guide/production spec carry a project version. A “known-good bundle” is a curated released version whose assets are intended to work together. The platform can show compatibility metadata and warnings; it does not need full EDA/CAD validation at launch.
+
+---
+
+## 5. Constraints, indexes and integrity (proposed)
+
+- **Uniqueness:** project slugs, asset type codes, category slugs, tag slugs, license codes, version numbers per project; manufacturer + part number for components where the data supports it.
+- **Foreign keys:** enforce relationships; cascade for child files/steps/join rows; restrict/set-null for optional ownership/history where deleting a parent should not silently destroy audit/version data. Versioned content should generally be protected from cascading deletes.
+- **Not-null:** essential identity fields (project title/slug/status/creator, asset type, file checksum/storage key, guide steps). Optional sections must remain nullable.
+- **Check constraints:** status/visibility enums where practical; non-negative sizes/quantities; checksum format; URL schemes; no empty required titles. The current schema lacks a check on `models.visibility`; the target should add one when it changes the schema.
+- **Timestamps:** UTC, application-generated for portability; timezone-aware where the database supports it.
+- **Indexes:** project slug/creator/status; asset project/type/version; version project/number; component manufacturer/part number; discussion project/created; collection item position; search/trigram/full-text as needed. Do not index every JSON field.
+- **Content integrity:** checksums on files; scan status; version manifest snapshots; audit/change history for publish/moderation/permission changes.
+- **Avoid EAV overuse:** use explicit columns for common, queried attributes and validated JSON for genuinely type-specific/optional data. A generic `attributes` table for everything makes integrity and UX harder.
+
+---
+
+## 6. Migration policy and verification
+
+**Current:** only `0001_init`. No migration after it. The current schema is frozen for this documentation pass.
+
+**Proposed future policy:**
+
+- Additive migrations first; expand/contract for breaking changes.
+- Test every migration on SQLite and PostgreSQL 17; include a fresh-upgrade and downgrade path where feasible.
+- Back up before destructive changes; have a rollback/roll-forward plan.
+- Keep the old API working during a transition where possible; add new tables/endpoints alongside, then deprecate.
+- Seed/demo data is separate from user data; backfill must be idempotent and auditable.
+- Do not create migrations or alter the current schema as part of this documentation task.
+
+**Current verification:**
+
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0.
+- `downgrade` → 0 tables/data; re-`upgrade` → counts again.
+- PostgreSQL 17 migration test: **1 passed** with a fresh database.
+- API: `/api/models` returns 4 public models; pagination `limit=2&offset=2` returns `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
+- Backend suite: **61 passed, 1 skipped** (62 collected) on SQLite; the skipped test is the PostgreSQL marker and passes separately.
+- Frontend: **12 passed** in 4 files.
+
+**Proposed entities:** no tests or migrations are added because none of section 3 exists. Any future schema work must include its own migrations, constraints and tests on both databases.
+
+---
+
+## 7. Explicitly not implemented
+
+- All entities, columns, relationships, indexes and constraints in section 3.
+- Any migration, schema change, seed data or API/UI support for the target model.
+- A working component/BOM, build-guide, discussion, production-specification, version or remix system.
+- Accounts/ownership, file serving/signed URLs, i18n content translation.
+- Any assumption that the current `models`/`model_files`/`collections`/`licenses` tables are already the target model. They are current entities with the same broad ideas but different granularity and relationships. A future migration must map them deliberately; the current data is only seed/demo data (4 models, empty file/collection tables).

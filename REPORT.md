@@ -1,8 +1,105 @@
-# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1)
+# Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + docs-only vision/architecture pass)
 
 **Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
-**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, and the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests). PHASE 0 is closed; the PHASE 1 first delivery and the PHASE 1.2 model library slice are implemented; PHASE 1.2.1 is implemented and verified locally. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`).
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; the PHASE 1 first delivery and the PHASE 1.2 model library slice are implemented; PHASE 1.2.1 is implemented and verified. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
 **Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed); a docs-only follow-up commit records this report update. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
+
+## Documentation pass — expanded FORMNEXA vision, roadmap, architecture and database model (2026-12-08)
+
+**Status:** documentation-only. This pass updates `docs/VISION.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `README.md` and this report. **It does not implement any product feature.** No application code, API route, schema, migration, UI, service, dependency or test was changed by this pass. The implementation remains the verified PHASE 1.2.1 foundation: code commit `e59b166`, HEAD before this documentation pass `efcbd3bd`.
+
+**Commit:** this is a docs-only commit on `main` above `efcbd3bd`. The exact commit SHA is in the final report after push; the implementation baseline it documents is `efcbd3bd` / code `e59b166` / CI run 47948769282.
+
+**What changed**
+
+- `docs/VISION.md` — rewritten around the global DIY ecosystem and the **One Project. Everything Connected.** concept: a project can contain 3D models/CAD, PCB/electronics, firmware/source, components, datasheets, documentation, build guides, media and (later) production specifications. It separates the current read-only 3D library from creator publishing, Creator Studio, PCB/firmware, AI, marketplace and manufacturing. It also records the current project-based asset model as a design direction and the global English-default/Czech-additional language requirement.
+- `docs/ROADMAP.md` — expanded into six stages: (1) Foundation & Model Library, (2) Creator Studio & Community, (3) DIY Ecosystem — PCB, electronics, components, firmware, documentation, (4) FORMNEXA Studio & AI, (5) Marketplace, (6) Manufacturing Network. Each stage has goals, concrete capabilities, exit criteria, dependencies/risks and a status. Stage 1 is marked partly implemented; Stages 2–6 are 🟧/⬜ planned or long-term. The file explicitly says this is directional, not a delivery schedule, and that no dates/partnerships are promised.
+- `docs/ARCHITECTURE.md` — rewritten to separate **current implementation facts** from **target architecture (proposed, not implemented)**. It documents the actual FastAPI/Next.js/SQLAlchemy/Alembic stack, the seven current tables, the current API surface (`/healthz`, `GET /api/models`, `GET /api/models/{slug}`), the request/pagination flow, the 3D preview slot, the test/CI status and current limits (no auth/uploads/versions/components/guides/discussions/production specs; empty `model_files`; `preview3d.url` null; Czech-only UI). The target section proposes a modular monolith with project-centric modules, the Project/ProjectAsset/ProjectVersion/AssetType/AssetFile/Component/ProjectComponent/BuildGuide/BuildStep/Discussion/ProductionSpecification/Lineage concepts, relationships and worked examples (minimal project, smart lock, enclosure/PCB linkage, datasheet→component→BOM, guide→version), asset-type extensibility, publishing/version rules, API boundaries, frontend/i18n, storage/search/worker, security/privacy/rights, deployment/migration policy and current-vs-target mapping. It explicitly rejects premature microservices, a big-bang rewrite and any claim that the current schema is already the target.
+- `docs/DATABASE.md` — documents the current schema table-by-table (columns, types, constraints, indexes, seed counts, migration `0001_init`, API/DB notes, verification counts) and then a **proposed** target model, clearly marked not implemented: `creators`, `projects`, `project_versions`, `project_assets`, `asset_types`, `asset_files`, `components`, `project_components`, `build_guides`, `build_steps`, `discussions`, extended `licenses`, `production_specifications`, `project_lineage`, `tags`, target `collections`/bookmarks and localization/content-translation concepts. It includes relationships, worked examples, proposed constraints/indexes, migration policy, current verification and an explicit “not implemented” list. No migration or DDL is added.
+- `README.md` — updated to reflect the implemented PHASE 1/PHASE 1.2.1 reality (detail page, pagination, 61 passed/1 skipped, 12 frontend tests, CI run) and to point to the new vision/roadmap/database docs; the scope note now says the expanded ecosystem is future work and this pass is docs-only.
+- `REPORT.md` — this section, recording the doc-only change, the architectural decisions, unresolved questions/risks and the explicit “not implemented” boundary.
+
+**New product vision (summary)**
+
+FORMNEXA is a global ecosystem for people who build things, not another Printables/Thingiverse clone or a generic file host. The **Project** is the unit of the product, not an STL file. A project can be minimal (one 3D model) or complete (3D enclosure + PCB + firmware + BOM + datasheets + guide + media + later production specification), and optional sections must never force a simple project to carry advanced complexity. The product loop is Create → Publish → Explore/Community/Learn → Remix/improve → (optional, long-term) Manufacturing. Explore is the discovery center rather than a maze of technical top-level categories; Community and Learn are destinations; Create is a unified entry point with progressive disclosure; My Workspace is the private creator surface. AI, built-in 3D/PCB studios, a marketplace and a manufacturing network are independent future modules, not dependencies of the core catalog.
+
+**Proposed project architecture (summary)**
+
+The target is a **modular monolith**, not a microservice mesh. The proposed domain model:
+
+- `creators` — public identity (person/organization), optional future account link.
+- `projects` — the aggregate/root; title/slug/status/visibility/creator/category/default license, with optional difficulty/time/language.
+- `project_versions` — released snapshots with changelog/release date/parent, so a build guide, firmware or production file can be tied to an exact revision.
+- `project_assets` — typed assets (`3d_model`, `cad`, `pcb`, `schematic`, `firmware`, `source_code`, `document`, `datasheet`, `bom`, `build_guide`, `image`, `video`, …) via an `asset_types` registry; each has optional role/order/metadata and an optional license override.
+- `asset_files` — binary metadata (purpose, MIME, size, SHA-256, internal storage key, scan status) with multiple files per asset and no public storage paths.
+- `components` + `project_components` — catalog part (manufacturer/part number/datasheet/lifecycle/specs) and the project’s chosen part with role, quantity, unit, notes/substitutes; this is the structured BOM link, separate from the catalog entry.
+- `build_guides` + `build_steps` — versioned, ordered instructions linked to a project/version.
+- `discussions` — threaded comments/Q&A/feedback on a project/version, with moderation status.
+- `licenses` (extended) — code, share-alike/compatibility metadata, attribution, commercial/modification terms; per-project default and per-asset override with a precedence rule.
+- `production_specifications` — optional process/material/quantities/tolerances/file requirements/compliance/partner constraints, deliberately separate from the core library.
+- `project_lineage` — explicit remix/derivative parent-child relationships with license compatibility/attribution.
+- `tags` and target `collections`/bookmarks — normalized discovery facets and owned, visible collections.
+
+Relationships and examples are in the architecture/database docs: a minimal project is valid with one 3D asset; a smart lock can link PCB → firmware/revision → BOM/components/datasheets → enclosure → guide/version; a PCB revision change creates a new version or an explicit compatibility record; a guide belongs to a version, not a permanent global page. A released version is treated as an immutable manifest; edits create a new version/draft. Type-specific data uses explicit core fields plus validated JSON where genuinely format-specific, not a generic EAV table for everything.
+
+**Roadmap (summary)**
+
+| Stage | Outcome | Status |
+|---|---|---|
+| 1. Foundation & Model Library | Trustworthy catalog, then accounts/publishing/real 3D serving/i18n | Foundation and first library slice implemented; accounts/publishing/i18n planned |
+| 2. Creator Studio & Community | Create/version/publish complete projects; follow/comment/collect/remix | 🟧 planned |
+| 3. DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects represent and connect the full technical stack; BOM/version compatibility | ⬜ long-term/later |
+| 4. FORMNEXA Studio & AI | Browser 3D Studio (later PCB Studio), AI assistant across asset types | ⬜ long-term/later |
+| 5. Marketplace | Sell digital work with rights, pricing, payouts, disputes | ⬜ long-term/later |
+| 6. Manufacturing Network | Optional production via partners, quotes/fulfillment, separate from the core library | ⬜ long-term/later |
+
+The ordering principle is a proven vertical slice: accounts/publishing before multi-asset Creator Studio; project/version model before community/remix; ecosystem/studio/AI before marketplace; marketplace/licensing before manufacturing. Research may overlap, but implementation should not skip exit criteria.
+
+**Architectural decisions recorded**
+
+1. **Project-first, asset-centric.** A project is the aggregate/root; assets, versions, components, guides and discussions hang off it. A file is not the product.
+2. **Optional capabilities.** A simple 3D project must remain valid with no PCB/firmware/BOM/guide. Advanced sections are revealed progressively.
+3. **Explicit, version-aware relationships.** Firmware points to a hardware/PCB revision; BOM/components to a revision; guides/production specs to a project version. Relationships are data, not free-text notes.
+4. **Asset-type registry, not a project per domain.** Adding PCB/firmware/manufacturing should plug into `ProjectAsset`/`ProductionSpecification`; no separate top-level “projects” with different semantics.
+5. **Modular monolith.** One deployable API/web plus a worker only when processing is real; clear domain boundaries. No microservices/event sourcing/distributed transactions for a four-model catalog.
+6. **Additive evolution, no big-bang rewrite.** Future schema work uses additive migrations, dual-read/dual-write or feature flags where needed, keeps the current API working, and retires old entities only after contracts are stable. The current data is seed/demo only (4 models, empty file/collection tables), but the migration plan for real user data is an open question.
+7. **API/file safety.** Public responses must not expose `storage_path`/checksums; files use controlled serving/signed URLs; uploads validate MIME/content, size/quotas and scanning; auth/authorization exist before writes.
+8. **Global by design.** English default UI, Czech additional, locale routing/catalogs, `Intl` formatting, UI language separate from content language, future RTL/currency/tax planning. This pass does not implement i18n; it makes the target explicit.
+9. **Progressive disclosure.** A beginner sees a simple welcoming product; advanced asset types/versions/components/production options appear when relevant. Animations must respect performance/accessibility; no fake data.
+10. **Manufacturing separate.** Production specifications/partners are optional and outside the core library; no printer/CNC/manufacturing integration now.
+
+**Unresolved questions and risks**
+
+- Exact version-manifest/asset-versioning model (join table vs nullable links vs asset versions) and how draft/published states interact.
+- Account/creator identity and organization/collaboration roles; whether accounts and public creators are separate from day one.
+- Which 3D formats and EDA/firmware integrations first; how to validate them safely; full EDA/PCB Studio is a much later, larger investment.
+- Content translation workflow, terminology and whether public metadata is multi-language.
+- Licensing/remix/marketplace rules, especially commercial use, resale, share-alike and attribution; legal review.
+- AI scope/providers/costs/provenance/evaluation and human-in-the-loop rules; AI outputs must not be presented as verified engineering/legal advice.
+- Manufacturing partner/liability/quality/economics model; production spec validation.
+- Migration strategy for any real user data, if accounts/uploads exist before a clean break; current data is only seed/demo data.
+- Moderation/trust/safety, abuse/spam and community-contribution flows.
+- Search strategy: keep database search or introduce Meilisearch when justified (config exists but is not wired); index must be rebuildable.
+- Whether collections are personal, creator-curated or both; remix-chain display and analytics/privacy boundaries.
+- No production deployment, load testing, backup/restore drills or monitoring were performed; the local Docker daemon is not usable, so image checks use Podman.
+
+**Verification for this documentation pass**
+
+- **No code/tests were changed.** Existing verified state remains: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately against PostgreSQL 17; frontend **12 passed** in 4 files; lint/typecheck/build 0. The last code commit `e59b166` was verified by GitHub Actions run 47948769282 (all three jobs passed). The baseline docs-only commit `efcbd3bd` is the parent of this documentation pass.
+- `git diff --check` must be clean before commit; the full diff is reviewed after writing. No secrets, `.env`, database files, `node_modules`, `.next` or `.venv` are staged.
+- CI is docs-only; the resulting GitHub Actions run verifies the docs commit and must pass. The exact run is recorded after push. No feature behavior is claimed by this pass.
+- Local Docker daemon/compose-up and production deployment remain unavailable/not performed; image checks previously used Podman + PostgreSQL 17.
+
+**Deliberately NOT implemented by this pass**
+
+- Accounts, authentication, registration, profiles, sessions or permissions.
+- Uploads, drafts, publishing, Creator Studio, file serving, real 3D files or a working 3D viewer.
+- Project versions, components/BOM, build guides/steps, discussions, production specifications or remix/lineage.
+- 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing integrations or printer/CNC control.
+- Database migrations/schema changes, large refactors or design-system replacement.
+- Any claim that the current `models`/`model_files`/`collections`/`licenses` schema is already the target project/asset model.
+
+---
 
 ## Result
 

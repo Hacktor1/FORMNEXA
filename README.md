@@ -3,32 +3,39 @@
 FORMNEXA is a model discovery platform for 3D printable products: search a
 catalogue of models by slug, title or description (plus a category filter),
 with a clear API and a small, dependency-light web front end. It is not a simple STL
-catalogue — it is designed to become a product with collections, file
-provenance and licensing metadata.
+catalogue — it is designed to become a global DIY ecosystem: projects that can
+connect 3D models, PCB/electronics, firmware, components, documentation, build
+guides and (much later) manufacturing. The long-term vision and roadmap are in
+[`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Status:** PHASE 0 foundation plus the technical audit fixes. The API,
-migration, Docker image and web UI are verified locally; PHASE 1 (design
-system) is **not** started.
+**Status:** PHASE 0 foundation plus the PHASE 1.2.1 audit hardening are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) is implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented. This documentation pass records the expanded product vision and target architecture; it does not add product functionality.
 
 ## What is implemented
 
 - **API (FastAPI):** `GET /healthz` reports service/database health.
   `GET /api/models` accepts `q` (case-insensitive search across `slug`,
   `title` and `description`), `category` (category slug) and
-  `limit` (1–500, default 100) and returns
-  `count` and `models`. The seed contains 4 models:
-  `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
+  `limit` (1–500, default 100) / `offset` (>= 0), and returns
+  `count`, `total`, `limit`, `offset`, `query`, `category` and `models`
+  for public rows only. `GET /api/models/{slug}` returns one public model with
+  metadata, file metadata and a prepared 3D preview slot. The seed contains
+  4 models: `starter-robot-arm`, `desktop-calculator`, `smart-lock`,
+  `modular-rack`.
 - **Web (Next.js App Router + React):** `/` is a server component with a
   native GET form (`action="/explore" method="get"`, no JavaScript required
-  for search). `/explore` is dynamic, accepts the same filters, and renders
-  results, an empty state and an API-error state. The UI shows real data
-  only; there are no fake model counts.
+  for search). `/explore` is dynamic, accepts the same filters, renders
+  results, a 12-per-page grid, pagination (preserving `q`/`category`),
+  an empty state, an out-of-range page state and an API-error state.
+  `/models/[slug]` renders a detail page with metadata, file metadata, a
+  prepared 3D slot, loading/error/404 states; a missing/non-public slug
+  returns HTTP 404 via middleware. The UI shows real data only; there are
+  no fake model counts.
 - **Data:** SQLAlchemy + Alembic. PostgreSQL 17 in Docker; SQLite locally.
   Migration `0001_init` creates the seven entities (`authors`, `categories`,
   `licenses`, `models`, `model_files`, `collections`, `collection_models`),
   seeds 5 authors, 6 categories, 5 licenses and 4 models, and creates a
   unique `ix_categories_slug` index.
-- **Docker:** single-stage API image (no build stage), non-«redacted:secret-source» `appuser`,
+- **Docker:** single-stage API image (no build stage), non-root `appuser`,
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
   PostgreSQL 17 plus `depends_on: service_healthy`.
@@ -37,9 +44,7 @@ system) is **not** started.
   database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Tests/CI:** 29 passed + 1 skipped on SQLite (30 collected), 1 PostgreSQL migration
-  test, frontend lint/typecheck/build, and a GitHub Actions workflow with
-  backend, frontend and Docker jobs. CI uses dummy values only.
+- **Tests/CI:** backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **12 passed** in 4 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the last code commit `e59b166` was verified by run 47948769282. CI uses dummy values only.
 
 ## Quick start
 
@@ -89,8 +94,7 @@ Docker is not usable, and the image was verified with Podman instead.
 cd apps/api && uv run pytest -q
 ```
 
-Result in this workspace: **29 passed, 1 skipped** (30 collected). The skipped test is the PostgreSQL migration test; run it with an empty
-PostgreSQL URL:
+Result in this workspace: **61 passed, 1 skipped** (62 collected). The skipped test is the PostgreSQL migration test; run it with an empty PostgreSQL URL:
 
 ```bash
 cd apps/api
@@ -114,7 +118,8 @@ Current result: lint 0, typecheck 0, build 0.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness/health plus database reachability and request id. |
-| GET | `/api/models` | List/search models; `q` searches `slug`, `title` and `description`. Query: `q`, `category`, `limit`. Response: `count`, `models`. |
+| GET | `/api/models` | List/search public models; `q` searches `slug`, `title` and `description`. Query: `q`, `category`, `limit` (1–500), `offset`. Response: `count`, `total`, `limit`, `offset`, `query`, `category`, `models`. |
+| GET | `/api/models/{slug}` | Public model detail: metadata, file metadata and `preview3d` (`supported_formats`, `format`, `url`). 404 for missing/non-public. |
 
 Example:
 
@@ -144,7 +149,9 @@ curl -fsS 'http://127.0.0.1:8000/api/models?q=rack' | jq
 │   ├── AUDIT_FIX_REPORT.md
 │   ├── ARCHITECTURE.md
 │   ├── DATABASE.md
-│   └── SECURITY.md
+│   ├── ROADMAP.md
+│   ├── SECURITY.md
+│   └── VISION.md
 ├── .github/workflows/ci.yml
 ├── requirements.lock.txt
 └── uv.lock
@@ -153,19 +160,24 @@ curl -fsS 'http://127.0.0.1:8000/api/models?q=rack' | jq
 ## Documentation
 
 - [`REPORT.md`](REPORT.md) — current verification report and next steps.
-- [`docs/AUDIT_FIX_REPORT.md`](docs/AUDIT_FIX_REPORT.md) — technical audit,
-  fixes, changed files, test results and residual limitations.
-- [`docs/SECURITY.md`](docs/SECURITY.md) — security baseline and
-  configuration.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — architecture, runtime,
-  CI and known limits.
-- [`docs/DATABASE.md`](docs/DATABASE.md) — schema, seed and migration
-  notes.
+- [`docs/VISION.md`](docs/VISION.md) — expanded product vision: global DIY ecosystem, project-centric concept, current vs long-term.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — staged roadmap: foundation/model library → creator studio/community → PCB/firmware/ecosystem → studio/AI → marketplace → manufacturing.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — current runtime/data/API facts and proposed project/asset architecture.
+- [`docs/DATABASE.md`](docs/DATABASE.md) — current schema/seed/migration and proposed target entities.
+- [`docs/AUDIT_FIX_REPORT.md`](docs/AUDIT_FIX_REPORT.md) — technical audit, fixes, changed files, test results and residual limitations.
+- [`docs/SECURITY.md`](docs/SECURITY.md) — security baseline and configuration.
 
 ## Note on scope
 
-PHASE 1 (design system) and new product features are intentionally not
-implemented here. The user's instruction is to fix the current project on
-the basis of the technical audit, not to start the new homepage or new
-product functionality. The technical base is finished so that PHASE 1 can
-start with verified infrastructure.
+This repository is a verified PHASE 0/PHASE 1.2.1 foundation: a read-only
+3D model library with a design system, search/filter/pagination, model
+detail pages and a prepared 3D preview slot. The expanded global DIY
+ecosystem — accounts, uploads, publishing, Creator Studio, PCB/firmware,
+AI, marketplace and manufacturing — is documented in `docs/VISION.md` and
+`docs/ROADMAP.md` as **future work, not implemented**.
+
+This documentation pass updates `docs/VISION.md`, `docs/ROADMAP.md`,
+`docs/ARCHITECTURE.md`, `docs/DATABASE.md` and `REPORT.md` to describe
+that direction without changing the implementation. No new product
+features, database migrations, auth, uploads, 3D editor, AI, marketplace
+or manufacturing code were added.

@@ -1,215 +1,374 @@
-# FORMNEXA — Architecture (PHASE 0 + PHASE 1 + PHASE 1.2)
+# FORMNEXA — Architecture: current system and target direction
 
-**Status:** PHASE 0 foundation, PHASE 1 library delivery and PHASE 1.2 model
-detail / 3D slot / pagination are implemented. Accounts, uploads and creator
-publishing are planned only (see `docs/ROADMAP.md`).
+**Status:** current implementation = PHASE 1.2 read-only model library; implementation baseline `efcbd3bd` (code commit `e59b166`). Target = project-centric DIY ecosystem described in this document. The target is **not implemented**; this documentation pass is docs-only and creates no migrations and no code changes.
+**Legend:** **Implemented** = present in the current code. **Proposed** = a design concept for the future, not in the database or API. **Vision** = long-term aspiration.
 
-## 1. Overview
+---
 
-FastAPI API + Next.js App Router front end, PostgreSQL 17 in Docker / SQLite
-locally, and Alembic migrations. The home page, `/explore` and the model detail
-page are server components; search is a native GET form, so it works without
-client-side JavaScript. The API exposes `/healthz` and the `/api/models` catalogue
-(list + detail).
+## 1. Purpose and scope
 
-## 2. Directory structure
+This document explains how FORMNEXA is built today and how it should grow into a platform for complete technical projects, not just a 3D model library.
+
+It covers:
+
+- the current FastAPI/Next.js/SQLAlchemy/Alembic system and its actual behavior;
+- a proposed project-centric domain model built around **Project** and **ProjectAsset**;
+- how assets, components, versions, creators, licenses and guides relate;
+- how future PCB, firmware and manufacturing capabilities can plug in without microservices or a big-bang rewrite;
+- the current/target gaps and the proposed evolution path.
+
+It deliberately does **not** prescribe a complete migration, a new schema, or a service decomposition. The current project is small; the target should stay practical. The database and API contracts are documented separately in [`DATABASE.md`](DATABASE.md) and the API section below.
+
+---
+
+## 2. Current implementation (facts)
+
+### 2.1 Runtime and topology
+
+- **Web:** Next.js 16.4.6 App Router, React 19.3.1, TypeScript 6.0.3, Tailwind CSS 4. Server components fetch the API; client components are limited to interactive UI (mobile navigation, the 3D viewer, forms).
+- **API:** FastAPI 0.165.0, SQLAlchemy 2.1.9 (synchronous engine), Alembic 1.20.1, Python 3.11, psycopg 3.3.9 / aiosqlite 0.22.0.
+- **Database:** PostgreSQL 17 in Docker; SQLite locally. The API reads `DATABASE_URL` from the environment.
+- **Topology:** one API process (Docker runs 4 uvicorn workers) and the Next.js front end. The web app calls the API server-side with `API_BASE_URL`; the address is not exposed to the browser as `NEXT_PUBLIC_*`. There is no separate auth service, file service, queue, search service or worker in the current build.
+- **Deployment:** single-stage API Docker image, non-root `appuser`, entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then uvicorn. `docker-compose.yml` runs the API and PostgreSQL 17; the web app is run separately (currently local development). Production deployment is not performed in this environment.
+- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`. The web app has `/`, `/explore`, `/models/[slug]` and a 404 route. There are no write, upload, auth, account, community, learning or workspace routes.
+
+### 2.2 Repository map
 
 ```text
 formnexa/
 ├── apps/
 │   ├── api/
 │   │   ├── app/
-│   │   │   ├── api/             # health.py, models.py (list + detail), router group
-│   │   │   ├── core/            # config.py, middleware.py
-│   │   │   └── db/              # session.py, models.py, alembic/
-│   │   ├── tests/               # test files + conftest.py
+│   │   │   ├── api/          # health.py, models.py (list + detail)
+│   │   │   ├── core/         # config.py, middleware.py
+│   │   │   └── db/           # session.py, models.py, alembic/
+│   │   ├── tests/
 │   │   ├── alembic.ini
 │   │   └── pyproject.toml
 │   └── web/
 │       ├── app/
-│       │   ├── page.tsx              # home: hero + featured models (limit 12)
-│       │   ├── explore/page.tsx      # dynamic filtered, paginated results
-│       │   ├── models/[slug]/
-│       │   │   ├── page.tsx          # model detail (server component)
-│       │   │   ├── loading.tsx       # detail skeleton
-│       │   │   └── not-found.tsx     # shared model-not-found UI
-│       │   ├── 404/page.tsx          # 404 page used by the middleware guard
+│       │   ├── page.tsx              # home: hero + featured models
+│       │   ├── explore/page.tsx      # dynamic search/filter/pagination
+│       │   ├── models/[slug]/        # detail page, loading, not-found
+│       │   ├── 404/page.tsx
 │       │   └── layout.tsx / globals.css
-│       ├── components/
-│       │   ├── cards/model-card.tsx
-│       │   ├── pagination/pagination.tsx
-│       │   ├── viewers/model-3d-block.tsx
-│       │   ├── viewers/model-3d-preview.tsx
-│       │   ├── not-found/model-not-found.tsx
-│       │   └── ui/ ...
-│       ├── lib/
-│       │   ├── api.ts                # server-only API client + types
-│       │   ├── explore-href.ts       # URL builder preserving q/category/page
-│       │   ├── count.ts / format.ts
-│       │   └── ...
+│       ├── components/               # cards, layout, viewers, ui, pagination
+│       ├── lib/                      # api client, categories, formatting
 │       ├── middleware.ts             # /models/:slug 404 status guard
-│       ├── next.config.ts / package.json / tsconfig.json
-│       └── ...
-├── infrastructure/docker/
-│   ├── Dockerfile.api
-│   ├── entrypoint.sh
-│   └── docker-compose.yml
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DATABASE.md
-│   ├── ROADMAP.md
-│   ├── SECURITY.md
-│   ├── AUDIT_FIX_REPORT.md
-│   └── DESIGN_SYSTEM.md
+│       └── package.json / tsconfig.json
+├── infrastructure/docker/            # API image, entrypoint, compose
+├── docs/                            # architecture, database, vision, roadmap, etc.
 ├── .github/workflows/ci.yml
-├── requirements.lock.txt
-├── uv.lock
 └── README.md / REPORT.md
 ```
 
-## 3. Runtime and data flow
+### 2.3 Request and data flow
 
-1. Browser requests `/`, `/explore` or `/models/[slug]`.
-2. The Next server components fetch the API server-side with `API_BASE_URL` from
-   the runtime environment. It is not a `NEXT_PUBLIC_*` variable, so the API URL
-   is not embedded in client JavaScript and can be changed without a rebuild.
-3. `GET /api/models?q=&category=&limit=&offset=` validates the input, queries
-   SQLAlchemy and returns `count` (rows in this page), `total` (public matches),
-   `limit`, `offset`, `query`, `category` and `models` (public models only).
-   Ordering is deterministic by model id ascending. Invalid `limit` (1–500) or
-   negative `offset` → 422.
-4. `GET /api/models/{slug}` returns one public model with its metadata, a `files`
-   array (filename, format, size, created_at — no `storage_path` or `checksum`)
-   and `preview3d` (`supported_formats`, `format`, `url`). `url` is `null` until
-   a safe file-serving route exists; no fake asset is invented. A non-public or
-   unknown slug → 404, so existence is not disclosed.
-5. `/explore` reads `page` (default 1; invalid values fall back to 1), sends
-   `limit=12` and `offset=(page-1)*12`, computes `pages = ceil(total/limit)`,
-   preserves `q`/`category` in every pagination link, and shows an out-of-range
-   page ("Strana neexistuje") with a link to the last page. `/` uses
-   `limit=12` for the hero/featured preview.
-6. `/models/[slug]` calls the API detail endpoint. A 404 calls `notFound()` and
-   renders the shared 404 UI; other API errors render an `ErrorState` with a
-   retry link. A middleware pre-check on `/models/:slug` rewrites a missing model
-   to `/404` with HTTP 404, so crawlers get the real status even though this
-   Next build renders the route-segment not-found with a 200. If the API is
-   unreachable, the middleware passes through and the page shows its error state.
-7. On a fresh container, the entrypoint runs `alembic upgrade head` when
-   `RUN_MIGRATIONS=true`, then starts uvicorn with 4 workers as `appuser`.
+1. The browser requests `/`, `/explore` or `/models/[slug]`.
+2. Next.js server components call the FastAPI API server-side. Search is a native GET form on the homepage and `/explore`, so it works without client-side JavaScript.
+3. `GET /api/models?q=&category=&limit=&offset=` validates input, filters to `visibility = 'public'`, searches slug/title/description and category, counts matches, and returns one page plus `total`. Ordering is by model id ascending. Invalid `limit` (1–500) or negative `offset` returns 422.
+4. `GET /api/models/{slug}` returns one public model with metadata, a `files` array (`id`, `filename`, `format`, `size`, `created_at`) and `preview3d` (`supported_formats`, `format`, `url`). `storage_path` and `checksum` are not serialized. A missing or non-public slug returns 404, so existence is not disclosed.
+5. `/explore` reads `page` (default 1; invalid values fall back to 1), sends `limit=12` and `offset=(page-1)*12`, computes `pages = ceil(total/limit)`, preserves `q`/`category` in pagination links, and handles an out-of-range page with a link to the last page. `/` uses `limit=12` for the hero/featured preview.
+6. `/models/[slug]` calls the detail endpoint. A 404 calls `notFound()`; other API errors render an error state with a retry link. A middleware pre-check rewrites a missing model to `/404` with HTTP 404 so crawlers get a real status. If the API is unreachable, the middleware passes through and the page shows its error state.
+7. On a fresh container, the entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then starts uvicorn.
 
-## 4. API
+### 2.4 Current API
 
 | Method | Path | Behavior |
 |---|---|---|
-| GET | `/healthz` | Status/service/environment, database reachability, request id, response time |
-| GET | `/api/models` | `q` (slug/title/description, max 200), `category` (slug), `limit` (1–500, default 100), `offset` (≥0); response `count`, `total`, `limit`, `offset`, `query`, `category`, `models`. `total` is the number of matches; `count` is the page size. Invalid limit/offset → 422. |
-| GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`); 404 when missing or non-public. |
+| GET | `/healthz` | Service/environment status, database reachability, request id, response time. |
+| GET | `/api/models` | `q` (max 200; slug/title/description), `category` (max 120; slug), `limit` (1–500, default 100), `offset` (≥ 0). Returns `count` (rows in this page), `total` (public matches), `limit`, `offset`, `query`, `category`, `models`. Public only. Invalid limit/offset → 422. |
+| GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`), `created_at`, `updated_at`, `visibility`. `preview3d.url` is `null` until a safe file-serving route exists. 404 for missing/non-public. |
 
-The API is a read-only catalogue in this phase: no writes, uploads or
-authentication.
+The API is a **read-only catalogue** in this phase. There are no write, upload, authentication or authorization endpoints. No `storage_path` or `checksum` is exposed. No fake file URL is invented.
 
-## 5. Data layer
+### 2.5 Current data model
 
-Seven entities: authors, categories, licenses, models, model_files, collections,
-collection_models. The full schema and seed are in [`DATABASE.md`](DATABASE.md).
-Migration `0001_init` creates the tables, the unique `ix_categories_slug` index,
-the 5-author / 6-category / 5-license / 4-model seed and a `downgrade`.
-`model_files` is empty in the seed; `models.preview_file` may be set, but there
-is no public file route yet, so `preview3d.url` stays `null` rather than pointing
-at a guessed path.
+Seven tables: `authors`, `categories`, `licenses`, `models`, `model_files`, `collections`, `collection_models`. The full current schema, constraints, indexes, seed and migration are in [`DATABASE.md`](DATABASE.md).
 
-## 6. Docker / deployment
+Key facts:
 
-- Single-stage `Dockerfile.api` (no build stage); non-root `appuser`;
-  `ENTRYPOINT ["/usr/local/bin/formnexa-entrypoint"]`; `RUN_MIGRATIONS`;
-  uvicorn `--workers 4`; `/healthz` healthcheck.
-- `docker-compose.yml`: PostgreSQL 17-alpine, healthcheck,
-  `depends_on: service_healthy`, required `SECRET_KEY`/`POSTGRES_PASSWORD` (`:?`),
-  API published on `127.0.0.1:8000`.
-- Verified with Podman (build/run/health/data) because the local Docker daemon is
-  not usable; compose config was validated with `docker compose config`.
-- The image does not contain a production secret; `.env` is ignored.
+- `models` is one row per published/catalog item. It has one `author_id`, one `category_id` (nullable), one `license_id` (nullable), a `thumbnail`, a `preview_file`, a `visibility` string (default `public`) and timestamps.
+- `model_files` is a one-to-many child of `models` (`ON DELETE CASCADE`), with `filename`, `format`, `size`, `storage_path` and `checksum`. It is empty in the seed.
+- `collections` is a model-only many-to-many collection (`collection_models` with `position`); it has no owner, visibility, description of creator ownership or UI/API. It is empty in the seed.
+- There is no `Project`, `ProjectAsset`, `ProjectVersion`, `Component`, `BuildGuide`, `Discussion` or `ProductionSpecification` table.
+- `authors` are seed entities with display name/description/profile image; there are no user accounts, credentials or sessions.
+- Migration `0001_init` creates all seven tables, indexes, foreign keys and the seed. It has a `downgrade`. There are no later migrations.
+- Seed: 5 authors, 6 categories, 5 licenses, 4 models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`); `model_files`, `collections` and `collection_models` are 0.
+- SQLite is used locally; PostgreSQL 17 in Docker. The migration uses Python-generated timestamps and explicit IDs for dialect compatibility.
 
-## 7. Frontend
+### 2.6 Current frontend
 
-- `app/page.tsx`: server component with a native `<form action="/explore" method="get">`;
-  `limit=12`, real hero/featured models and real counts/total; no fake data.
-- `app/explore/page.tsx`: `force-dynamic`, `q`/`category`/`page`, `limit=12`,
-  `offset`, `total`/`pages`, the pagination component, and empty/error/out-of-range
-  states; filters are preserved in the URL.
-- `app/models/[slug]/page.tsx`: server component using `fetchModel`; a 404
-  calls `notFound()`, any other API failure (network/5xx) sets `hasError` and
-  renders `ErrorState`, and a successful load renders the detail. It also renders
-  media, `Model3DBlock`, a files table
-  (`formatBytes`), license terms, metadata and a back link; `loading.tsx` skeleton;
-  `not-found.tsx` shared with `app/404/page.tsx`.
-- `components/viewers/model-3d-block.tsx` and `model-3d-preview.tsx`:
-  `next/dynamic` with `ssr:false`, `@google/model-viewer` for GLB/GLTF,
-  `orbit="0deg 75deg 105%"`, auto-rotate, loading/error with retry; the viewer is
-  mounted only when the block is opened and `preview3d.url` is present.
-  `load`/`error` listeners are registered in a layout effect (before any
-  asynchronous load can complete) and removed on unmount. No fake asset is
-  generated; the demo has no real GLB/GLTF file, so a real-file runtime check is
-  still outstanding.
-- `components/pagination/pagination.tsx`: previous/next, a window of pages
-  (max 7, ellipses, `aria-current="page"`), Czech labels.
-- `middleware.ts`: for `/models/:slug` it checks the API and rewrites missing
-  models to `/404` with status 404; API failures pass through.
-- `lib/api.ts`: server-only API client and types (`ModelDetail`,
-  `ModelFileData`, `Model3DPreview`, `ModelsResponse`); no storage paths.
-- Tailwind 4 with `postcss.config.mjs`, imported `globals.css`, no Google Fonts;
-  flat ESLint; TypeScript strict.
+- `/` is a server component with a native GET search form, a hero, featured models, category cards and feature cards. It shows real data only; no fake counts.
+- `/explore` is dynamic, reads `q`/`category`/`page`, calls the API with `limit=12`, renders a responsive card grid, pagination, empty/out-of-range/error states and preserves filters in the URL.
+- `/models/[slug]` is a server component: media, the 3D block, title/description/category/author/license, a files table, license terms, metadata and a back link. It has a loading skeleton and shared not-found UI.
+- `components/viewers/model-3d-block.tsx` / `model-3d-preview.tsx` use `@google/model-viewer` dynamically (`ssr:false`) when a URL exists; the demo has no real GLB/GLTF file, so the viewer is a prepared slot, not a working preview.
+- `middleware.ts` pre-checks `/models/:slug` against the API and rewrites missing models to `/404` with status 404; API failures pass through.
+- The UI is Czech-only. Seed metadata is English. Date formatting uses `Intl.DateTimeFormat("cs-CZ", ...)`; pluralization is a small helper in `lib/count.ts`. There is no i18n routing, message catalog or locale switching.
+- The design system (`docs/DESIGN_SYSTEM.md`) defines the dark technical theme, type scale, spacing, components and states. The design system is not replaced in this work.
 
-## 8. 3D preview approach
+### 2.7 CI and verification
 
-- `@google/model-viewer` (a custom element) rather than three.js/react-three-fiber:
-  GLB/GLTF first, browser-native rendering, no extra React scene stack.
-- Lazy client component (`ssr:false`) so the page does not load the viewer until
-  needed; poster from the thumbnail; orbit `0deg 75deg 105°`; min/max camera orbit
-  auto; auto-rotate; loading/error states with retry.
-- No upload and no invented URLs: `preview3d.url` comes only from
-  `Model.preview_file` and is `null` while no safe file-serving route exists; the
-  UI shows a placeholder and states that the public URL will be added in a later
-  stage. The data interface is ready for real files.
-- Later: serve files from a controlled endpoint with size/type checks and
-  authorization when uploads exist (see `ROADMAP.md`).
+`.github/workflows/ci.yml` has three jobs: backend (SQLite tests + PostgreSQL 17 migration test), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-## 9. CI and verification
+At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **12 passed** in 4 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
 
-`.github/workflows/ci.yml` has backend (SQLite + PostgreSQL migration), frontend
-(`npm ci`, lint, typecheck, build, homepage checks) and Docker (image build,
-PostgreSQL 17, health, models) jobs. Dummy values only; `permissions: contents: read`.
+### 2.8 Current limits
 
-Local results: backend **57 passed, 1 skipped** (58 collected) on SQLite;
-PostgreSQL 17 migration **1 passed** with a fresh database; frontend **vitest 5
-passed**, lint/typecheck/build 0; runtime checks: API pagination/detail/404/422,
-web homepage/Explore `?q=robot`/page-2-out-of-bounds/detail/404 (real 404 status
-and copy), homepage and Explore only real seed data. GitHub Actions: the run for
-the PHASE 1.2 code commit is recorded in `REPORT.md`.
+- Read-only: no accounts, uploads, publishing, profiles, edits, deletions or file serving.
+- No real 3D files: `model_files` is empty and `preview3d.url` is `null`; the 3D viewer is a prepared slot.
+- No project versions, components/BOM, build guides, discussions or production specifications.
+- `collections` exists in the schema but is model-only, unowned, empty and not exposed by the API/UI.
+- Search covers slug/title/description and category only; no full-text ranking, filters for license/file type/creator, recommendations or facets.
+- The UI is Czech-only; there is no i18n layer.
+- The API runs migrations in each replica via the entrypoint; for multiple replicas this should become a one-shot migration job.
+- `visibility` is a free-text string with a default of `public`; there is no database check constraint restricting it to a small set. (The API only exposes `public`.)
+- Meilisearch settings exist in `config.py` but are not wired into the application; search is database-backed.
+- No production deployment, production load testing, monitoring stack or backups were performed.
 
-Note: Next 16.4.6 prints a deprecation notice that `middleware.ts` is renamed to
-`proxy.ts` in a future major. The current file is verified working; the rename is
-a follow-up cleanup, not a functional gap.
+---
 
-## 10. Known limitations
+## 3. Target architecture (proposed, not implemented)
 
-- No auth, uploads, creator profiles or publishing: the catalogue is read-only.
-  These are planned, not implemented.
-- No 3D files in the seed → the preview is a prepared placeholder, not a broken
-  viewer.
-- The middleware adds one API check per model page (correctness of the 404
-  status); it passes through when the API is unavailable.
-- `count` is the page size; `total` is the full match count; pagination is
-  implemented on the list API and `/explore`.
-- Migrations run in every API replica; for scale, use a separate one-shot job.
-- Next 16.4.6 middleware deprecation notice (future `proxy.ts`).
-- TypeScript 7.0.2 → 6.0.3 is a dev-tooling downgrade for `typescript-eslint`
-  8.74.
-- `model_files`, `collections` and `collection_models` are empty in the seed.
+### 3.1 Design principles
 
-## 11. What's next
+1. **Project is the aggregate/root.** A project is the thing users create, discover, discuss and eventually manufacture. Assets, versions, components and guides hang off it. A file is not the product.
+2. **Asset-centric, not file-centric.** A project can contain a 3D model, a PCB, firmware, a BOM, a guide, images and a production specification. Asset types are first-class; files are attachments to assets.
+3. **Optional capabilities.** A project must be valid with one 3D asset. PCB, firmware, BOM, guide and production fields are optional and revealed progressively.
+4. **Explicit, version-aware relationships.** Connections are data, not notes. Firmware points to a hardware revision; a BOM points to a PCB revision; a guide points to a project version.
+5. **Extensible without premature complexity.** Add an asset type or capability through a registry and module boundary, not a new top-level project table or a microservice.
+6. **Modular monolith.** Start with one deployable application and clear internal modules. Split into services only when a real need (isolation, scaling, team boundary, workload) justifies it.
+7. **API-first contracts.** Define public contracts and authorization before building UI. Keep public responses free of internal storage paths.
+8. **Progressive disclosure in product and architecture.** Simple projects stay simple; advanced capabilities appear when relevant.
+9. **Safe by default.** Authentication/authorization, upload validation, safe storage, rate limiting and privacy are designed in, not bolted on.
+10. **Documentation matches code.** Implemented, proposed and vision must remain visibly separate.
 
-Follow `docs/ROADMAP.md`: accounts/authentication, then community publishing
-(data model/API, uploads, authorization, safe storage), then Creator Studio and
-real 3D files. Later: AI design assistant, CAD editor, slicing/print pipeline,
-manufacturing network and payments.
+### 3.2 Modules and boundaries
+
+The target can be a **modular monolith** with these internal modules. The boundaries are domain boundaries, not a mandate for separate deployments:
+
+- **Identity & access** (future): accounts, authentication, sessions/tokens, roles, creator profiles, permissions, audit.
+- **Catalog & discovery** (current foundation, expanded): projects, assets, categories/tags, search, filters, recommendations, public visibility.
+- **Project lifecycle** (proposed): drafts, review, publishing, archiving, versions, rollbacks, permissions.
+- **Asset & media processing** (future): uploads, virus scanning, thumbnails, 3D validation/conversion, file serving, quotas.
+- **Components & BOM** (future): component catalog, project component links, structured BOM, datasheets, lifecycle/substitutes.
+- **Learning & community** (future): build guides/tutorials, discussions/Q&A, feedback, collections/bookmarks, remixes/lineage, moderation.
+- **Creator workspace** (future): drafts, published items, asset/version management, analytics, collaboration.
+- **Marketplace** (future, separate): listings, pricing, payments, payouts, licensing enforcement, disputes.
+- **Manufacturing** (future, separate): production specifications, quotes, partners, fulfillment. It should not be a core catalog module.
+
+Heavy work (media processing, 3D conversion, search indexing, virus scanning) can use an async worker/queue **when needed**. A simple background job table or a managed queue is enough at first; do not introduce a distributed message bus for a small catalog.
+
+### 3.3 Universal domain model
+
+The following is a proposed conceptual model. It is not the current schema. “Current” indicates whether a close equivalent exists now.
+
+| Entity | Purpose | Key relationships | Current? |
+|---|---|---|---|
+| **Creator** | Public identity of a person or organization that owns/publishes work. May be linked to an account later. | 1—N Projects; 1—N uploaded assets/versions; optional 1—1 account. | Partial: `authors` is a seed author label, not an account/profile. |
+| **Project** | The central entity: a complete DIY build or discoverable item, from one printed part to a full electronic/mechanical system. | 1—N Versions; 1—N Assets; 1—N Components links; 1—N Guides; 1—N Discussions; 1—N Production specs (future); N—1 Creator; N—1 default License; N—1 Category. | Partial: `models` is project-like but one asset per row and lacks versions/optional sections. |
+| **ProjectVersion** | An immutable release snapshot: version number/label, status, changelog, release date, parent/child, and the asset manifest it describes. | N—1 Project; 1—N asset manifest entries; 1—N guides/discussions/production specs tied to it. | None. |
+| **ProjectAsset** | A typed technical or media asset inside a project: 3D model, CAD, PCB, firmware, source, document, datasheet, BOM, build guide, image, video, etc. | N—1 Project; N—1 AssetType; 1—N AssetFiles; optional N—1 License override; optional current version; optional remix origin. | Partial: `models` + `model_files` cover a single model/file case, not typed assets or versions. |
+| **AssetType** | Registry of asset kinds: code, display names, accepted formats/MIME, required/optional metadata schema, preview/manufacturable flags. | 1—N ProjectAssets. | None. |
+| **AssetFile** | Binary attachment metadata: asset, purpose (primary/preview/source/build/datasheet), filename, MIME, size, SHA-256, storage key, scan status, visibility. | N—1 ProjectAsset; optional N—1 License. | Partial: `model_files` has filename/format/size/storage_path/checksum but no asset type/purpose/scan status. |
+| **Component** | Catalog entry for a physical/electronic part: manufacturer, part number, description, specs, datasheet link, lifecycle, media. | 1—N ProjectComponent links; optional N—N datasheets/assets. | None. |
+| **ProjectComponent** | Links a project/version to a component with role, quantity, unit, notes and optional substitutes. | N—1 Project/Version; N—1 Component. | None. |
+| **BuildGuide / BuildStep** | Ordered instructions for a project/version: title, tools, time, skill, safety, media, steps. | N—1 Project/Version; 1—N BuildStep. | None. |
+| **Discussion** | Comments, questions, answers, feedback/reviews on a project/version, with threading and moderation status. | N—1 Project/Version; N—1 Author/Creator; optional parent comment. | None. |
+| **License** | Canonical license terms: code/name, commercial use, modification, attribution, share-alike, source URL, compatibility metadata. | N—1 Project default; optional N—1 ProjectAsset override; referenced by marketplace/remix rules. | Partial: `licenses` has five seed rows and basic flags, but no compatibility/marketplace metadata. |
+| **Category / Tag** | Discovery taxonomy: hierarchical categories and free/structured tags. | 1—N Projects/Assets; categories can be self-referential. | Partial: `categories` is hierarchical but only seed/top-level use; no tags. |
+| **Collection / Bookmark** | A creator/user collection of projects (curated or personal), with visibility and item order. | N—1 Owner; N—M Projects. | Partial: `collections` exists but is model-only, unowned, empty, no API/UI. |
+| **ProductionSpecification** | Optional manufacturing data: process, material, quantities, tolerances, finishes, file requirements, compliance, partner constraints. | N—1 Project/Version; optional N—1 Partner/Process. | None. Deliberately separate from the core library. |
+| **Lineage / Remix** | Explicit parent/child relationship between projects, versions or assets, with license compatibility and attribution. | Self-references on Project/Version/Asset; N—1 License compatibility. | None. |
+| **Localization** | UI message catalogs and optional content translations, separate from the UI locale. | N—1 Locale/message keys; optional content translations per project field. | None. |
+
+A small project has one Creator, one Project, one ProjectVersion (or a draft plus a release), one ProjectAsset (3D model), one or two AssetFiles, one default License and one Category. A complete project adds PCB/firmware/components/guide/media/production assets and multiple versions. The same model must support both without special cases.
+
+### 3.4 Relationships and worked examples
+
+```text
+Creator 1──N Project 1──N ProjectVersion 1──N ProjectVersionAsset
+                        │                   │
+                        ├──N ProjectAsset ──N AssetFile
+                        │        └──N AssetType
+                        ├──N ProjectComponent N──1 Component
+                        ├──N BuildGuide 1──N BuildStep
+                        ├──N Discussion
+                        ├──N Project (remix parent/child)
+                        └──0..1 ProductionSpecification (future)
+
+Project 1──1 License (default)      ProjectAsset N──1 License (optional override)
+Project N──M Category/Tag
+```
+
+**Example 1 — minimal project.** “Walnut phone stand”: Creator A, one Category, CC BY license, one ProjectAsset of type `3d_model` with an STL and a 3MF file and a preview image. No PCB, firmware, BOM, guide or production spec. This is a complete, valid project.
+
+**Example 2 — smart lock.** A project contains:
+
+- a PCB asset with schematic, layout, Gerbers and a board 3D model;
+- a firmware asset with source, build configuration, target and binary, linked to hardware revision B;
+- an enclosure asset (STL/STEP) linked to the same PCB/mechanical interface;
+- a BOM, both structured and as a source file, linked to PCB revision B;
+- datasheet assets for the BLE module and the motor, linked to their component catalog entries;
+- a build guide with steps, tools, safety notes and media, tied to project version 1.2;
+- images/renders and a short video;
+- optionally, a production specification for a future manufacturing run.
+
+The viewer can move from the project to the PCB, from the PCB to the firmware/hardware revision, from the BOM to components/datasheets, and from the guide to version 1.2. Nothing forces the user to see all of it at once.
+
+**Example 3 — enclosure linked to PCB.** Both assets are in the same project and version. The enclosure carries mechanical interface metadata (mounting points, connector positions, tolerances); the PCB carries revision/compatibility metadata. If the PCB revision changes, a new project version (or an explicit compatibility check) makes the relationship visible. The platform can warn “enclosure validated for rev B; PCB is rev C” without pretending to perform full CAD/EDA analysis.
+
+**Example 4 — datasheet → component → BOM.** The component catalog entry for a BLE module has a datasheet asset. A project BOM references that component. The project page can show “datasheets for parts in this BOM” and a buyer/learner can inspect the exact part chosen, not just a generic category.
+
+**Example 5 — guide → version.** A build guide belongs to a project/version, not to a permanent global page. If the project changes, the old guide remains attached to the old version; a new guide or an update can be published for the new version. Learn content can surface the guide without detaching it from its build.
+
+### 3.5 Asset types and extensibility
+
+An **AssetType registry** is the main extension point:
+
+- stable machine code (`3d_model`, `cad`, `pcb`, `schematic`, `firmware`, `source_code`, `document`, `datasheet`, `bom`, `build_guide`, `image`, `video`, …);
+- display names/localized labels;
+- accepted MIME types/extensions and size limits;
+- required/optional metadata schema (for example, units, material, process, board revision, firmware target);
+- capabilities: previewable, manufacturable, printable, executable, source-only;
+- optional validation rules and UI hints.
+
+Type-specific data should be explicit where it is queried or validated, and flexible where it is genuinely format-specific. A practical approach is a small set of core columns plus optional type-specific tables/columns or a validated JSON metadata field, with JSON Schema validation on write. Avoid a single giant nullable “data” column and avoid an entity-attribute-value table for every attribute; both make search, integrity and UX harder.
+
+Adding a new asset type should not require a new `projects` table or a new service. It may require:
+
+1. an `AssetType` registry entry;
+2. a metadata schema and validation rules;
+3. optional type-specific storage/query support;
+4. upload/format handling and preview/manufacturing capabilities;
+5. UI/API support for the new type.
+
+PCB, firmware and manufacturing capabilities are modules that plug into `ProjectAsset` / `ProductionSpecification`; they are not separate top-level “projects” with different semantics.
+
+### 3.6 Versions and publishing
+
+A **Project** is the living thing; a **ProjectVersion** is a releasable snapshot.
+
+- Project lifecycle: draft → in review → published → archived/retired (and rejected if a review workflow exists).
+- Version lifecycle: draft → released → deprecated/archived. Released versions should be treated as immutable snapshots; edits create a new version/draft.
+- A released version includes an asset manifest: which assets, in what order/role, with the file checksums that were published. If a file is replaced, the manifest/checksum changes and the release is a new version.
+- Publishing validation should check required fields per asset type, license presence, file integrity and user permissions. It should not require optional sections.
+- Changelogs and release notes explain what changed; deprecation/rollback let a creator withdraw or point to a previous version without deleting history.
+- Soft delete/archive is preferable to hard delete for published content, subject to legal/privacy requirements. Hard delete of files/data needs an explicit policy.
+
+The exact storage of the version manifest (a join table versus nullable version links on assets) is an implementation detail. The important contract is: **a released version is a consistent, inspectable snapshot; the project can continue to evolve without rewriting history.**
+
+### 3.7 API boundaries
+
+Current endpoints are in section 2.4. The target should keep a clear, versioned API surface. Illustrative (not implemented) endpoints:
+
+- `GET /api/v1/projects` — list/filter/search projects.
+- `GET /api/v1/projects/{slug}` — project detail with optional sections/asset summaries.
+- `GET /api/v1/projects/{slug}/assets` — asset list/detail for a project/version.
+- `POST /api/v1/projects`, `PATCH /api/v1/projects/{id}`, `POST /api/v1/projects/{id}/publish` — creator workflows (authorized).
+- `GET /api/v1/project-versions`, `POST /api/v1/projects/{id}/versions` — version/publish workflow.
+- `POST /api/v1/uploads` — initiate/complete an upload with validation and a safe storage key.
+- `GET /api/v1/components`, `GET /api/v1/components/{id}` — component catalog.
+- `GET /api/v1/build-guides`, `GET /api/v1/discussions` — learning/community content.
+- `GET /api/v1/me/workspace` — creator workspace (authorized).
+
+These are illustrative, not a promised contract. Design rules:
+
+- REST/JSON is sufficient for the foreseeable future; avoid GraphQL/GraphQL-like complexity unless a concrete need appears.
+- Version the public API (`/api/v1`); keep backward compatibility during migrations.
+- Public responses must not include storage paths, internal checksums or private metadata. File access uses signed URLs or an authorized proxy.
+- Pagination, consistent error shapes, idempotency keys for uploads/publishing, and explicit 401/403/404 semantics.
+- Authorization is enforced server-side and scoped to the resource, not trusted from the client.
+- Uploads should be separate from document edits: validate, store, scan, then attach a file to an asset; never trust a client-supplied path or MIME type alone.
+
+The modular monolith can expose internal module interfaces (function/service calls) without an external network boundary. A queue/worker is justified for slow/retryable work, not for simple CRUD.
+
+### 3.8 Frontend and UX architecture
+
+- **Next.js App Router** with server components for data fetching and rendering; client components for interactive pieces (mobile nav, forms, 3D viewer, upload progress). Keep the internal API URL server-side.
+- **Explore as the discovery center**, not a maze of technical top-level sections. Categories/facets live inside discovery. Create is a unified entry point; My Workspace is personal; Community and Learn are destinations, not competing top-level catalogs.
+- **Progressive disclosure:** simple project creation first; advanced asset types, versions, components and production options behind clear affordances. A beginner should not see PCB/firmware fields unless they choose that path.
+- **Design system:** retain and develop the dark technical identity, typography, spacing, components, motion and accessibility rules in `docs/DESIGN_SYSTEM.md`. Do not copy Printables/Thingiverse/GitHub/Tinkercad.
+- **3D experience:** current `@google/model-viewer` slot is sufficient for a preview when a real file exists. A future 3D Studio is a separate creation surface, embedded/linked from a project, not a replacement for the library page.
+- **i18n:** locale-aware URLs, message catalogs, `Intl` for dates/numbers/currency, pluralization, `<html lang>`, language switcher, SEO/hreflang, RTL later. **UI language vs content language** must be separate: a user’s interface language need not equal the language of a project. Current UI is Czech-only; seed metadata is English; this is a known gap.
+- **Performance/accessibility:** server-rendered where possible, lazy 3D/heavy media, explicit loading/error/empty states, reduced-motion support, keyboard/focus/contrast targets, responsive layouts.
+- **No fake data:** empty states should say what is missing and what to do next; no placeholder counts or invented URLs.
+
+### 3.9 Data storage, search and processing
+
+- **Metadata:** PostgreSQL is the system of record for relational data (projects, assets, versions, components, users, etc.). SQLite is a local development fallback.
+- **Binary files:** object storage (or a controlled filesystem in single-node deployments) for uploaded binaries, separate from the database. Store a storage key/checksum in the database; expose signed URLs or a proxy. Never expose raw server paths. Quotas, retention and deletion policies apply.
+- **Search:** start with database search/filtering and add a dedicated index (Meilisearch is already present as config but is not wired) when the catalog/complexity justifies it. Keep the index rebuildable from source data; do not make the index the source of truth. Pagination can use offset for small catalogs and keyset/cursor for large or frequently changing ones.
+- **Processing worker:** thumbnails, image optimization, 3D validation/conversion, virus scanning, search indexing, exports. Jobs need idempotency, retries, timeouts and a dead-letter/observability story. Do not run heavy work synchronously in the request path.
+- **Caching:** CDN for public static/media; short-TTL caching for API responses where appropriate; invalidate on publish/version changes. Do not cache private/draft content incorrectly.
+- **Backups/recovery:** database backups, object-storage durability, restore drills. This is especially important once user content exists.
+
+### 3.10 Security, privacy and rights
+
+- **Authentication/authorization:** accounts and sessions/token strategy (chosen deliberately), password hashing, expiry, secure cookies/CSRF for cookie sessions, rate limiting, account protection, audit events. Authorization checks ownership/roles on every write and on private reads. No write endpoint before these controls.
+- **Uploads:** allowed MIME/content sniffing, size limits, per-user quotas, malware scanning/quarantine, safe storage, controlled serving, revocation. Never trust filenames/paths from the client.
+- **Files:** checksums, scan status, signed URLs/expiry, access control, deletion/retention. Public assets can use a CDN; private assets require authorization.
+- **Privacy:** data minimization, consent where required, export/deletion, privacy policy, regional requirements. Creator profiles and location/shipping data should be optional and purpose-limited.
+- **Rights:** license metadata per project/asset, attribution, commercial-use/modification/share-alike terms, remix compatibility, takedown/IP enforcement, marketplace licensing later. A purchase or upload should not silently grant more rights than stated.
+- **Community safety:** reporting, moderation, trust/safety, abuse/spam prevention, clear policies. This is a product and operational capability, not only a UI feature.
+- **Operations:** secrets management, dependency scanning, security headers, request IDs, structured logs, alerting, backup/restore testing. The current production guards cover secrets/CORS/password rules; they are not a substitute for auth/authorization once writes exist.
+
+### 3.11 Deployment and operations
+
+- **Modular monolith:** web app + API + (later) worker + object storage + PostgreSQL. Start with one API deployment and one worker deployment only if processing is real. Separate services per domain are not justified by the current scale.
+- **Migrations:** one-shot migration job with a lock, not `alembic upgrade head` in every replica. Additive, backward-compatible migrations first; expand/contract for breaking changes. Test on SQLite and PostgreSQL; back up before destructive changes.
+- **CI:** keep backend/frontend/Docker jobs; add checks for new API contracts, migrations (both databases), upload/authorization tests and accessibility/performance budgets as the product grows.
+- **Observability:** health/readiness, structured logs with request IDs, metrics (latency/errors/queue), traces for key flows, alerting, audit logs for security/publish/moderation events.
+- **Scaling:** cache/read replicas/object storage/CDN as needed; the domain boundaries should make it possible to isolate a hot path (e.g. media processing or search) later without rewriting the domain.
+
+### 3.12 Current vs target mapping
+
+| Current | Target | Change |
+|---|---|---|
+| `authors` (seed labels) | `creators` (+ accounts/roles later) | Profile/ownership model; accounts are a separate identity concern. |
+| `models` (one row per catalog item) | `projects` (root, optional sections) | Project can contain many asset types; sections optional. |
+| `model_files` (files per model) | `project_assets` + `asset_files` | Typed assets with purpose, type, scan status; multiple files per asset. |
+| `collections` (model-only join) | `collections` of projects (extend; owner/visibility) | Repurpose/extend; not the same as a project. |
+| `licenses` (basic flags) | Richer license model (compatibility, marketplace/remix rules) | Additive license metadata; preserve seed rows. |
+| `categories` (hierarchical seed) | Category/tag taxonomy | Keep/extend; add tags and richer facets. |
+| No versions | `project_versions` + manifests | Immutable release snapshots. |
+| No components/BOM | `components` + `project_components` + structured BOM | Catalog vs project selection vs physical build. |
+| No guides | `build_guides` + `build_steps` | Structured, versioned learning content. |
+| No discussions | `discussions` | Comments/Q&A/feedback with moderation. |
+| No production specs | `production_specifications` (optional, separate) | Manufacturing extension, not core. |
+| Read-only API | Authorized write/publish/upload APIs | Auth, validation, idempotency, file serving. |
+| Czech-only UI | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
+| 4 seed models | Backfilled seed + real creator content | Data migration/import in a later phase; not now. |
+
+### 3.13 Evolution path (proposed, not now)
+
+1. **Documentation/design only** (this pass): capture the target, current facts, gaps and decisions. No schema or code changes.
+2. **Introduce the project model additively** when a real publishing/asset use case appears: new tables/entities alongside the current ones, with the current API still working. Backfill the 4 seed models as minimal projects (one 3D asset each) if the platform needs to migrate demo data.
+3. **Dual-read/dual-write or feature flags** during the transition where needed; expose new endpoints alongside old ones; deprecate old fields rather than breaking clients immediately.
+4. **Real user data:** if/when user accounts/uploads exist, a migration plan must include backup, validation, export/import, rollback/roll-forward, downtime or dual-write, and a clear owner. The current data is only seed/demo data, so the first mapping is simple; do not assume later user data is equally simple.
+5. **Retire/reshape old entities** only after contracts are stable and telemetry shows no dependence. `models`/`model_files` can remain read-compatible for a transition period.
+
+The exact migration strategy is an open design decision (see section 7), not a recommendation to do a big-bang rewrite now.
+
+### 3.14 Non-goals / premature complexity
+
+- No microservices, service mesh, event sourcing or distributed transaction framework for a four-model catalog.
+- No separate service per asset type, no blockchain, no generic AI platform.
+- No full CAD/EDA suite now; PCB Studio is a later, much larger product.
+- No payments, marketplace or manufacturing integrations now.
+- No auth/uploads/profiles/Creator Studio/3D editor/AI in this documentation pass.
+- No database migrations or schema changes now.
+- No “build it for every future country/language/currency” speculative infrastructure; build the i18n seams that are cheap and defer the rest.
+
+### 3.15 Open questions
+
+- Exact version-manifest/asset-versioning model (join table vs nullable links vs asset versions) and how draft/published states interact.
+- Whether accounts and creators are separate from day one, and how organizations/collaboration roles work.
+- Which 3D formats and EDA/firmware integrations to support first, and how to validate them safely.
+- Content translation workflow, terminology and whether project metadata can be multi-language.
+- Licensing/remix/marketplace rules, especially commercial use, resale and share-alike.
+- AI scope, provider/model strategy, cost controls and evaluation; how to label generated content.
+- Manufacturing partner/liability/quality model and how production specs are validated.
+- Analytics/privacy boundaries and creator analytics requirements.
+- Whether collections are personal, creator-curated or both; how remix chains are displayed.
+- Migration strategy for any real user data, if the project reaches that point before a clean break.

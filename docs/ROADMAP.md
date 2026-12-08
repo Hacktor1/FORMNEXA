@@ -1,72 +1,357 @@
 # FORMNEXA — Roadmap
 
-Status legend: ✅ implemented and verified · 🟧 planned (not implemented) · ⬜ later / long-term.
+**Status legend:** ✅ implemented and verified · 🟧 planned (not implemented) · ⬜ later / long-term / directional.
+**Scope:** this roadmap is a planning document. It does not authorize implementation, and no dates are promises. Stages can overlap in discovery and research; implementation should not skip an earlier exit criterion.
 
-## Implemented
+> **Directional, not a delivery schedule.** FORNEXA is expanding from a 3D model library into a global DIY ecosystem. The stages below describe the order in which capabilities should become real, not a commitment to ship them on a particular date.
 
-- ✅ **PHASE 0 — foundation:** FastAPI API, Next.js App Router, PostgreSQL/SQLite,
-  Alembic migrations, seed data, production configuration guard, Docker/compose.
-- ✅ **PHASE 1 — library:** design system, homepage, Explore with search/category
-  filters and pagination, model cards.
-- ✅ **PHASE 1.2 — detail, 3D slot, pagination:** `/models/[slug]` detail page and
-  API endpoint, 404/error handling, file metadata (no storage paths or checksums
-  exposed), a 3D preview component for GLB/GLTF (lazy; placeholder while no files
-  exist), API pagination with `total`, Explore pagination preserving `q`/`category`,
-  and the product/architecture/database docs.
-- ✅ **PHASE 1.2.1 — audit hardening:** public API list/detail filtered to
-  `visibility="public"` (non-public slug → 404, `total`/pagination public-only),
-  model detail 404 vs. connection/API error flow, 3D `load`/`error` listener
-  lifecycle, corrected search metadata (slug/title/description + category) and
-  regression tests. Accounts, uploads and creator publishing remain planned.
+---
 
-## Next: user accounts and authentication (🟧 not implemented)
+## Current project status
 
-- Registration, login and logout.
-- Secure password storage (hashing, never plaintext), input validation, rate
-  limiting and account protection.
-- Session/token expiry and secure cookies (or a reviewed token strategy), CSRF
-  protection for cookie-based sessions.
-- Protected private API endpoints and authorization checks.
-- A user profile and linking the account to an author/creator.
-- Audit/observability for authentication events.
+**Repository state:** the implementation baseline is `efcbd3bd` (a docs-only commit on top of code commit `e59b166`). This expanded documentation pass is docs-only on top of that baseline; it does not change the implementation. The working tree was clean before this documentation pass. The final commit SHA is recorded in `REPORT.md` / the final report.
 
-Design constraints: never store plaintext passwords; use a vetted hashing
-algorithm; keep secrets out of the repo; choose server-side sessions or httpOnly
-cookies deliberately; expire sessions; validate and rate-limit login/registration.
+**What is implemented and verified**
 
-## Next: community publishing (🟧 not implemented — one of the most important parts)
+- ✅ **PHASE 0 — foundation:** FastAPI API + Next.js App Router, PostgreSQL 17 in Docker / SQLite locally, Alembic migrations, seed data, production configuration guards, Docker/compose, CI.
+- ✅ **PHASE 1 — model library:** design system, homepage, Explore with search/category filters and pagination, reusable model cards.
+- ✅ **PHASE 1.2 — model detail, 3D slot, pagination:** `/models/[slug]` detail page, API detail endpoint with 404 handling, file metadata, a prepared `@google/model-viewer` 3D slot (no real files; `preview3d.url` is `null`), `total`/`count` pagination, 404/error/empty states.
+- ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
+- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **12 passed** in 4 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
 
-Data model and API design:
+**What is not implemented**
 
-- owner (user), draft vs published state, timestamps, visibility;
-- create, edit and delete own content; authorization so users can only modify or
-  delete their own content or content explicitly granted to them;
-- uploads: images/previews and 3D files; GLB/GLTF first, other formats only if
-  safely supported;
-- file security: allowed MIME types plus content sniffing, size limits, per-user
-  and storage quotas, malware scanning/quarantine, storage outside public server
-  paths, signed URLs when serving;
-- licenses, categories and tags;
-- API: draft CRUD, publish/unpublish, upload, file listing and delete, with
-  validation and explicit error contracts;
-- UI: Creator Studio, upload flow, draft/publish states and an own dashboard.
+- Accounts, authentication, profiles, uploads, publishing, drafts, Creator Studio.
+- Real 3D files or file serving; the preview is a slot only.
+- Project versions, components/BOM, build guides, discussions, production specifications.
+- Community, Learn, a unified Create experience or My Workspace.
+- 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
+- i18n: the UI is Czech-only; seed metadata is English; there is no locale routing or catalog.
 
-## Later / long-term (⬜)
+**Current position:** **Stage 1 — Foundation & Model Library**, with the foundation and the first model-library slice implemented. Stage 1 is not complete until accounts, publishing and real 3D file serving exist. The roadmap below keeps completed work intact and marks the rest as planned.
 
-- AI design assistant, CAD editor, slicing/print pipeline, printer connection,
-  manufacturing network and payments/orders.
-- i18n (English and others), accessibility/performance audits and a real 3D
-  preview once files exist.
+---
 
-## Explicitly not in this phase
+## Stage overview
 
-Registration/login, uploads, full creator profiles, AI generation, CAD editor,
-slicer, printer connection, manufacturing network and payments/orders are future
-stages. Only the plan and the foundations are updated here.
+| # | Stage | Core outcome | Status |
+|---|---|---|---|
+| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library implemented; accounts/publishing/i18n planned |
+| 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | 🟧 planned |
+| 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | ⬜ long-term / later |
+| 4 | FORMNEXA Studio & AI | Browser-based creation and AI assistance across asset types | ⬜ long-term / later |
+| 5 | Marketplace | Creators can sell digital work with clear rights, pricing and payouts | ⬜ long-term / later |
+| 6 | Manufacturing Network | Digital projects can be quoted and manufactured through separate production partners | ⬜ long-term / later |
 
-## Language
+Stages 3–6 are explicitly later. They depend on the core loop being real: someone can create, publish, discover and understand a project before the platform sells it or manufactures it.
 
-Czech is the default user-facing language. New UI text is Czech; internal
-code/API names stay English. A full language switcher is not required yet; the
-architecture keeps translation strings separate so English and other languages
-can be added later.
+---
+
+## Stage 1 — Foundation & Model Library
+
+**Goal:** make the existing catalog trustworthy, complete enough to prove the product, and ready for creators to publish their own work — starting with 3D models, then moving toward projects.
+
+### 1.1 Completed
+
+- FastAPI API with `/healthz`, `GET /api/models` and `GET /api/models/{slug}`.
+- Read-only public catalogue with `q` (slug/title/description), `category`, `limit` and `offset`, `total`/`count`, deterministic ordering and 404 for missing/non-public models.
+- Next.js App Router: homepage, `/explore`, `/models/[slug]`, 404 handling, loading/error/empty states.
+- Design system, responsive layout, model cards, pagination, server-rendered native search form.
+- A prepared 3D preview component using `@google/model-viewer`, mounted only when a real `preview3d.url` exists.
+- Alembic migration `0001_init` with 5 authors, 6 categories, 5 licenses and 4 seed models; `model_files`, `collections` and `collection_models` are empty.
+- Production guards for secrets/database passwords/CORS; non-root Docker image; CI with backend, frontend and Docker jobs.
+- Documentation for the current architecture, schema and verification.
+
+### 1.2 Planned (🟧 not implemented)
+
+**1.2.1 Accounts and access control**
+
+- Registration, login/logout, password hashing, session/token strategy, expiry, secure cookies or a reviewed token approach.
+- Authorization: users can access and modify only what they own or are explicitly granted.
+- Rate limiting, input validation, account protection, audit events for authentication and authorization.
+- A minimal creator identity linked to an account; a full public profile belongs in Stage 2.
+- No write endpoint should exist before authentication/authorization and rate limiting.
+
+**1.2.2 Creator publishing and storage**
+
+- Draft/published states, create/edit/delete own content, explicit publish/unpublish.
+- Uploads for images/previews and 3D files; allowed formats, MIME/content validation, size quotas, per-user limits.
+- Safe storage outside public paths, checksums, malware/quarantine where appropriate, and a controlled file-serving route (signed URLs or an authorized proxy).
+- Licensing, categories/tags and clear error contracts.
+- A minimal Creator Studio/own dashboard: create a model, upload, preview, publish, see own content.
+
+**1.2.3 Real 3D previews and file serving**
+
+- Real GLB/GLTF (and additional formats only if safely supported) served through a controlled route.
+- Loading/error states, poster/thumbnail fallback, performance-conscious loading, no invented URLs.
+- File metadata and checksums exposed without internal storage paths.
+
+**1.2.4 Discovery growth**
+
+- Better search (content fields, filters, sorting) as the catalog grows.
+- Recommendations based on real signals, with explainability and no fake engagement.
+- Collections/bookmarks for users; curated collections as a distinct concept if needed.
+- Facets for license, file type, creator and other meaningful dimensions.
+
+**1.2.5 i18n foundation**
+
+- English default UI + Czech, with locale-aware URLs and message catalogs.
+- Localized dates/times, numbers and pluralization; no hard-coded Czech in new UI.
+- Content language kept separate from UI language; translation workflow for public copy.
+
+### Stage 1 exit criteria
+
+- A creator can register, upload a 3D model, publish it, and a stranger can find and open it in Explore with a working preview, correct license and attribution.
+- Public API responses contain only public content; private/draft content is inaccessible without authorization.
+- Uploads are validated, stored safely and served through a controlled route; abuse/rate-limit behavior is tested.
+- The English/Czech i18n path works for new UI, with dates/numbers/pluralization localized.
+- Relevant backend, frontend and CI checks pass; documentation reflects what exists.
+
+**Dependencies/risks:** storage and file serving before real previews; auth before writes; upload security before public sharing; i18n before a large second UI copy pass. Main risks are scope creep (building the whole ecosystem before the model loop works), upload/abuse risk and underestimating moderation.
+
+---
+
+## Stage 2 — Creator Studio & Community
+
+**Goal:** turn a publishing endpoint into a creator practice and a community around it.
+
+### 2.1 Creator Studio
+
+- A guided project creation flow: basic information first, advanced assets and options later.
+- Asset management: add, replace, reorder, preview, delete; clear errors and recovery.
+- Versions: draft changes, released versions, changelogs, rollback/deprecation.
+- Publishing workflow: draft → review (if needed) → published → archived; visibility and license controls.
+- Own dashboard: drafts, published, uploads, versions, basic analytics.
+- Collaboration: invitations/roles can come later; start with single-creator ownership.
+
+### 2.2 Creator profiles and social graph
+
+- Public creator profiles: display name, avatar, bio, links, project list, maybe verified status.
+- Following/followers, activity feeds (with privacy controls), creator discovery.
+- Respectful privacy defaults: what is public, what is private, what is shareable.
+
+### 2.3 Community features
+
+- Comments and discussions on projects/versions; questions and answers; feedback.
+- Collections and bookmarks: personal collections and curated collections.
+- Remixes/derivative projects: clear parent/child links, attribution, license compatibility, a visible remix chain.
+- Community contributions: suggestions, translations, corrections, moderate-scope submissions.
+- Notifications for relevant activity (opt-in, configurable).
+
+### 2.4 Trust, safety and moderation
+
+- Reporting, moderation queues, policies, age/content rules where relevant.
+- Abuse/spam prevention; rate limits; auditability.
+- Clear attribution and license enforcement for remixes.
+- Privacy controls and data deletion/export paths.
+
+### Stage 2 exit criteria
+
+- A creator can build a multi-asset project, version it, publish it and manage it in a workspace.
+- Community members can follow, comment/ask, collect and remix a project with visible attribution and license compatibility.
+- Moderation/reporting works, and analytics are privacy-respecting (aggregated, purpose-limited).
+- The core public experience remains fast and accessible; no feature is announced that the backend does not support.
+
+**Dependencies/risks:** depends on Stage 1 accounts/publishing. Community features increase moderation/abuse surface; remix attribution is a data-model and legal challenge, not just a UI feature. Collaboration/roles should be introduced only after the single-creator workflow is solid.
+
+---
+
+## Stage 3 — DIY Ecosystem: PCB, electronics, components, firmware, documentation
+
+**Goal:** let a project represent the full technical stack, with assets that connect to each other and to the versions they describe. This is about **representation, import and linkage**, not building a full EDA suite.
+
+### 3.1 Project assets for the ecosystem
+
+- PCB assets: schematic, layout, Gerbers/ODB++, BOM data, board 3D/mechanical data where available.
+- Firmware assets: source, build configuration, target/board, binary, tests, notes; linked to a hardware/PCB revision.
+- Component catalog: manufacturer, part number, description, datasheet link, specs, lifecycle status, substitutes.
+- Documentation: datasheets, manuals, requirements, interface notes, safety documentation.
+- Build guides: structured steps, tools, time, skill level, safety notes, media, linked components/parts.
+
+### 3.2 Components and BOM
+
+- A structured BOM tied to a project/PCB revision, with references, quantities, components and optional source BOM file.
+- Component search/data quality, lifecycle status, datasheet links and alternatives.
+- Clear separation between the catalog entry, the project's chosen part and the physical build.
+- BOM-to-firmware-to-enclosure relationships where relevant (e.g. connector/mechanical interfaces).
+
+### 3.3 Version compatibility and hardware revisions
+
+- Firmware linked to a hardware/PCB revision; BOM linked to the PCB revision; guide linked to the project version; production spec (later) linked to the version.
+- A “known-good bundle” concept: a released version where the inventoried assets are intended to work together.
+- Compatibility metadata and warnings, not necessarily full EDA validation at launch.
+- Clear handling of revisions: what changed, what is still valid, what must be re-checked.
+
+### 3.4 Import and integration
+
+- Import/integration with common tools where feasible (e.g. KiCad projects, PlatformIO/Arduino-style firmware projects), focusing on useful data extraction rather than a full IDE.
+- Clear limits: proprietary formats, incomplete exports and unsafe files are handled with explicit errors.
+- No claim of full EDA compatibility without testing.
+
+### 3.5 Learn
+
+- Electronics, PCB, firmware and practical-project education; guides linked to real projects.
+- Safety and tooling information; progressive difficulty; community knowledge sharing.
+
+### Stage 3 exit criteria
+
+- A project can contain a PCB, firmware, an enclosure, a BOM and a build guide, all linked to the same project/version.
+- The BOM resolves to components with datasheets and lifecycle data; the firmware names the hardware revision it targets; the guide names the version it applies to.
+- A simple 3D-only project still works without any PCB/firmware/BOM/guide.
+- Import/integration is tested on representative files, with explicit limits; no false claims of full EDA support.
+
+**Dependencies/risks:** depends on Stages 1–2 and the project/version model. The hard parts are file-format interoperability, component data quality, firmware security, licensing and defining what “compatible” means without a full EDA toolchain. Stage 4 (PCB Studio) is separate and much later; Stage 3 is not a promise to build one.
+
+---
+
+## Stage 4 — FORMNEXA Studio & AI
+
+**Goal:** give creators powerful creation tools inside the ecosystem — first an approachable 3D editor, then much more, with AI as an assistant rather than an autonomous author.
+
+### 4.1 FORMNEXA 3D Studio
+
+- Browser-based 3D modeling: primitives, transformations and precise dimensions, alignment, Boolean operations, parametric features, export to common 3D formats.
+- Approachable, inspired by the simplicity of Tinkercad, but with its own identity and a path toward more advanced modeling.
+- Project integration: create/edit a model in the context of a project, version it, preview it, publish it.
+- Performance: responsive viewport, sensible defaults, progressive complexity, no dependency on a powerful local machine.
+
+### 4.2 FORMNEXA PCB Studio (much later)
+
+- Schematic design, PCB layout, component libraries, BOM generation, design rule checking, manufacturing-file export.
+- This is a much larger, later-stage product with serious EDA, validation, licensing and support implications. It should not be bundled implicitly with Stage 3.
+- Early work may be import/link/export rather than a full native editor.
+
+### 4.3 AI Design Assistant
+
+- Help users understand, design, modify and document technical projects across multiple asset types, not only 3D models.
+- Use cases: explain a project/asset, suggest improvements, draft documentation/guides, translate content, generate variants, check consistency.
+- Human-in-the-loop: suggestions require review; no autonomous publishing; clear provenance and licensing for generated/remixed content.
+- Cost, latency, privacy, model routing, evaluation and failure handling are first-class concerns.
+
+### 4.4 Shared studio platform
+
+- Consistent project/asset/version handling across tools; import/export; previews; permissions; publishing.
+- Tools should feel like part of FORNEXA, not disconnected downloads.
+
+### Stage 4 exit criteria
+
+- A novice can create a basic 3D part in 3D Studio and publish it through the normal project flow.
+- The AI assistant can assist a real project with understandable, reviewable suggestions, and its limitations/licensing are clear.
+- PCB Studio is explicitly later/optional; no dependency on it for the 3D/community/ecosystem path.
+- Performance, accessibility and safety checks pass; AI outputs are not presented as verified engineering/legal advice.
+
+**Dependencies/risks:** 3D Studio depends on Stage 1/3 asset and versioning work. PCB Studio is a much larger investment and should follow a clear EDA/partnership strategy. AI introduces correctness, cost, IP and trust risks; keep it assistive and evaluate it on real tasks before expanding scope.
+
+---
+
+## Stage 5 — Marketplace
+
+**Goal:** let creators sell digital work with clear rights, fair pricing and a trustworthy purchase experience.
+
+### 5.1 Digital products
+
+- 3D models, complete projects, PCB designs, firmware/software, documentation and project bundles.
+- Clear product editions and licensing: what is included, what may be modified, sold or used commercially.
+- Bundles and project collections as a packaging concept.
+
+### 5.2 Rights, ownership and attribution
+
+- Licensing model aligned with the project/asset license data; per-product licenses where needed.
+- Ownership/attribution, remix compatibility, takedowns/IP enforcement.
+- Clear terms for buyers and creators; no ambiguity about what a purchase includes.
+
+### 5.3 Pricing, payments and payouts
+
+- Pricing in multiple currencies, localized presentation, tax/VAT/sales-tax handling.
+- Payments, checkout, receipts, refunds, disputes, chargebacks and creator payouts.
+- Fraud/abuse controls, seller verification/KYC where required, and clear fee structure.
+- Currency planning using ISO 4217 and minor units; tax/legal review before launch.
+
+### 5.4 Trust and marketplace operations
+
+- Reviews/ratings (with anti-abuse), seller verification, dispute resolution.
+- Product discovery that does not compromise the community/learning experience.
+- Analytics for creators that are privacy-respecting and actionable.
+
+### Stage 5 exit criteria
+
+- A creator can list a digital product, set a license/price, complete a sale, receive a payout and provide a buyer with the correct downloaded files/license.
+- Refund/dispute/fraud flows exist and are tested; tax/legal obligations are understood.
+- Licensing and attribution are enforced, not just displayed.
+- The marketplace is a separate, well-bounded capability; the core catalog/community experience still works without a purchase.
+
+**Dependencies/risks:** depends on Stage 2 (creators/community) and a mature licensing model. Payments/tax/legal/fraud are high-complexity domains; do not build them before the product and rights model are stable. Marketplace incentives can conflict with community sharing; the policy must be explicit.
+
+---
+
+## Stage 6 — Manufacturing Network
+
+**Goal:** connect selected digital projects to physical production through separate partners, without making the core library a factory control system.
+
+### 6.1 Manufacturing specifications
+
+- Process, material, quantities, tolerances, finishes, file requirements, packaging, compliance/quality notes.
+- Optional per project/version; a project can be complete without a production spec.
+- Clear separation from the core catalog: production data is a specialized extension, not a requirement for every asset.
+
+### 6.2 Production areas
+
+- 3D printing farms; PCB fabrication and assembly; laser cutting/engraving; CNC machining; electronics assembly; external manufacturing partners.
+- Quotes, capacity, lead times, shipping and fulfillment.
+- Partner quality/verification and clear liability/terms.
+
+### 6.3 Ordering and fulfillment
+
+- A path from project/quote to order, production, shipment and delivery, integrated with the marketplace where applicable.
+- Quality checks, returns/exchanges and traceability where feasible.
+- No printer management, CNC control or direct machine operation.
+
+### Stage 6 exit criteria
+
+- A project with a valid production specification can be quoted and ordered through a partner, with clear terms, liability and quality processes.
+- The core library/community/learning experience remains independent of manufacturing availability.
+- Manufacturing is opt-in and understandable: a user knows what is being made, by whom, at what cost and with what risk.
+
+**Dependencies/risks:** depends on Stages 3–5 (ecosystem, tools/AI, marketplace/licensing). Quality, liability, logistics, IP, partner reliability and unit economics are hard. Manufacturing should remain separate from the core library; do not let it reshape the catalog/data model prematurely. No printer/CNC control now.
+
+---
+
+## Cross-cutting workstreams
+
+These run alongside the stages, not as a separate late phase.
+
+- **Global/i18n:** English default, Czech additional, future languages; locale routing; UI vs content language; dates/time zones; currency; RTL later; accessible language switching.
+- **Security/privacy:** authentication/authorization, upload safety, safe file serving, rate limiting, secrets, audit, GDPR-style data rights, IP/licensing.
+- **Accessibility/performance:** WCAG-oriented usability, keyboard/focus/contrast, reduced motion, Core Web Vitals, 3D/studio performance budgets.
+- **Design system:** retain the dark technical identity; design tokens; reusable components; progressive disclosure; motion with purpose.
+- **Observability/analytics:** structured logs, health, metrics, traces where useful, audit trails; privacy-respecting product analytics.
+- **Legal/IP:** licensing, attribution, terms, privacy, content rights, marketplace/manufacturing liability.
+- **Data/migration:** additive migrations, backward compatibility, rollback plans, export/import, no destructive changes without a plan.
+- **Community safety:** moderation, reporting, trust/safety, abuse prevention.
+
+---
+
+## Explicitly not in this roadmap now
+
+The following are planned stages or later ambitions, **not current work**:
+
+- Authentication, registration, user profiles.
+- Uploads, publishing, drafts, Creator Studio.
+- PCB tools, firmware tooling, component/BOM features.
+- 3D Studio, PCB Studio, AI Design Assistant.
+- Marketplace, payments, pricing, payouts.
+- Manufacturing integrations, printer management, CNC control, production systems.
+- Database migrations or schema changes (this documentation pass creates none).
+- Large refactors or design-system replacement.
+
+---
+
+## Sequencing principles
+
+1. **Prove the vertical slice first.** Creation → publication → discovery → use must work for a simple 3D model before adding PCB/firmware/community/marketplace complexity.
+2. **Respect dependencies.** Auth before writes; storage before real previews; project/version model before multi-asset publishing; community before a marketplace; ecosystem before manufacturing.
+3. **No premature services.** A modular monolith with clear boundaries beats microservices invented for a four-model catalog.
+4. **Research can overlap; implementation should not skip exit criteria.** It is fine to investigate PCB Studio or AI early, but do not build a speculative platform.
+5. **Docs and code must agree.** Every stage entry should record what is implemented, what is planned and what was verified.
+6. **Security/accessibility/i18n are not Phase 8.** They shape the data model and UI from the beginning where they are cheap, and are tested before public exposure.
+7. **Directional, not promissory.** The roadmap is a decision aid, not a guarantee of dates, scope or partnerships.
