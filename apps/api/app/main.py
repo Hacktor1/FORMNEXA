@@ -1,11 +1,12 @@
-"""FastAPI application factory for FORMNEXA (PHASE 0)."""
-from fastapi import FastAPI
+"""FastAPI application factory for FORMNEXA (PHASE 1.4)."""
+from fastapi import FastAPI, Request
 
 from app.core.config import settings
 from app.core.middleware import add_middleware
 
 # Route blueprints (imported directly to avoid circular imports).
 from app.api.health import health_router  # prefix "" -> /healthz
+from app.api.auth import router as auth_router
 from app.api import api_router  # prefix "/api" -> /api/models
 
 
@@ -27,6 +28,18 @@ def create_app() -> FastAPI:
 
     # Health endpoint at the root (NOT inside the /api group).
     app.include_router(health_router)
+
+    # Authentication routes.  Public auth responses must never be cached by
+    # browsers or intermediaries; the session cookie itself is HttpOnly.
+    app.include_router(auth_router, prefix="/api/auth")
+
+    @app.middleware("http")
+    async def _no_store_auth_responses(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/auth"):
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+        return response
 
     @app.get("/", include_in_schema=False)
     async def root():

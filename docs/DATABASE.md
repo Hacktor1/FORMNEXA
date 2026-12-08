@@ -1,6 +1,6 @@
 # FORMNEXA — Database: current schema and proposed target model
 
-**Status:** current = PHASE 1.3.1 (PHASE 1.3 localization plus brand/ecosystem copy cleanup), Alembic revision `0001_init` only. No schema changes are part of PHASE 1.3.1. Proposed = project-centric target model and the PHASE 1.4 auth/ownership design for the expanded vision; **everything in section 3 and the auth design is proposed and is not in the database**. This documentation pass creates no migrations and changes no schema.
+**Status:** current = PHASE 1.4 (authentication foundation), Alembic revisions `0001_init` and `0002_auth`. The model-library schema and seed are unchanged from PHASE 1.3.1. Proposed = project-centric target model for the expanded vision; the auth/ownership parts of the old PHASE 1.4 proposal are now partially implemented in section 1.8, while project ownership, roles and permissions remain proposed.
 
 **Legend:** **Implemented** = current code/migration. **Proposed** = design concept for the future. **Vision** = long-term aspiration.
 
@@ -167,16 +167,29 @@ The Docker image runs `alembic upgrade head` before uvicorn when `RUN_MIGRATIONS
 - `GET /api/models` returns `total` (number of matches) and `count` (rows in the page), plus `limit` and `offset`; `limit` is 1–500 (default 100) and `offset` is ≥ 0. Ordering is deterministic by model id ascending. Only `visibility = 'public'` rows are returned.
 - `GET /api/models/{slug}` returns file metadata only: `filename`, `format`, `size`, `created_at`. `model_files.storage_path` and `checksum` are internal and are not serialized, so no server path leaks through the API.
 - `models.preview_file` may point at a 3D asset, but there is no public file-serving route yet. `preview3d.url` is therefore `null` in the API and the UI shows a placeholder; no guessed URL is produced.
-- There is no migration after `0001_init` yet. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
+- The catalog is migration `0001_init`; authentication adds `0002_auth`, and `0003_sessions` exposes the public `sessions` table. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
 
-### 1.7 Current verification
+### 1.7 Authentication schema (implemented, migration `0002_auth`)
+
+The auth foundation is deliberately separate from the catalog. It stores credentials, opaque sessions and single-use e-mail tokens, but no content ownership or role model.
+
+| Table | Key columns / constraints | Purpose |
+|---|---|---|
+| `users` | `id` (Integer PK), `email` String(320) unique index, `password_hash` String(255) (Argon2id), `display_name` String(120), `is_active` Boolean default true, `email_verified_at` nullable, `created_at`/`updated_at` nullable. Check constraints reject blank email/hash. | Account credentials only. `authors` remains a separate seed label. |
+| `sessions` | `id` Integer PK, `user_id` Integer FK `users.id` `ON DELETE CASCADE`, `token_hash` String(128) unique index, `csrf_token` String(128), `ip_address` String(64), `user_agent` String(512), `created_at`, `last_seen_at`, `expires_at` not null, `revoked_at`, `revoked_reason` String(32). Indexes: `ix_sessions_user_id`, unique `ix_sessions_token_hash`, `ix_sessions_user_expires`. Check constraint rejects blank token hash. | Server-side session; only the SHA-256 hash of the opaque cookie token is stored. Created as `auth_sessions` by `0002_auth` and renamed to `sessions` by `0003_sessions`. |
+| `auth_tokens` | `id` Integer PK, `user_id` Integer FK `users.id` `ON DELETE CASCADE`, `purpose` String(32) with check `('email_verification', 'password_reset')`, `token_hash` String(128) unique index, `created_at`, `expires_at` not null, `consumed_at` nullable. Indexes: `ix_auth_tokens_user_id`, unique `ix_auth_tokens_token_hash`, `ix_auth_tokens_user_purpose`. Check constraint rejects blank token hash. | Single-use verification/reset tokens; only hashes are stored. |
+| `auth_audit_events` | `id` Integer PK, `user_id` Integer FK `users.id` `ON DELETE SET NULL` nullable, `event_type` String(60) not null with non-empty check, `ip_address` String(64), `user_agent` String(512), `details` Text not null default `'{}'`, `created_at` nullable. Indexes: `ix_auth_audit_events_user_id`, `ix_auth_audit_events_type_created`, `ix_auth_audit_events_created_at`. | Append-only authentication audit trail. The application only inserts. |
+
+`down_revision` is `0001_init`; `upgrade()` creates the four tables in dependency order (`users` first) and `downgrade()` drops them in reverse order. Migration `0002_auth` is included in the test migration chain: a fresh SQLite/PostgreSQL database upgrades through both revisions, the auth tables are empty, and downgrade/base/upgrade is repeatable.
+
+### 1.8 Current verification
 
 - SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0.
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database (also run against a local `postgres:17-alpine` container).
 - `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Full backend suite: **61 passed, 1 skipped** (62 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately against PostgreSQL 17.
-- Frontend: **12 passed** in 4 test files (vitest).
+- Full backend suite: **99 passed, 1 skipped** (100 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately against PostgreSQL 17. The 33 authentication tests cover registration, login, session rotation/expiry, CSRF, single-use tokens, expiry, reset revocation and audit logging.
+- Frontend: **42 passed** in 11 test files (vitest).
 
 ---
 
@@ -191,7 +204,7 @@ The current schema is a good model catalog, but it cannot represent the expanded
 - **Build guides/steps.** There is no guide, step, tool/time/skill/safety metadata or version linkage.
 - **Discussions.** There is no comment/question/answer/thread/moderation model.
 - **Production specifications.** There is no optional manufacturing data, process/material/quantity/compliance model, kept separate from the core library.
-- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. There are no users, sessions or roles. The PHASE 1.4 proposal (users, sessions, ownership) is documented in `REPORT.md`; none of it exists in this schema.
+- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. The `users` table now exists for authentication only (section 1.7); it has no roles, content ownership, profile verification or authorization model. PHASE 1.4 project ownership remains proposed.
 - **Per-asset licensing and remix lineage.** `licenses` has basic flags only; there is no per-asset override, compatibility metadata, parent/child project or attribution chain.
 - **Tags.** Only hierarchical categories exist; there is no tag taxonomy.
 - **Owned, visible collections.** `collections` has no owner/visibility and is not exposed by the API/UI. It is not yet the target “collection of projects” entity.
@@ -204,7 +217,7 @@ This is the gap the target model in section 3 is designed to close — increment
 
 ## 3. Proposed target model (not implemented)
 
-> **No new table in this section exists in the current database.** `licenses` is an extension of an existing table and `categories` is an extension of an existing table; every other proposed entity is absent. The column lists are illustrative design proposals, not a migration or DDL. Final constraints, indexes and compatibility rules are open questions. Nothing here should be implemented until the roadmap stage that requires it is underway.
+> **No new table in this section exists in the current database.** The auth tables in section 1.7 are implemented and intentionally outside this project-centric proposal. `licenses` is an extension of an existing table and `categories` is an extension of an existing table; every other proposed entity is absent. The column lists are illustrative design proposals, not a migration or DDL. Final constraints, indexes and compatibility rules are open questions. Nothing here should be implemented until the roadmap stage that requires it is underway.
 
 ### 3.1 Core project entities
 
@@ -525,8 +538,8 @@ collections ||--o{ collection_items }o--|| projects
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test: **1 passed** with a fresh database.
 - API: `/api/models` returns 4 public models; pagination `limit=2&offset=2` returns `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Backend suite: **61 passed, 1 skipped** (62 collected) on SQLite; the skipped test is the PostgreSQL marker and passes separately.
-- Frontend: **12 passed** in 4 files.
+- Backend suite: **99 passed, 1 skipped** (100 collected) on SQLite; the skipped test is the PostgreSQL marker and passes separately.
+- Frontend: **42 passed** in 11 files.
 
 **Proposed entities:** no tests or migrations are added because none of section 3 exists. Any future schema work must include its own migrations, constraints and tests on both databases.
 

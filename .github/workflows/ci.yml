@@ -159,6 +159,7 @@ jobs:
           set -euo pipefail
           docker run -d --rm --name fnx-api --network host \
             -e APP_ENV=production \
+            -e APP_PUBLIC_URL=https://formnexa.example \
             -e SECRET_KEY=ci-0123456789abcdef0123456789abcdef \
             -e DATABASE_URL=postgresql+psycopg://formnexa:ci1234567890abcdef@127.0.0.1:5432/formnexa \
             -e CORS_ORIGINS=http://localhost:3000 \

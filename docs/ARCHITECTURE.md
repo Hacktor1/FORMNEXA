@@ -30,7 +30,7 @@ It deliberately does **not** prescribe a complete migration, a new schema, or a 
 - **Database:** PostgreSQL 17 in Docker; SQLite locally. The API reads `DATABASE_URL` from the environment.
 - **Topology:** one API process (Docker runs 4 uvicorn workers) and the Next.js front end. The web app calls the API server-side with `API_BASE_URL`; the address is not exposed to the browser as `NEXT_PUBLIC_*`. There is no separate auth service, file service, queue, search service or worker in the current build.
 - **Deployment:** single-stage API Docker image, non-root `appuser`, entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then uvicorn. `docker-compose.yml` runs the API and PostgreSQL 17; the web app is run separately (currently local development). Production deployment is not performed in this environment.
-- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`. The web app has `/`, `/explore`, `/models/[slug]` and a 404 route. There are no write, upload, auth, account, community, learning or workspace routes. The PHASE 1.4 authentication and project-ownership design is a proposal only; see `REPORT.md` — no auth routes, sessions or user tables exist.
+- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`, and the PHASE 1.4 `/api/auth/*` account routes (register, login, logout, session, password change/forgot/reset, e-mail verification). The web app still has `/`, `/explore`, `/models/[slug]` and a 404 route; there are no write, upload, ownership, community, learning or workspace routes. `users`/sessions/tokens exist for authentication only; content ownership and authorization remain proposed.
 
 ### 2.2 Repository map
 
@@ -39,8 +39,10 @@ formnexa/
 ├── apps/
 │   ├── api/
 │   │   ├── app/
-│   │   │   ├── api/          # health.py, models.py (list + detail)
-│   │   │   ├── core/         # config.py, middleware.py
+│   │   │   ├── api/          # health.py, models.py, auth.py
+│   │   │   ├── core/         # config.py, middleware.py, security.py
+│   │   │   ├── services/     # auth.py, email.py, rate_limit.py
+│   │   │   ├── schemas/      # auth.py
 │   │   │   └── db/           # session.py, models.py, alembic/
 │   │   ├── tests/
 │   │   ├── alembic.ini
@@ -79,12 +81,20 @@ formnexa/
 | GET | `/healthz` | Service/environment status, database reachability, request id, response time. |
 | GET | `/api/models` | `q` (max 200; slug/title/description), `category` (max 120; slug), `limit` (1–500, default 100), `offset` (≥ 0). Returns `count` (rows in this page), `total` (public matches), `limit`, `offset`, `query`, `category`, `models`. Public only. Invalid limit/offset → 422. |
 | GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`), `created_at`, `updated_at`, `visibility`. `preview3d.url` is `null` until a safe file-serving route exists. 404 for missing/non-public. |
+| POST | `/api/auth/register` | Create account + single-use e-mail verification token; generic response; `503` without a configured sender. |
+| POST | `/api/auth/login` | Verify credentials, rotate sessions, set opaque `HttpOnly` cookie; generic `401` for unknown/wrong password. |
+| POST | `/api/auth/logout` | Revoke current session, clear cookie; requires `X-CSRF-Token`. |
+| GET | `/api/auth/session` | Return current session/user or `authenticated: false`; slides idle expiry. |
+| POST | `/api/auth/password` | Change password with current password + CSRF; rotates session and revokes others. |
+| POST | `/api/auth/password/forgot` | Generic reset request; single-use hashed token by e-mail; `503` without a sender. |
+| POST | `/api/auth/password/reset` | Consume reset token, change password, revoke all sessions. |
+| POST | `/api/auth/email/verify` | Consume verification token and mark the account verified. |
 
-The API is a **read-only catalogue** in this phase. There are no write, upload, authentication or authorization endpoints. No `storage_path` or `checksum` is exposed. No fake file URL is invented.
+The catalog API is read-only: no write/upload/content-ownership endpoints. There are no `storage_path` or `checksum` exposures and no fake file URL. Authentication is a separate surface; its routes and invariants are documented in `docs/SECURITY.md` and `docs/DATABASE.md` §1.7.
 
 ### 2.5 Current data model
 
-Seven tables: `authors`, `categories`, `licenses`, `models`, `model_files`, `collections`, `collection_models`. The full current schema, constraints, indexes, seed and migration are in [`DATABASE.md`](DATABASE.md).
+Seven catalog tables plus four authentication tables: `authors`, `categories`, `licenses`, `models`, `model_files`, `collections`, `collection_models`, `users`, `sessions`, `auth_tokens`, `auth_audit_events`. The full current schema, constraints, indexes, seed and migration are in [`DATABASE.md`](DATABASE.md).
 
 Key facts:
 
@@ -92,8 +102,8 @@ Key facts:
 - `model_files` is a one-to-many child of `models` (`ON DELETE CASCADE`), with `filename`, `format`, `size`, `storage_path` and `checksum`. It is empty in the seed.
 - `collections` is a model-only many-to-many collection (`collection_models` with `position`); it has no owner, visibility, description of creator ownership or UI/API. It is empty in the seed.
 - There is no `Project`, `ProjectAsset`, `ProjectVersion`, `Component`, `BuildGuide`, `Discussion` or `ProductionSpecification` table.
-- `authors` are seed entities with display name/description/profile image; there are no user accounts, credentials or sessions.
-- Migration `0001_init` creates all seven tables, indexes, foreign keys and the seed. It has a `downgrade`. There are no later migrations.
+- `authors` are seed entities with display name/description/profile image; the separate `users` table holds authentication records (hashed password, unique e-mail, audit-linked account). There is no ownership link between them, so an `author_id` cannot yet be attributed to a logged-in user.
+- Migration `0001_init` creates the seven catalog tables, indexes, foreign keys and the seed and has a `downgrade`; migration `0002_auth` creates the four authentication tables, `0003_sessions` renames the public session table to `sessions`, and both have `downgrade` steps. `alembic upgrade head` is `0003_sessions`.
 - Seed: 5 authors, 6 categories, 5 licenses, 4 models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`); `model_files`, `collections` and `collection_models` are 0.
 - SQLite is used locally; PostgreSQL 17 in Docker. The migration uses Python-generated timestamps and explicit IDs for dialect compatibility.
 
@@ -111,7 +121,7 @@ Key facts:
 
 `.github/workflows/ci.yml` has three jobs: backend (SQLite tests + PostgreSQL 17 migration test), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **35 passed** in 10 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **99 passed, 1 skipped** (100 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 
@@ -147,7 +157,7 @@ At the time of writing: backend **61 passed, 1 skipped** (62 collected) on SQLit
 
 The target can be a **modular monolith** with these internal modules. The boundaries are domain boundaries, not a mandate for separate deployments:
 
-- **Identity & access** (future): accounts, authentication, sessions/tokens, roles, creator profiles, permissions, audit.
+- **Identity & access** (authentication implemented): e-mail/password accounts, hashed opaque sessions/tokens, CSRF, rate limits and audit; roles, creator profiles, permissions and authorization remain to be designed.
 - **Catalog & discovery** (current foundation, expanded): projects, assets, categories/tags, search, filters, recommendations, public visibility.
 - **Project lifecycle** (proposed): drafts, review, publishing, archiving, versions, rollbacks, permissions.
 - **Asset & media processing** (future): uploads, virus scanning, thumbnails, 3D validation/conversion, file serving, quotas.
@@ -336,6 +346,7 @@ The modular monolith can expose internal module interfaces (function/service cal
 | No guides | `build_guides` + `build_steps` | Structured, versioned learning content. |
 | No discussions | `discussions` | Comments/Q&A/feedback with moderation. |
 | No production specs | `production_specifications` (optional, separate) | Manufacturing extension, not core. |
+| No user accounts (catalog only) | `users` + `sessions`/`auth_tokens` (PHASE 1.4) | E-mail/password authentication, hashed opaque tokens, CSRF, rate limits; no ownership, roles or authorization. |
 | Read-only API | Authorized write/publish/upload APIs | Auth, validation, idempotency, file serving. |
 | English-only UI (before PHASE 1.3) | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
 | 4 seed models | Backfilled seed + real creator content | Data migration/import in a later phase; not now. |
@@ -356,8 +367,8 @@ The exact migration strategy is an open design decision (see section 7), not a r
 - No separate service per asset type, no blockchain, no generic AI platform.
 - No full CAD/EDA suite now; PCB Studio is a later, much larger product.
 - No payments, marketplace or manufacturing integrations now.
-- No auth/uploads/profiles/Creator Studio/3D editor/AI in this documentation pass.
-- No database migrations or schema changes now.
+- No content ownership/authorization, uploads/profiles/Creator Studio/3D editor/AI. Authentication is implemented (PHASE 1.4); the project model and its writes are not.
+- No project/schema changes beyond the authentication tables; ownership, publishing and file-storage models remain future work.
 - No “build it for every future country/language/currency” speculative infrastructure; build the i18n seams that are cheap and defer the rest.
 
 ### 3.15 Open questions

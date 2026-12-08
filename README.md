@@ -8,7 +8,7 @@ connect 3D models, PCB/electronics, firmware, components, documentation, build
 guides and (much later) manufacturing. The long-term vision and roadmap are in
 [`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening, the PHASE 1.3 localization pass and the PHASE 1.3.1 brand/ecosystem pass are implemented and verified. The API, migration, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented.
+**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening, the PHASE 1.3 localization pass, the PHASE 1.3.1 brand/ecosystem pass and the **PHASE 1.4 authentication foundation** are implemented and verified locally. The API, migrations, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented; PHASE 1.4 authentication is e-mail/password only, with no ownership, roles or authorization.
 
 ## What is implemented
 
@@ -24,10 +24,13 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
 - **Web (Next.js App Router + React):** `/` is a server component with a native GET form (`action="/explore" method="get"`, no JavaScript required for search). `/explore` is dynamic, accepts the same filters, renders results, a 12-per-page grid, pagination (preserving `q`/`category`), an empty state, an out-of-range page state and an API-error state. `/models/[slug]` renders a detail page with metadata, file metadata, a prepared 3D slot, loading/error/404 states; a missing/non-public slug returns HTTP 404 via the proxy. The UI shows real data only; there are no fake model counts.
 - **Localization (PHASE 1.3):** English is the default (`/`) and Czech is `/cs`; both use the same routes with a locale prefix. A shared message catalog supplies UI strings, the `<html>` language comes from the active locale, dates/numbers/file sizes use `Intl`, and Czech pluralization follows 1 / 2–4 / 5+ rules. A language switcher preserves the current page and query string. Per-page metadata emits localized titles/descriptions, canonical URLs and hreflang alternates for both locales. Canonical/hreflang URLs use `NEXT_PUBLIC_SITE_URL` or `VERCEL_URL` when set; otherwise they fall back to `http://localhost:3000`. Model content is never translated; only interface copy is localized.
 - **Data:** SQLAlchemy + Alembic. PostgreSQL 17 in Docker; SQLite locally.
-  Migration `0001_init` creates the seven entities (`authors`, `categories`,
+  Migration `0001_init` creates the seven catalog entities (`authors`, `categories`,
   `licenses`, `models`, `model_files`, `collections`, `collection_models`),
   seeds 5 authors, 6 categories, 5 licenses and 4 models, and creates a
-  unique `ix_categories_slug` index.
+  unique `ix_categories_slug` index. Migration `0002_auth` adds the four
+  authentication tables (`users`, `sessions`, `auth_tokens`,
+  `auth_audit_events`) and `0003_sessions` exposes the public `sessions`
+  table; `alembic upgrade head` is `0003_sessions`.
 - **Docker:** single-stage API image (no build stage), non-root `appuser`,
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
@@ -37,7 +40,8 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Tests/CI:** backend **61 passed, 1 skipped** (62 collected) on SQLite; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **37 passed** in 10 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the latest run for the PHASE 1.3.1 change set is recorded in `REPORT.md`. CI uses dummy values only.
+- **Authentication (PHASE 1.4):** e-mail/password registration, login/logout, a rotating opaque cookie session with sliding/absolute expiry, CSRF on cookie mutations, single-use hashed e-mail verification and password-reset tokens, Argon2id password hashing, generic error responses, password change/reset that revokes sessions, production `__Host-`/`Secure` cookies, rate limiting and audit events. The catalog remains read-only; authentication does not grant content ownership or authorization.
+- **Tests/CI:** backend **99 passed, 1 skipped** (100 collected) on SQLite, including 33 authentication tests; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **42 passed** in 11 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the latest run for this change set is recorded in `REPORT.md`. CI uses dummy values only.
 
 ## Quick start
 
@@ -87,7 +91,7 @@ Docker is not usable, and the image was verified with Podman instead.
 cd apps/api && uv run pytest -q
 ```
 
-Result in this workspace: **61 passed, 1 skipped** (62 collected). The skipped test is the PostgreSQL migration test; run it with an empty PostgreSQL URL:
+Result in this workspace: **99 passed, 1 skipped** (100 collected). The skipped test is the PostgreSQL migration test; run it with an empty PostgreSQL URL:
 
 ```bash
 cd apps/api
@@ -105,7 +109,7 @@ npm run typecheck
 npm run build
 ```
 
-Current result: **35 tests passed in 10 files**, lint 0, typecheck 0, build 0.
+Current result: **42 tests passed in 11 files**, lint 0, typecheck 0, build 0.
 
 ## API
 

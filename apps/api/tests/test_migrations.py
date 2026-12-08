@@ -1,7 +1,8 @@
 """Alembic migration tests (SQLite by default, PostgreSQL via -m postgres)."""
-from sqlalchemy import create_engine, text
+import sqlite3
 
 import pytest
+from sqlalchemy import create_engine, text
 
 
 def _counts(engine):
@@ -16,6 +17,10 @@ def _counts(engine):
                 "model_files",
                 "collections",
                 "collection_models",
+                "users",
+                "sessions",
+                "auth_tokens",
+                "auth_audit_events",
             )
         }
 
@@ -40,6 +45,10 @@ def test_fresh_sqlite_migration_from_other_working_dir(alembic_runner, tmp_path)
             "model_files": 0,
             "collections": 0,
             "collection_models": 0,
+            "users": 0,
+            "sessions": 0,
+            "auth_tokens": 0,
+            "auth_audit_events": 0,
         }
         with engine.connect() as connection:
             assert (
@@ -52,8 +61,20 @@ def test_fresh_sqlite_migration_from_other_working_dir(alembic_runner, tmp_path)
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar()
-                == "0001_init"
+                == "0003_sessions"
             )
+            for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
+                assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+            assert connection.execute(
+                text("SELECT count(*) FROM sqlite_master WHERE name = 'auth_sessions'")
+            ).scalar() == 0
+            # password_hash is mandatory for the initial e-mail/password
+            # implementation and stores only an Argon2id hash.
+            columns = {
+                row[1]: row
+                for row in connection.execute(text("PRAGMA table_info('users')")).fetchall()
+            }
+            assert columns["password_hash"][3] == 1  # notnull
             # The category slug index must exist and be unique.
             indexes = {
                 row[1]
@@ -97,7 +118,51 @@ def test_downgrade_and_reupgrade_on_sqlite(alembic_runner, tmp_path):
         engine.dispose()
 
 
-@pytest.mark.postgres
+def test_legacy_auth_sessions_table_rename_preserves_rows(alembic_runner, tmp_path):
+    db_path = tmp_path / "rename.db"
+    url = f"sqlite:///{db_path}"
+
+    upgraded = alembic_runner("upgrade", "0002_auth", database_url=url, cwd="/tmp")
+    assert upgraded.returncode == 0, upgraded.stderr
+
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO users (id, email, password_hash, display_name, is_active,
+                               created_at, updated_at)
+            VALUES (999, 'legacy@example.com', '$argon2id$legacy', 'Legacy', 1,
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO auth_sessions (
+                id, user_id, token_hash, csrf_token, ip_address, user_agent,
+                created_at, last_seen_at, expires_at, revoked_at, revoked_reason
+            )
+            VALUES (7, 999, 'legacy-session-hash', 'legacy-csrf', '127.0.0.1',
+                    'test', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z',
+                    '2027-01-01T00:00:00Z', NULL, NULL)
+            """
+        )
+        connection.commit()
+
+    head = alembic_runner("upgrade", "head", database_url=url, cwd="/tmp")
+    assert head.returncode == 0, head.stderr
+
+    with sqlite3.connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT user_id, token_hash, csrf_token FROM sessions WHERE id = 7"
+        ).fetchone()
+        assert row == (999, "legacy-session-hash", "legacy-csrf")
+        assert (
+            connection.execute(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'auth_sessions'"
+            ).fetchone()[0]
+            == 0
+        )
+
+
 def test_fresh_postgres_migration(pg_url, alembic_runner):
     """Requires an empty TEST_DATABASE_URL (CI creates it per job)."""
     result = alembic_runner("upgrade", "head", database_url=pg_url, cwd="/tmp")
@@ -106,7 +171,12 @@ def test_fresh_postgres_migration(pg_url, alembic_runner):
     engine = create_engine(pg_url)
     try:
         with engine.connect() as connection:
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0001_init"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_sessions"
+            for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
+                assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
+            assert connection.execute(
+                text("SELECT count(*) FROM information_schema.tables WHERE table_name = 'auth_sessions'")
+            ).scalar() == 0
             assert connection.execute(text("SELECT count(*) FROM models")).scalar() == 4
             assert (
                 connection.execute(

@@ -79,6 +79,27 @@ class Settings(BaseSettings):
     meilisearch_url: str = "http://localhost:7700"
     meilisearch_key: str = ""
 
+    # Public origin used in e-mail links.  Production must use https.
+    app_public_url: str = "http://localhost:3000"
+
+    # E-mail delivery.  "none" is a safe default but registration/reset
+    # then fail with 503 instead of pretending a message was sent.
+    email_mode: str = "none"  # none | console_file | smtp
+    email_outbox_path: str = "/tmp/formnexa-emails.jsonl"
+    email_from: str = "no-reply@formnexa.local"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+
+    # Session / token lifetimes (absolute and idle for sessions).
+    session_idle_minutes: int = 60
+    session_absolute_hours: int = 24 * 30
+    email_verification_ttl_hours: int = 24
+    password_reset_ttl_minutes: int = 60
+
     @field_validator("app_env")
     @classmethod
     def _validate_env(cls, value: str) -> str:
@@ -114,12 +135,68 @@ class Settings(BaseSettings):
             )
         return value
 
+    @field_validator("app_public_url")
+    @classmethod
+    def _validate_app_public_url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        parsed = urlparse(value)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("APP_PUBLIC_URL must be an absolute http(s) URL")
+        if parsed.query or parsed.fragment:
+            raise ValueError("APP_PUBLIC_URL must not contain a query or fragment")
+        if parsed.path not in {"", "/"}:
+            raise ValueError("APP_PUBLIC_URL must be an origin, not a path")
+        if parsed.username or parsed.password:
+            raise ValueError("APP_PUBLIC_URL must not contain credentials")
+        return value
+
+    @field_validator("email_mode")
+    @classmethod
+    def _validate_email_mode(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"none", "console_file", "smtp"}:
+            raise ValueError(
+                "EMAIL_MODE must be one of: none, console_file, smtp"
+            )
+        return value
+
+    @field_validator("smtp_port")
+    @classmethod
+    def _validate_smtp_port(cls, value: int) -> int:
+        if not 1 <= value <= 65535:
+            raise ValueError("SMTP_PORT must be between 1 and 65535")
+        return value
+
+    @field_validator(
+        "session_idle_minutes",
+        "session_absolute_hours",
+        "email_verification_ttl_hours",
+        "password_reset_ttl_minutes",
+    )
+    @classmethod
+    def _validate_positive_ttl(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("session/token lifetimes must be positive integers")
+        return value
+
+    @field_validator("smtp_host")
+    @classmethod
+    def _validate_smtp_host(cls, value: str) -> str:
+        value = value.strip()
+        if value and value.startswith(("http://", "https://")):
+            raise ValueError("SMTP_HOST must be a host, not a URL")
+        return value
+
     @model_validator(mode="after")
     def _validate_environment(self) -> "Settings":
         # Staging is a production-like environment: it gets the same hard
         # guards as production.  Only development/test get the ephemeral
         # secret and the local SQLite fallback.
         if self.app_env in {"production", "staging"}:
+            if not self.app_public_url.startswith("https://"):
+                raise ValueError(
+                    "APP_PUBLIC_URL must use HTTPS in production/staging"
+                )
             if not self.secret_key or self.secret_key.strip().lower() in _PLACEHOLDER_SECRETS:
                 raise ValueError(
                     "SECRET_KEY must be set to a unique value in production"

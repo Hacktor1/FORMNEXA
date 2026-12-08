@@ -1,7 +1,7 @@
 # Verification report — FORMNEXA (PHASE 0 final cleanup + PHASE 1 + PHASE 1.2 + PHASE 1.2.1 + PHASE 1.3 localization + PHASE 1.3.1 brand/ecosystem pass + docs-only vision/architecture pass)
 
 **Date:** 2026-12-08 (the PHASE 1.2 work itself is dated 2026-12-07)
-**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), the **PHASE 1.3 localization delivery** (English default + Czech `/cs`, locale routing, shared catalogs, localized metadata/canonical/hreflang, Czech pluralization, language switcher and a localized 404), the **PHASE 1.3.1 brand/ecosystem cleanup** (incorrect brand spelling, homepage/footer/meta positioning and regression tests), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; PHASE 1, PHASE 1.2, PHASE 1.2.1 and PHASE 1.3 are implemented and verified. PHASE 1.3.1 is a copy/test/docs pass with no product capability. Accounts, uploads and creator publishing remain planned (see `docs/ROADMAP.md`). The vision/architecture/database pass adds no product functionality.
+**Scope:** FORMNEXA PHASE 0 final cleanup, the first PHASE 1 delivery (design system, unified navigation, homepage, Explore discovery, model cards, production database-password guard and environment/docs consistency), the PHASE 1.2 model detail / 3D preview / pagination delivery, the PHASE 1.2.1 audit hardening (public API visibility filtering, model detail 404-vs-error flow, 3D listener lifecycle, search metadata correction and regression tests), the **PHASE 1.3 localization delivery** (English default + Czech `/cs`, locale routing, shared catalogs, localized metadata/canonical/hreflang, Czech pluralization, language switcher and a localized 404), the **PHASE 1.3.1 brand/ecosystem cleanup** (incorrect brand spelling, homepage/footer/meta positioning and regression tests), and a **documentation-only** pass that expands FORMNEXA from a 3D model library into a global DIY ecosystem. PHASE 0 is closed; PHASE 1, PHASE 1.2, PHASE 1.2.1 and PHASE 1.3 are implemented and verified. PHASE 1.3.1 is a copy/test/docs pass with no product capability. Accounts, uploads and creator publishing remain planned; the authentication foundation is implemented locally and verified by the backend suite, but is not yet committed or present in CI in this report's baseline. See the PHASE 1 section and "Not verified".
 **Status:** PHASE 0 verified by commit `5ed4288` (run 47881621814) and the earlier CI fix commit `ef178f2` (run 47867928706). PHASE 1 first delivery implemented in commit `e650955`; PHASE 1.2 implemented in commit `7a1fe9d` (model detail, 3D preview slot, pagination, 404 handling). PHASE 1.2.1 is implemented and verified: code commit `e59b166`, GitHub Actions run 47948769282 (all three jobs passed). **PHASE 1.3 is implemented and verified on GitHub:** implementation commits `b80b8b2` and `673f0a7` are on `main` at `db08892`, with a docs-only follow-up commit recording this report; the first CI run for this delivery (48036466039) failed only because its stale homepage assertion still expected the old Czech default, and the corrected check in `db08892` produced a green run 48037026830 with all three jobs passed. **PHASE 1.3.1** is implemented as a brand/copy/test/docs pass: it adds regression coverage for the canonical brand spelling and the broader DIY positioning, and it updates the roadmap/architecture/database/README/report. It changes no authentication, database or product capability; its verification and the non-implementation boundary for PHASE 1.4 are recorded below. The local Docker daemon/compose-up and production deployment are not available/performed in this environment. See the PHASE 1 section and "Not verified".
 
 ## Documentation pass — expanded FORMNEXA vision, roadmap, architecture and database model (2026-12-08)
@@ -624,4 +624,33 @@ Permission checks should be object-level and centralized: `can_read(project, use
 
 ### C.7 Explicitly not implemented
 
-This section is a design proposal only. No `users`, `projects`, `project_collaborators`, ownership columns, sessions, invites, transfer flows, authorization middleware or migrations were added. The current schema remains `0001_init` with `authors`, `categories`, `licenses`, `models`, `model_files`, `collections` and `collection_models`; `authors` is still a seed label, not an account. Public API and routing are unchanged by PHASE 1.3.1.
+This section is a design proposal only. The authentication proposal is partially implemented in the working tree: migrations `0002_auth` and `0003_sessions` add `users`, `sessions`, `auth_tokens` and `auth_audit_events`, and `app/api/auth.py` exposes the login/session/password/reset/verification flow. No content ownership, projects, collaborators, roles, authorization middleware or write endpoints exist. The catalog schema is `0001_init` plus `0002_auth`/`0003_sessions`; `authors` is still a seed label, not an account. Public API and routing are unchanged by PHASE 1.3.1.
+
+---
+
+## Part D — PHASE 1.4 authentication implementation (working tree)
+
+**Status:** implemented locally, covered by 33 backend tests (full backend suite 99 passed / 1 skipped, 100 collected). The local Docker/Postgres and production deployment checks remain outside this environment.
+
+**What was added**
+
+- Migration `0002_auth` creates `users`, `auth_sessions`, `auth_tokens` and `auth_audit_events` with hashed opaque tokens, CSRF values, expiry/revocation columns, purpose and event-type check constraints, unique indexes and the expected FK/index set. It upgrades from `0001_init`; migration `0003_sessions` renames `auth_sessions` to `sessions`; both have `downgrade` steps and the chain is repeatable.
+- `app/services/auth.py` owns the database invariants: session lookup with idle/absolute expiry and rotation, single-use token lookup/consumption, audit insertion, password verification and user-session revocation.
+- `app/api/auth.py` adds `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` and `POST /api/auth/email/verify`.
+- `app/schemas/auth.py` validates e-mail normalization, password byte length and password confirmation rules; responses never expose password hashes or raw tokens.
+- `app/services/email.py` already had a `NullEmailSender` that raises `EmailDeliveryError`; registration/reset roll back or remove the partial token and return `503` rather than pretending delivery.
+- Rate limiting and audit events are wired into the routes; the limiter is per-process and is documented as such.
+
+**Verification**
+
+- `tests/test_auth.py` (33 tests) covers generic registration/duplicate/unknown-login responses, Argon2id hashing, token hashing, session rotation/revocation, idle expiry, CSRF enforcement, single-use and expiry for verification/reset tokens, reset revocation of all sessions, other-token invalidation on reset, password-change rotation/invalidation and same-password rejection, production `__Host-`/Secure cookie flags, `503` rollback without an e-mail sender, the `429` wiring and audit-safe responses.
+- `tests/test_migrations.py` now expects revisions `0002_auth` and `0003_sessions` and asserts the four auth tables exist and are empty after a fresh upgrade.
+- Full backend suite: 99 passed, 1 skipped (100 collected) on SQLite; the skipped test is the PostgreSQL marker.
+- Docs updated: `.env.example` (public URL, session TTLs, e-mail modes/SMTP), `docs/SECURITY.md` (authentication surface, config, verification table, residual risks), `docs/DATABASE.md` (`0002_auth`/`0003_sessions` schema and updated verification counts), `docs/ROADMAP.md` (PHASE 1.4 status) and this report.
+
+**Not implemented / not verified**
+
+- No content ownership, authorization, roles, profiles, e-mail changes, account deletion/export or MFA.
+- E-mail verification is recorded but not enforced for login.
+- No shared/rate-limit backend; the app limiter is per-process.
+- Not committed, not in GitHub Actions, not exercised against PostgreSQL beyond the existing migration marker, and no production deployment was performed.

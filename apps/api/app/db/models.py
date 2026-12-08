@@ -8,7 +8,18 @@ All public attributes are plain data (no secrets, no internal paths).
 """
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.orm import relationship
 
 from app.db.session import Base  # noqa: F401  (registers the Base)
@@ -164,3 +175,132 @@ class CollectionModel(Base):
 
     collection = relationship("Collection", back_populates="models")
     model = relationship("Model", back_populates="collection_models")
+
+
+class User(Base):
+    """Account holder.  Passwords are stored only as Argon2id hashes."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("length(email) > 0", name="ck_users_email_not_blank"),
+        CheckConstraint("length(password_hash) > 0", name="ck_users_password_hash_not_blank"),
+    )
+
+    id = Column(Integer, primary_key=True)
+    email = Column(String(320), nullable=False, unique=True, index=True)
+    password_hash = Column(String(255), nullable=False)
+    display_name = Column(String(120), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True, server_default="true")
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    sessions = relationship(
+        "AuthSession", back_populates="user", cascade="all, delete-orphan"
+    )
+    auth_tokens = relationship(
+        "AuthToken", back_populates="user", cascade="all, delete-orphan"
+    )
+    audit_events = relationship("AuthAuditEvent", back_populates="user")
+
+
+class AuthSession(Base):
+    """A browser session.  Only the SHA-256 hash of the token is stored."""
+
+    __tablename__ = "sessions"
+    __table_args__ = (
+        Index("ix_sessions_user_expires", "user_id", "expires_at"),
+        CheckConstraint(
+            "length(token_hash) > 0", name="ck_sessions_token_hash_not_blank"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash = Column(String(128), nullable=False, unique=True, index=True)
+    csrf_token = Column(String(128), nullable=False, index=True)
+    ip_address = Column(String(64))
+    user_agent = Column(String(512))
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    last_seen_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_reason = Column(String(32))
+
+    user = relationship("User", back_populates="sessions")
+
+
+class AuthToken(Base):
+    """Single-use email verification / password reset token."""
+
+    __tablename__ = "auth_tokens"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('email_verification', 'password_reset')",
+            name="ck_auth_tokens_purpose",
+        ),
+        Index("ix_auth_tokens_user_purpose", "user_id", "purpose"),
+        CheckConstraint(
+            "length(token_hash) > 0", name="ck_auth_token_hash_not_blank"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    purpose = Column(String(32), nullable=False)
+    token_hash = Column(String(128), nullable=False, unique=True, index=True)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    consumed_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User", back_populates="auth_tokens")
+
+
+class AuthAuditEvent(Base):
+    """Append-only authentication audit trail.
+
+    Only inserts are used by the application.  Rows intentionally remain
+    after the user is deleted so that security history is not silently
+    discarded; ``user_id`` is nullable for that reason.
+    """
+
+    __tablename__ = "auth_audit_events"
+    __table_args__ = (
+        Index("ix_auth_audit_events_type_created", "event_type", "created_at"),
+        CheckConstraint(
+            "length(event_type) > 0", name="ck_auth_audit_event_type_not_blank"
+        ),
+    )
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    event_type = Column(String(60), nullable=False)
+    ip_address = Column(String(64))
+    user_agent = Column(String(512))
+    details = Column(Text, nullable=False, default="{}")
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
+
+    user = relationship("User", back_populates="audit_events")

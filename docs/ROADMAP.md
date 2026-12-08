@@ -9,7 +9,7 @@
 
 ## Current project status
 
-**Repository state:** the PHASE 1.3 localization delivery is on `main` (`b80b8b2`, `673f0a7`, `db08892`). This pass records **PHASE 1.3.1 — brand cleanup and ecosystem positioning**: corrected the incorrect brand spelling in user-facing dictionaries/header/docs, replaced the 3D-only homepage/footer/meta copy with an honest “3D models today, connected DIY ecosystem next” position, added regression tests for the brand spelling and the broader positioning, and recorded the PHASE 1.4 auth and project-ownership proposals without implementing either. The final commit SHA is recorded in `REPORT.md` / the final report. The working tree was clean before this pass.
+**Repository state:** the PHASE 1.4 authentication foundation is implemented on `main`. It adds migration `0002_auth`, the four auth tables, register/login/logout/password/reset/verify routes, opaque session cookies with CSRF, single-use hashed e-mail tokens, rate limiting, audit events and a 33-test authentication suite. The model library, seed data and all read endpoints are unchanged. Project ownership, authorization, profiles, uploads and publishing remain proposed.
 
 **What is implemented and verified**
 
@@ -19,18 +19,19 @@
 - ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
 - ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
 - ✅ **PHASE 1.3.1 — brand cleanup and ecosystem positioning:** all occurrences of the incorrect uppercase brand spelling were corrected to the canonical name; the homepage eyebrow/lead, footer description/phase/copyright and home metadata now describe the current 3D model library plus the broader DIY project ecosystem, without claiming implemented PCB/firmware/AI features. Regression tests assert the correct spelling and the broader positioning. No authentication, database or product capability was added.
-- ✅ **Current test status (local):** backend **61 passed, 1 skipped** (62 collected); frontend **37 passed** in 10 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
+- ✅ **PHASE 1.4 — authentication foundation:** migrations `0002_auth` and `0003_sessions` add `users`, `sessions`, `auth_tokens` and `auth_audit_events`; `app/api/auth.py` adds register, login, logout, session, password change/forgot/reset and e-mail verification; sessions are opaque hashed cookies with sliding/absolute expiry, CSRF on cookie mutations, rotation and one active session; reset/verification tokens are single-use and hashed; passwords are Argon2id; login/registration/reset responses are generic; rate limits and audit events are in place; 33 authentication tests pass. No content ownership, roles, profiles, uploads or write endpoints.
+- ✅ **Current test status (local):** backend **99 passed, 1 skipped** (100 collected), including 33 authentication tests; frontend **42 passed** in 11 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
 
 **What is not implemented**
 
-- Accounts, authentication, profiles, uploads, publishing, drafts, Creator Studio.
+- Content ownership, authorization, profiles, uploads, publishing, drafts, Creator Studio.
 - Real 3D files or file serving; the preview is a slot only.
 - Project versions, components/BOM, build guides, discussions, production specifications.
 - Community, Learn, a unified Create experience or My Workspace.
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model metadata and content remain in their source language.
 
-**Current position:** **Stage 1 — Foundation & Model Library**, with the foundation and the first model-library slice implemented. Stage 1 is not complete until accounts, publishing and real 3D file serving exist. The roadmap below keeps completed work intact and marks the rest as planned.
+**Current position:** **Stage 1 — Foundation & Model Library**, with the foundation, the model library and the authentication foundation implemented. Stage 1 is not complete until content ownership, publishing and real 3D file serving exist. The roadmap below keeps completed work intact and marks the rest as planned.
 
 ---
 
@@ -38,7 +39,7 @@
 
 | # | Stage | Core outcome | Status |
 |---|---|---|---|
-| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library and i18n implemented; accounts/publishing planned |
+| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library/i18n and authentication implemented; publishing planned |
 | 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | 🟧 planned |
 | 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | ⬜ long-term / later |
 | 4 | FORMNEXA Studio & AI | Browser-based creation and AI assistance across asset types | ⬜ long-term / later |

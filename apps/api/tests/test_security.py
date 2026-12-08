@@ -203,6 +203,7 @@ def test_production_accepts_sixteen_character_database_password():
     settings = Settings(
         _env_file=None,
         app_env="production",
+        app_public_url="https://formnexa.example",
         secret_key="x" * 40,
         database_url=(
             "postgresql+psycopg://formnexa:"
@@ -226,6 +227,7 @@ def test_staging_accepts_production_like_config():
     settings = Settings(
         _env_file=None,
         app_env="staging",
+        app_public_url="https://formnexa.example",
         secret_key="x" * 40,
         database_url=PROD_DB,
     )
@@ -238,6 +240,36 @@ def test_staging_does_not_generate_ephemeral_secret():
             _env_file=None,
             app_env="staging",
             secret_key="",
+            database_url=PROD_DB,
+        )
+
+
+def test_production_public_url_must_use_https():
+    with pytest.raises(ValidationError, match="HTTPS"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_url="http://formnexa.example",
+            secret_key="x" * 40,
+            database_url=PROD_DB,
+        )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://formnexa.example/api",
+        "https://user:pass@formnexa.example",
+        "https://formnexa.example/path?x=1",
+    ],
+)
+def test_public_url_must_be_bare_https_origin(url):
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_url=url,
+            secret_key="x" * 40,
             database_url=PROD_DB,
         )
 
@@ -266,6 +298,7 @@ def test_production_accepts_unique_secret_and_database_password():
     settings = Settings(
         _env_file=None,
         app_env="production",
+        app_public_url="https://formnexa.example",
         secret_key="a-unique-secret-key-" + "x" * 40,
         database_url=PROD_DB,
     )

@@ -1,8 +1,9 @@
-# Security — FORMNEXA (PHASE 0 closed · PHASE 1 Model Library)
+# Security — FORMNEXA (PHASE 1.4 — Accounts & Authentication)
 
 Scope: the FastAPI API, the Next.js web app, the Docker image and the
-configuration. This page describes the **verified baseline**; it is not a
-complete security certification. The audit report is
+configuration. This page describes the **verified baseline**, including the
+PHASE 1.4 account/authentication surface. It is not a complete security
+certification. The audit report is
 [`docs/AUDIT_FIX_REPORT.md`](AUDIT_FIX_REPORT.md) and the final run results are
 in [`REPORT.md`](../REPORT.md).
 
@@ -30,6 +31,15 @@ in [`REPORT.md`](../REPORT.md).
 | `DATABASE_URL` | Yes in production/staging | PostgreSQL only in hardened environments. The password must be non-empty, at least 16 characters, and not one of the exact `_DEFAULT_DB_PASSWORDS` set: `change-me`, `changeme`, `password`, `postgres`, `formnexa`, `change...only`, `change...ring`. SQLite is rejected. |
 | `CORS_ORIGINS` | Recommended | Comma-separated explicit origins. In production/staging it must not contain `*`. |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Optional | Positive integer. `1440` (24 hours) is the example; it is not a secret. |
+| `APP_PUBLIC_URL` | Recommended | Absolute `http`/`https` origin with no path/query/fragment; used to build e-mail links. |
+| `SESSION_IDLE_MINUTES` | Optional | Positive integer; sliding session idle limit. Default `60`. |
+| `SESSION_ABSOLUTE_HOURS` | Optional | Positive integer; maximum session lifetime regardless of activity. Default `720` (30 days). |
+| `EMAIL_MODE` | Optional | `none`, `console_file` or `smtp`; default `none`. `none` makes registration/password reset fail with `503` rather than claim delivery. |
+| `EMAIL_OUTBOX_PATH` | Optional | JSONL outbox path used by `console_file`; file is created mode `0600`. |
+| `EMAIL_FROM` | Optional | Sender address. |
+| `EMAIL_VERIFICATION_TTL_HOURS` | Optional | Positive integer; default `24`. |
+| `PASSWORD_RESET_TTL_MINUTES` | Optional | Positive integer; default `60`. |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_STARTTLS` / `SMTP_SSL` | Optional | Used only with `EMAIL_MODE=smtp`. `SMTP_HOST` must be a hostname, not a URL. SMTP credentials are secrets; keep them out of the repository and out of logs. |
 | `RUN_MIGRATIONS` | Docker/entrypoint | `true` runs `alembic upgrade head` before the server. |
 
 `.env.example` is a template. It contains no working credentials. The
@@ -53,6 +63,56 @@ the client JavaScript. Local development uses
 Compose network, override it with the service name (for example
 `http://api:8000`). The current Compose file runs the API only, so the
 `127.0.0.1` value in `.env.example` is the documented local default.
+
+## Authentication surface
+
+The PHASE 1.4 implementation is in `app/api/auth.py` and `app/services/auth.py`;
+the schema is migrations `0002_auth` and `0003_sessions` (`users`, `sessions`, `auth_tokens`,
+`auth_audit_events`). It is authentication, not authorization: there are no
+content-owner roles or permissions yet.
+
+- **Registration** returns the same generic message whether the address is new
+  or already exists. A verification token is created only for a new account.
+  If no e-mail sender is configured, the whole registration is rolled back and
+  the API returns `503`; it never reports a success it cannot deliver.
+- **Login** returns the same `401 Invalid email or password.` for an unknown
+  account and a wrong password. Unknown accounts still perform a dummy Argon2id
+  verification. A successful login revokes every other active session for the
+  user, so one account has one active session and the cookie is rotated.
+- **Cookies** are opaque 256-bit tokens. Only the SHA-256 hash is stored; the
+  raw token appears only in the `Set-Cookie` value. The cookie is `HttpOnly`,
+  `SameSite=Lax`, `Path=/`, and `Secure` in staging/production (the production
+  name is `__Host-formnexa_session`, which also requires `Secure`, `Path=/`
+  and no `Domain`). Sessions expire after `SESSION_IDLE_MINUTES` of inactivity
+  and at most `SESSION_ABSOLUTE_HOURS`; `last_seen_at` is updated on use.
+- **CSRF** is a header (`X-CSRF-Token`) checked against the session's
+  server-side CSRF value on all cookie-authenticated mutations: logout,
+  password change. Password reset and e-mail verification are single-use
+  token links and do not rely on the session cookie. A missing or wrong CSRF
+  value returns `403`.
+- **Tokens** are 256-bit URL-safe values. `auth_tokens` stores only the hash;
+  a token can be used once for its purpose, is checked for expiry, and
+  consumption is committed with the action. Reset also revokes all sessions
+  and records the audit event. E-mail verification consumes the token and
+  stamps `users.email_verified_at`.
+- **Password change** requires the current password, rejects a password equal
+  to the current one, rotates the session, and revokes the user's other
+  sessions. **Password reset** requires a valid unexpired reset token, changes
+  the password, consumes the token, and revokes all existing sessions.
+- **Rate limiting** is in-process and IP/e-mail keyed: registration
+  10 IP/h and 5 e-mail/h; login 20 IP/15 min and 10 e-mail/15 min; password
+  change 10 IP/15 min; forgot-password 20 IP/h and 5 e-mail/h; reset 20 IP/15
+  min; verification 30 IP/15 min. Exceeding a limit returns `429` with
+  `Retry-After`. This is not shared across workers/replicas; use Redis or an
+  edge limiter before multi-instance deployment.
+- **Audit** rows are inserted for registration rejection/success, login success
+  and both failure reasons, password-change success/failure, password-reset
+  request/completion and e-mail verification. They store event type, user
+  (nullable), IP, user agent and a JSON details object; no password, password
+  hash or raw token is written.
+- **Database**: passphrases are Argon2id (OWASP starting parameters), never
+  reversible in the database. Passwords are never serialized in API responses
+  and are not logged. Raw session/token hashes are not valid credentials.
 
 ## Production guards
 
@@ -91,6 +151,17 @@ allow-list; there is no separate permissive middleware path.
 | Staging with an empty key / SQLite | `Settings(app_env="staging", secret_key="", ...)` | `ValidationError`; no ephemeral key |
 | Staging with production-like values | 40-character key + `PROD_DB` | Accepted |
 | `ACCESS_TOKEN_EXPIRE_MINUTES=0` | `Settings(..., access_token_expire_minutes=0)` | `ValidationError` |
+| Session/token TTL `0` | `Settings(..., session_idle_minutes=0)` | `ValidationError` |
+| `EMAIL_MODE=invalid` | `Settings(..., email_mode="carrier-pigeon")` | `ValidationError` |
+| `SMTP_HOST=https://mail.example` | `Settings(..., email_mode="smtp", smtp_host="https://mail.example")` | `ValidationError` |
+| Auth registration/reset without e-mail sender | `POST /api/auth/register` / `/api/auth/password/forgot` | `503`; no user/token left behind |
+| Duplicate registration | Same e-mail twice | Same generic `202`; one account, one verification token |
+| Login unknown vs wrong password | Two requests | Same `401` body and detail |
+| Logout/password change without CSRF | Header omitted | `403` |
+| Token replay / expired token | Reuse or backdate `expires_at` | `400` |
+| Reset completion | Password reset | All existing sessions revoked |
+| Secure/HttpOnly/SameSite cookie | Production login | `__Host-formnexa_session`, `Secure`, `HttpOnly`, `SameSite=Lax` |
+| Exceeded auth limit | Forced limiter failure | `429` with `Retry-After` |
 | Wildcard CORS in production/staging | `CORS_ORIGINS="*"` | `ValidationError` |
 | Allowed CORS origin | `GET /api/models` with `Origin: http://localhost:3000` | `access-control-allow-origin: http://localhost:3000` |
 | Denied CORS origin | `GET /api/models` with `Origin: http://evil.example` | No `access-control-allow-origin` |
@@ -121,11 +192,20 @@ because an empty value would silently create an insecure configuration.
 
 ## Residual risks / before public exposure
 
-- **No authentication or authorization.** The API is currently a public read
-  catalogue. Do not expose write endpoints or file uploads without adding
-  authentication, authorization and rate limiting.
-- **No rate limiting or request-size limits.** Add a reverse-proxy/WAF or
-  application middleware before public internet exposure.
+- **Authentication exists; authorization does not.** `users`/`sessions` are
+  in place, but no content is owned by a user and there are no roles or
+  permissions. Keep this a read-only catalogue until ownership and
+  authorization are designed and tested. The API is not yet a public
+  write/upload surface, so do not expose upload endpoints without adding
+  authorization and file-security controls.
+- **Rate limiting is per-process.** The app limiter is in memory; multiple
+  workers/replicas each count separately. Add a shared limiter (Redis) or
+  edge/WAF throttling before public internet exposure. Request-body size
+  limits are also expected at the proxy.
+- **E-mail verification is recorded but not enforced for login.** A newly
+  registered user can sign in before clicking the verification link; there is
+  no content write yet. If enforced verification is added, make login or a
+  required action return a clear `403` and add an e-mail-change flow.
 - **No upload/file serving.** Model files are seeded as metadata only; the
   API does not serve user uploads. `thumbnail`/`preview_file` are public
   metadata references, not a file-serving route.
