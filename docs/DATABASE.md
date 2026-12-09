@@ -112,6 +112,8 @@ Empty in the seed. No owner/creator, visibility, item ordering beyond the join t
 | `description` | Text | Nullable. |
 | `owner_user_id` | Integer | Not null; FK `users.id` `ON DELETE CASCADE`; indexed. Private account owner. |
 | `creator_author_id` | BigInteger | Not null; FK `authors.id` `ON DELETE RESTRICT`; indexed. Public creator. |
+| `category_id` | BigInteger | Nullable; FK `categories.id` `ON DELETE SET NULL`; indexed. Added by `0006_project_catalog`; nullable until a creator assigns a catalog category. |
+| `license_id` | BigInteger | Nullable; FK `licenses.id` `ON DELETE SET NULL`; indexed. Added by `0006_project_catalog`; nullable until a creator assigns a catalog license. |
 | `status` | String(20) | Not null, default `'draft'`; check `IN ('draft','published')`; indexed. |
 | `visibility` | String(20) | Not null, default `'private'`; check `IN ('private','unlisted','public')`; indexed. |
 | `upstream_project_id` | BigInteger | Nullable; self-FK `projects.id` `ON DELETE RESTRICT`; indexed. Reserved for future forks/lineage; no fork writes yet. |
@@ -155,7 +157,7 @@ Empty in the seed. Many-to-many between collections and models.
 
 | Column | Type | Constraints / notes |
 |---|---|---|
-| `name` | VARCHAR(64) | Primary key; logical identity (`authors`, `projects`). |
+| `name` | VARCHAR(64) | Primary key; logical identity (`authors`, `projects`, `project_assets`). |
 | `value` | BIGINT | Not null; next explicit id for that entity. |
 
 Created by `0004_creators_projects` and seeded with the current max ids (`authors` starts at 5; `projects` starts at 0). `0005_project_assets` adds `project_assets=0`. The service allocates `max(value) + 1` and commits it with the insert, so SQLite and PostgreSQL share one allocation strategy without an auto-increment BIGINT. Legacy authors keep ids 1–5.
@@ -233,7 +235,7 @@ The Docker image runs `alembic upgrade head` before uvicorn when `RUN_MIGRATIONS
 - `models.preview_file` may point at a 3D asset, but there is no public file-serving route yet. `preview3d.url` is therefore `null` in the API and the UI shows a placeholder; no guessed URL is produced.
 - `GET /api/projects/me/{slug}/assets` returns owner metadata; `POST` requires CSRF and validates content; `PATCH`/`DELETE` require owner. `GET /api/projects/{slug}/assets` and `GET /api/assets/{id}/download|preview` are public but re-check the project's current status/visibility and return 404 when delivery is not allowed. Responses never include `storage_key` or filesystem paths.
 - Project asset bytes are not in PostgreSQL. `project_assets` stores metadata plus a random storage key; the file lives under `FORMNEXA_ASSET_STORAGE_ROOT` (default `storage/assets`, outside the web root). `FORMNEXA_ASSET_MAX_FILE_BYTES` (default 50 MiB) and `FORMNEXA_ASSET_MAX_ACCOUNT_BYTES` (default 1 GiB) enforce per-file and per-account limits. Owner deletes and project deletes clean up blobs after commit; failed uploads leave no row/blob.
-- The catalog is migration `0001_init`; authentication adds `0002_auth`, session exposure adds `0003_sessions`, `0004_creators_projects` adds the creator link, `projects` and `id_sequences`, and `0005_project_assets` adds `project_assets` and its sequence row. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
+- The catalog is migration `0001_init`; authentication adds `0002_auth`, session exposure adds `0003_sessions`, `0004_creators_projects` adds the creator link, `projects` and `id_sequences`, `0005_project_assets` adds `project_assets` and its sequence row, and `0006_project_catalog` adds nullable project category/license FKs and an `updated_at` index. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
 - `GET /api/projects` (public) applies `status = 'published'` plus `visibility IN ('public','unlisted')`; private/draft rows are excluded from listing. `GET /api/projects/{slug}` returns a published `public` or `unlisted` project (unlisted is deliberately direct-URL reachable) and returns 404 for private/draft. Owner routes such as `GET /api/projects/me/{slug}` return any project owned by the session user, including drafts/private. Owner filtering is by `owner_user_id` from the session, never a client id.
 
 ### 1.7 Authentication schema (implemented, migration `0002_auth`)
@@ -251,18 +253,18 @@ The auth foundation is deliberately separate from the catalog. It stores credent
 
 ### 1.8 Current verification
 
-- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `project_assets` 0, `users` 0, `projects` 0, `id_sequences` 3 (`authors=5`, `projects=0`, `project_assets=0`).
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `projects` 0, `project_assets` 0, `users` 0, `id_sequences` 3 (`authors=5`, `projects=0`, `project_assets=0`).
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database; the full suite (including asset tests) now also runs against PostgreSQL 17 in CI.
 - `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Full backend suite: **162 passed, 1 skipped** (163 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job with a fresh PostgreSQL 17 database. The 48 authentication/session tests, 22 creator/project ownership/isolation tests, 16 asset tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging, Argon2 lockfile paths, creator/project ownership, cross-account 404s, draft/private isolation, unlisted direct access, publish/unpublish and slug uniqueness, plus upload validation, quotas, visibility and storage cleanup.
-- Frontend: **44 passed** in 12 test files (vitest).
+- Full backend suite: **167 passed, 1 skipped** (168 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job with a fresh PostgreSQL 17 database. The 48 authentication/session tests, 27 creator/project tests, 16 asset tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging, Argon2 lockfile paths, creator/project ownership, cross-account 404s, draft/private isolation, unlisted direct access, publish/unpublish and slug uniqueness, catalog assignment/clearing, plus upload validation, quotas, visibility and storage cleanup.
+- Frontend: **71 passed** in 19 test files (vitest).
 
 ### 1.9 PHASE 1.5.1 creator/project schema and PHASE 1.5.2 project assets (implemented)
 
 `0004_creators_projects` adds the nullable `authors.slug`/`website`/`user_id` columns (unique, nullable, FK `users.id` ON DELETE CASCADE); it creates `projects` with `owner_user_id` (FK users CASCADE), `creator_author_id` (FK authors RESTRICT), status/visibility/title checks and a nullable `upstream_project_id` self-FK (RESTRICT), plus `ix_projects_status_visibility`. It creates `id_sequences` and seeds `authors=5`, `projects=0`. `0004` is reversible: the downgrade drops `projects`/`id_sequences` and rebuilds `authors` with `batch_alter_table` so SQLite can drop the columns that participate in the authors FK.
 
-`0005_project_assets` is the current head. It creates `project_assets` with the project CASCADE FK, non-empty filename/size/64-char SHA-256 and allowed asset_type/format checks, unique `storage_key`, `ix_project_assets_project_sort`, and the `project_assets=0` sequence row. Its downgrade drops the table and sequence row. The asset row stores metadata only; the file bytes live outside PostgreSQL and outside the web root.
+`0006_project_catalog` adds nullable `projects.category_id`/`license_id` FKs, indexes on them and an `updated_at` index; it is the current head and is reversible. `0005_project_assets` remains the last migration that creates `project_assets`.
 
 The schema deliberately reserves fork lineage through `upstream_project_id` but exposes no fork endpoint, attribution logic or child-project creation. There is no `creators` table: the public identity is `authors` extended with the account link, which preserves legacy authors and existing `models.author_id` references. `projects.owner_user_id` is the private owner; `creator_author_id` is the public profile. Public DTOs do not select `users.email`, `users.password_hash` or session fields.
 

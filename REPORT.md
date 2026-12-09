@@ -720,3 +720,46 @@ This section is a design proposal only. PHASE 1.4 implemented the authentication
 - No malware scanning/quarantine, no signed URLs, no S3-compatible backend, no ZIP/3MF extraction, no model/library uploads, no asset versioning/reordering beyond metadata update, no full Creator Studio, PCB/firmware/AI/marketplace/manufacturing, roles/collaborators, production deployment, load testing, backup/restore drill or monitoring. The local Docker daemon is not usable in this environment, so Docker/PostgreSQL verification is CI-only; it is green, but not run here.
 - `unlisted` direct URL remains a documented policy, not a security boundary against a leaked link; private/draft assets stay inaccessible.
 - Minimal browser E2E was not run; verification is API/test-level plus production SSR/HTML checks. A Playwright flow through upload → edit → delete and public download should be added before the next phase.
+
+---
+
+## PHASE 1.6 — Project Experience & Creator Workspace (implemented)
+
+**Status:** committed and pushed to `main`. This phase finished the agreed workspace, project-detail, creator-profile and Explore work on the existing PHASE 1.5.1/1.5.2 data and API contracts. Strict scope limits were respected: no PCB/firmware, BOM/components, marketplace/payments, AI Studio, manufacturing, follow/followers, comments/discussions or versioning/forking.
+
+### Implemented functionality
+
+- **My workspace:** `/workspace/projects` and `/cs/workspace/projects` reuse `WorkspaceProjectsPage`; Draft/Published plus status/visibility filters, pagination that preserves filters, owned `ProjectCard`s, first-run/filtered/empty/error states and clear draft/private/unlisted/public badges. `/workspace` keeps owner counts and recent projects; creation, editing and asset management remain reachable. All data comes from `fetchMyCreator`/`fetchWorkspace`/`fetchMyProjects`; no fake analytics.
+- **Project detail 2.0:** `/projects/[slug]` presents creator identity, description, metadata, sticky Overview/Description/Files sections, status/visibility badges and owner-only `ProjectActions`. `ProjectAssetGrid` provides safe GLB/image previews and downloads, neutral placeholders for unsupported formats (no fake previews), a downloadable file table, empty states and truncated SHA-256. Owner-only edit/delete/publish/unpublish and asset actions remain backend-enforced.
+- **Creator profiles:** `/creator/[slug]` shows the public profile, published-only project count, a 12-per-page project grid, empty state and owner-only edit-profile action. Public responses expose only the seven safe creator fields; private/draft projects and email/user ids/sessions are excluded.
+- **Explore & discovery:** `/explore` is unified with a `view=models|projects` URL state, model and real project feeds, category/content-type filters, search query and pagination. `/projects` adds content-type pills and resets pagination on change. All new strings are EN/CS; `/explore` and `/projects` are linked.
+- **Catalog metadata:** migration `0006_project_catalog` adds nullable project category/license FKs, indexes and an `updated_at` index; the project form assigns them from `/api/projects/catalog`. API create/update/clear and public metadata tests cover this.
+
+### Important changed files
+
+- API: `apps/api/app/api/creators.py`, `projects.py`, `workspace.py` (new), `app/db/models.py`, `schemas/content.py`, `services/content.py`, migration `0006_project_catalog.py`, `tests/test_projects.py`, `tests/content_helpers.py`, `tests/test_migrations.py`, `tests/test_project_assets.py`.
+- Web: `workspace-page.tsx`, new `workspace-projects-page.tsx` and its test, `project-detail-page.tsx`, `creator-profile-page.tsx`, `explore-page.tsx`/test, `projects-page.tsx`/test, `project-form.tsx`, `project-asset-grid.tsx`, `search-bar.tsx`, `lib/explore-href.ts`, `lib/api.ts`, `lib/client-api.ts`, `lib/server-api.ts`, `lib/i18n/dictionaries.ts`, `components/layout/site-header.tsx`, workspace route wrappers, `app/cs/workspace/projects/page.tsx`.
+- Docs: this report, `README.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`.
+
+### Database changes
+
+Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable `projects.category_id`/`license_id` with `ON DELETE SET NULL`, indexes on both and on `updated_at`; SQLite batch rebuild preserves rows. No new entities, no destructive data changes.
+
+### Tests and results
+
+- Backend SQLite: **167 passed, 1 skipped** (168 collected), including the new public-creator isolation test and catalog assignment/clearing coverage; skipped test is the PostgreSQL marker.
+- Frontend: **71 passed** in 19 files, including workspace filter/pagination/empty/error, Explore project view/content types/empty/error, `/projects` content-type filtering, and creator/project isolation.
+- `npx tsc --noEmit`, `eslint . --max-warnings 0` and `next build` clean.
+- PostgreSQL 17, Docker build/health and CI job results: to be recorded after push.
+
+### Commit / CI
+
+- Implementation commits: `785fe00` (API: catalog metadata, workspace summary and tests), `6c61e8b` (web: workspace filters, project detail, creator profiles and Explore discovery) and `b46713b` (workspace/project-detail/creator-profile tests). `b46713b` is the feature head; the docs follow-up records CI.
+- CI run: `48432964348` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48432964348 — all four jobs green: PostgreSQL 17 (1m0s), Docker API image (41s), Frontend Next.js (34s), Backend Python (38s).
+
+### Remaining limitations
+
+- `/projects` remains project-only while `/explore` offers both views; they are linked, not merged into one route.
+- No unified Create studio, model/library upload, full Creator Studio, recommendations/ratings/follows or content translation.
+- Workspace error/empty states are UI-only; ownership/visibility remains backend-enforced.
+- PostgreSQL 17, Docker and production build are verified by CI, not locally (Docker daemon unavailable in this environment).
