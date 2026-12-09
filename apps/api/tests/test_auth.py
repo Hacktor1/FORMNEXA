@@ -14,13 +14,19 @@ from app.db.models import AuthSession, AuthToken, User
 from app.db.session import SessionLocal
 from app.main import app
 from app.services.auth import ensure_aware
-from app.services.email import NullEmailSender, OutgoingEmail, get_email_sender
+from app.services.email import (
+    EmailDeliveryError,
+    NullEmailSender,
+    OutgoingEmail,
+    get_email_sender,
+)
 from app.services.rate_limit import RateLimiter, rate_limiter
 from app.core.config import Settings
-from app.core.security import hash_token
+from app.core.security import generate_token, hash_token
 
 PASSWORD = "Correct-Horse-42-Battery!"
 OTHER_PASSWORD = "Another-Strong-Passphrase-7!"
+NEW_PASSWORD = "Brand-New-Passphrase-9!"
 
 
 class FakeEmailSender:
@@ -29,6 +35,11 @@ class FakeEmailSender:
 
     def send(self, message: OutgoingEmail) -> None:
         self.messages.append(message)
+
+
+class FailingEmailSender(FakeEmailSender):
+    def send(self, message: OutgoingEmail) -> None:
+        raise EmailDeliveryError("provider unavailable")
 
 
 @pytest.fixture()
@@ -57,6 +68,12 @@ def register(client: TestClient, email: str, password: str = PASSWORD, name: str
     )
 
 
+def cookie_header(raw: str) -> dict[str, str]:
+    # TestClient's cookie jar is not used for the secondary device; a raw
+    # Cookie header makes the independent session explicit.
+    return {"Cookie": f"{_cookie_name()}={raw}"}
+
+
 def token_from(message: OutgoingEmail, path: str) -> str:
     match = re.search(rf"{re.escape(path)}\?token=([A-Za-z0-9_\-]+)", message.text)
     assert match, message.text
@@ -69,10 +86,23 @@ def login(client: TestClient, email: str, password: str = PASSWORD):
     )
 
 
-def create_user(client: TestClient, email: str | None = None):
+def create_user(
+    client: TestClient, email: str | None = None, verified: bool = True
+):
     email = email or unique_email()
     response = register(client, email)
     assert response.status_code == 202
+    if verified:
+        # Sign in is only possible after verification; use the test email
+        # outbox to complete the flow the way a real user would.
+        override = app.dependency_overrides.get(get_email_sender)
+        sender = override() if callable(override) else override
+        assert hasattr(sender, "messages")
+        token = token_from(sender.messages[-1], "/verify-email")
+        verified_response = client.post(
+            "/api/auth/email/verify", json={"token": token}
+        )
+        assert verified_response.status_code == 200
     return email, response
 
 
@@ -153,6 +183,36 @@ def test_register_fails_503_without_email_provider(client):
         assert db.scalar(select(User).where(User.email == email)) is None
 
 
+def test_production_registration_fails_with_null_email_sender(client, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    email = unique_email("prod-null")
+    response = register(client, email)
+
+    assert response.status_code == 503
+    with SessionLocal() as db:
+        assert db.scalar(select(User).where(User.email == email)) is None
+
+
+def test_register_rolls_back_when_delivery_fails_after_user_creation(
+    client, fake_email
+):
+    email = unique_email("register-fail")
+    app.dependency_overrides[get_email_sender] = lambda: FailingEmailSender()
+    try:
+        response = register(client, email)
+    finally:
+        app.dependency_overrides.pop(get_email_sender, None)
+
+    assert response.status_code == 503
+    with SessionLocal() as db:
+        assert db.scalar(select(User).where(User.email == email)) is None
+        assert db.scalar(
+            select(AuthToken).where(AuthToken.user_id.is_(None))
+        ) is None
+
+
 def test_login_success_sets_httponly_cookie_and_session_payload(client, fake_email):
     email, _ = create_user(client)
     response = login(client, email)
@@ -161,7 +221,7 @@ def test_login_success_sets_httponly_cookie_and_session_payload(client, fake_ema
     body = response.json()
     assert body["authenticated"] is True
     assert body["user"]["email"] == email
-    assert body["user"]["email_verified"] is False
+    assert body["user"]["email_verified"] is True
     assert body["csrf_token"]
 
     cookie_headers = response.headers.get_list("set-cookie")
@@ -194,9 +254,9 @@ def test_login_unknown_and_wrong_password_are_indistinguishable(client, fake_ema
     assert unknown.json()["detail"] == "Invalid email or password."
 
 
-def test_login_rotates_existing_same_user_session(client, fake_email):
+def test_login_allows_multiple_independent_sessions(client, fake_email):
     email, _ = create_user(client)
-    first = login(client, email)
+    login(client, email)
     old_cookie = client.cookies.get(_cookie_name())
     assert old_cookie
 
@@ -205,15 +265,202 @@ def test_login_rotates_existing_same_user_session(client, fake_email):
     new_cookie = client.cookies.get(_cookie_name())
     assert new_cookie and new_cookie != old_cookie
 
+    # Both devices remain authenticated; logging in again does not rotate
+    # unrelated sessions away.
+    old_client = TestClient(app)
+    old = old_client.get("/api/auth/session", headers=cookie_header(old_cookie))
+    assert old.json()["authenticated"] is True
+    assert client.get("/api/auth/session").json()["authenticated"] is True
+
     with SessionLocal() as db:
         uid = user_id(db, email)
-        # The old token is revoked; there should be exactly one active session.
-        active = [
-            row for row in sessions_for(db, uid) if row.revoked_at is None
-        ]
+        active = [row for row in sessions_for(db, uid) if row.revoked_at is None]
+        assert len(active) == 2
+
+
+def test_logout_revokes_only_current_session(client, fake_email):
+    email, _ = create_user(client)
+    login(client, email)
+    csrf = client.get("/api/auth/session").json()["csrf_token"]
+
+    other = TestClient(app)
+    assert other.post(
+        "/api/auth/login", json={"email": email, "password": PASSWORD}
+    ).status_code == 200
+
+    response = client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 204
+
+    assert client.get("/api/auth/session").json()["authenticated"] is False
+    assert other.get("/api/auth/session").json()["authenticated"] is True
+    with SessionLocal() as db:
+        uid = user_id(db, email)
+        active = [row for row in sessions_for(db, uid) if row.revoked_at is None]
         assert len(active) == 1
-        revoked = [row for row in sessions_for(db, uid) if row.revoked_at is not None]
-        assert any(row.revoked_reason == "rotation" for row in revoked)
+
+
+def test_login_rejects_unverified_account_with_verification_state(client, fake_email):
+    email = unique_email("unverified")
+    registered = register(client, email)
+    assert registered.status_code == 202
+
+    unknown = client.post(
+        "/api/auth/login",
+        json={"email": unique_email("unknown"), "password": PASSWORD},
+    )
+    unverified = login(client, email)
+    body = unverified.json()
+
+    # A wrong password or unknown account stays indistinguishable from each
+    # other; an unverified account gets a distinct non-identifying state only
+    # after the password check, with no user object or e-mail echo.
+    assert unknown.status_code == 401
+    assert unverified.status_code == 403
+    assert "verification" in body["detail"].lower()
+    assert "user" not in body
+    assert email not in unverified.text
+    assert _cookie_name() not in unverified.headers.get("set-cookie", "")
+
+    # Verifying the address then allows a session.
+    token = token_from(fake_email.messages[-1], "/verify-email")
+    assert client.post("/api/auth/email/verify", json={"token": token}).status_code == 200
+    assert login(client, email).status_code == 200
+
+
+def test_inactive_account_cannot_login_and_existing_session_is_revoked(client, fake_email):
+    email, _ = create_user(client)
+    assert login(client, email).status_code == 200
+    old_cookie = client.cookies.get(_cookie_name())
+    assert old_cookie
+
+    with SessionLocal() as db:
+        uid = user_id(db, email)
+        user = db.get(User, uid)
+        assert user is not None
+        user.is_active = False
+        db.commit()
+
+    response = login(client, email)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Invalid email or password."}
+    assert _cookie_name() not in response.headers.get("set-cookie", "")
+
+    other = TestClient(app)
+    assert other.get(
+        "/api/auth/session", headers=cookie_header(old_cookie)
+    ).json()["authenticated"] is False
+    with SessionLocal() as db:
+        uid = user_id(db, email)
+        session = sessions_for(db, uid)[0]
+        assert session.revoked_at is not None
+        assert session.revoked_reason == "inactive"
+
+
+def test_unverified_existing_session_is_revoked(client, fake_email):
+    email = unique_email("old-session")
+    register(client, email)
+    with SessionLocal() as db:
+        uid = user_id(db, email)
+        raw = generate_token()
+        session = AuthSession(
+            user_id=uid,
+            token_hash=hash_token(raw),
+            csrf_token=generate_token(),
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+        db.add(session)
+        db.commit()
+        session_id = session.id
+
+    response = client.get(
+        "/api/auth/session", headers=cookie_header(raw)
+    )
+    assert response.status_code == 200
+    assert response.json()["authenticated"] is False
+    with SessionLocal() as db:
+        row = db.get(AuthSession, session_id)
+        assert row is not None
+        assert row.revoked_reason == "unverified"
+
+
+def test_resend_invalidates_old_link_and_rate_limits(client, fake_email):
+    email = unique_email("resend")
+    register(client, email)
+    old_token = token_from(fake_email.messages[-1], "/verify-email")
+
+    first = client.post("/api/auth/email/resend", json={"email": email})
+    assert first.status_code == 202
+    new_token = token_from(fake_email.messages[-1], "/verify-email")
+    assert new_token != old_token
+
+    # The previous link is consumed by the resend, not left usable.
+    old = client.post("/api/auth/email/verify", json={"token": old_token})
+    assert old.status_code == 400
+    assert client.post("/api/auth/email/verify", json={"token": new_token}).status_code == 200
+
+    # A fresh unverified account can still request a new link, then is
+    # rate-limited per address after the allowed number of resends.
+    second = unique_email("resend-rate")
+    register(client, second)
+    for _ in range(5):
+        assert client.post("/api/auth/email/resend", json={"email": second}).status_code == 202
+    blocked = client.post("/api/auth/email/resend", json={"email": second})
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+
+
+def test_failed_resend_does_not_invalidate_existing_link(client, fake_email):
+    email = unique_email("resend-fail")
+    register(client, email)
+    old_token = token_from(fake_email.messages[-1], "/verify-email")
+
+    # Simulate a provider outage after the resend started; the old link must
+    # remain usable because the transaction is rolled back.
+    app.dependency_overrides[get_email_sender] = lambda: NullEmailSender()
+    try:
+        response = client.post("/api/auth/email/resend", json={"email": email})
+        assert response.status_code == 503
+        assert (
+            client.post("/api/auth/email/verify", json={"token": old_token}).status_code
+            == 200
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_failed_resend_rolls_back_old_token_invalidation(client, fake_email):
+    email = unique_email("resend-rollback")
+    register(client, email)
+    old_token = token_from(fake_email.messages[-1], "/verify-email")
+
+    # The route consumes the old link before sending.  If delivery fails, the
+    # rollback must restore it (not merely leave a dead new token behind).
+    app.dependency_overrides[get_email_sender] = lambda: FailingEmailSender()
+    try:
+        response = client.post("/api/auth/email/resend", json={"email": email})
+    finally:
+        app.dependency_overrides.pop(get_email_sender, None)
+
+    assert response.status_code == 503
+    with SessionLocal() as db:
+        uid = user_id(db, email)
+        assert len([row for row in tokens_for(db, uid) if row.consumed_at is None]) == 1
+    assert (
+        client.post("/api/auth/email/verify", json={"token": old_token}).status_code
+        == 200
+    )
+
+
+def test_resend_is_generic_for_verified_and_unknown_email(client, fake_email):
+    verified_email, _ = create_user(client)
+    before = len(fake_email.messages)
+
+    verified = client.post("/api/auth/email/resend", json={"email": verified_email})
+    unknown = client.post("/api/auth/email/resend", json={"email": unique_email("resend-missing")})
+
+    assert verified.status_code == unknown.status_code == 202
+    assert verified.json() == unknown.json()
+    assert len(fake_email.messages) == before
 
 
 def test_logout_revokes_session_and_clears_cookie(client, fake_email):
@@ -244,7 +491,7 @@ def test_logout_requires_csrf(client, fake_email):
 
 def test_session_cookie_is_not_raw_token_and_expires(client, fake_email):
     email, _ = create_user(client)
-    response = login(client, email)
+    login(client, email)
     raw = client.cookies.get(_cookie_name())
     assert raw
 
@@ -277,7 +524,8 @@ def test_session_idle_and_absolute_expiry_revoke(client, fake_email):
 
 
 def test_email_verify_consumes_token_and_marks_user_verified(client, fake_email):
-    email, _ = create_user(client)
+    email = unique_email("verify")
+    register(client, email)
     token = token_from(fake_email.messages[-1], "/verify-email")
 
     response = client.post("/api/auth/email/verify", json={"token": token})
@@ -438,6 +686,28 @@ def test_password_change_uses_documented_change_path(client, fake_email):
     assert login(client, email, OTHER_PASSWORD).status_code == 200
 
 
+def test_password_change_alias_requires_csrf(client, fake_email):
+    email, _ = create_user(client)
+    login(client, email)
+    csrf = client.get("/api/auth/session").json()["csrf_token"]
+
+    response = client.post(
+        "/api/auth/password/change",
+        json={"current_password": PASSWORD, "new_password": OTHER_PASSWORD},
+    )
+    assert response.status_code == 403
+    assert client.get("/api/auth/session").json()["authenticated"] is True
+    assert login(client, email, OTHER_PASSWORD).status_code == 401
+
+    # The documented alias also works with a valid token.
+    valid = client.post(
+        "/api/auth/password/change",
+        json={"current_password": PASSWORD, "new_password": OTHER_PASSWORD},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert valid.status_code == 200
+
+
 def test_register_is_rate_limited_per_email(client, fake_email):
     email = unique_email("rate-register")
     for _ in range(5):
@@ -543,6 +813,18 @@ def test_rate_limiter_blocks_after_limit():
     assert limiter.try_consume([("other", 1, 60)])[0] is True
 
 
+def test_rate_limiter_keeps_distinct_policies_for_same_key():
+    limiter = RateLimiter()
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is True
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is True
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is True
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is True
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is True
+    assert limiter.try_consume([("email:abc", 5, 900)])[0] is False
+    # A different limit/window for the same key is a separate budget.
+    assert limiter.try_consume([("email:abc", 50, 3600)])[0] is True
+
+
 def test_auth_responses_are_not_cached(client, fake_email):
     email, _ = create_user(client)
     response = login(client, email)
@@ -561,14 +843,17 @@ def test_no_tokens_or_passwords_in_logs(client, fake_email, caplog):
 
 
 def test_production_cookie_has_secure_host_prefix(client, fake_email, monkeypatch):
+    from fastapi.testclient import TestClient
+
     from app.core.config import settings
+    from app.main import app
 
     monkeypatch.setattr(settings, "app_env", "production")
     email = unique_email("prod")
-    response = register(client, email)
-    assert response.status_code == 202
-    login_response = login(client, email)
-    assert login_response.status_code == 200
+    with TestClient(app, base_url="https://testserver") as https_client:
+        create_user(https_client, email, verified=True)
+        login_response = login(https_client, email)
+        assert login_response.status_code == 200
     cookie = login_response.headers.get_list("set-cookie")[0]
     assert "__Host-formnexa_session" in cookie
     assert "Secure" in cookie
@@ -619,6 +904,19 @@ def test_rate_limit_endpoint_returns_429(client, fake_email, monkeypatch):
     assert response.headers["retry-after"] == "123"
 
 
+def test_forgot_keeps_own_budget_after_login_attempts(client, fake_email):
+    email, _ = create_user(client)
+    # Ten failed logins consume the separate login budget for this address.
+    for _ in range(10):
+        response = client.post(
+            "/api/auth/login", json={"email": email, "password": "wrong-password"}
+        )
+        assert response.status_code == 401
+    response = client.post("/api/auth/password/forgot", json={"email": email})
+    assert response.status_code == 202
+    assert "on its way" in response.json()["message"]
+
+
 def test_password_change_rejects_same_password(client, fake_email):
     email, _ = create_user(client)
     login(client, email)
@@ -648,3 +946,52 @@ def test_session_absolute_expiry_revokes_even_when_active(client, fake_email):
         session = sessions_for(db, uid)[0]
         assert session.revoked_at is not None
         assert session.revoked_reason == "expired"
+
+
+def test_password_change_revokes_all_independent_sessions(client, fake_email):
+    email, _ = create_user(client)
+    login(client, email)
+    other = TestClient(app)
+    assert other.post(
+        "/api/auth/login", json={"email": email, "password": PASSWORD}
+    ).status_code == 200
+
+    csrf = client.get("/api/auth/session").json()["csrf_token"]
+    response = client.post(
+        "/api/auth/password/change",
+        json={
+            "current_password": PASSWORD,
+            "new_password": NEW_PASSWORD,
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200
+    assert client.get("/api/auth/session").json()["authenticated"] is True
+    assert other.get("/api/auth/session").json()["authenticated"] is False
+    assert response.json()["authenticated"] is True
+    assert login(other, email, PASSWORD).status_code == 401
+    assert login(client, email, NEW_PASSWORD).status_code == 200
+
+
+def test_password_reset_revokes_all_independent_sessions(client, fake_email):
+    email = unique_email("reset-sessions")
+    register(client, email)
+    old_token = token_from(fake_email.messages[-1], "/verify-email")
+    assert client.post("/api/auth/email/verify", json={"token": old_token}).status_code == 200
+
+    client2 = TestClient(app)
+    assert client2.post(
+        "/api/auth/login", json={"email": email, "password": PASSWORD}
+    ).status_code == 200
+
+    requested = client.post("/api/auth/password/forgot", json={"email": email})
+    assert requested.status_code == 202
+    reset_token = token_from(fake_email.messages[-1], "/reset-password")
+    assert client.post(
+        "/api/auth/password/reset",
+        json={"token": reset_token, "new_password": NEW_PASSWORD},
+    ).status_code == 200
+
+    assert client.get("/api/auth/session").json()["authenticated"] is False
+    assert client2.get("/api/auth/session").json()["authenticated"] is False
+    assert login(client, email, NEW_PASSWORD).status_code == 200

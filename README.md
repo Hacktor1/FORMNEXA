@@ -40,8 +40,8 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Authentication (PHASE 1.4):** e-mail/password registration, login/logout, a rotating opaque cookie session with sliding/absolute expiry, CSRF on cookie mutations, single-use hashed e-mail verification and password-reset tokens, Argon2id password hashing, generic error responses, password change/reset that revokes sessions, production `__Host-`/`Secure` cookies, rate limiting and audit events. The catalog remains read-only; authentication does not grant content ownership or authorization.
-- **Tests/CI:** backend **99 passed, 1 skipped** (100 collected) on SQLite, including 33 authentication tests; the PostgreSQL migration test is the skipped marker and passes separately against PostgreSQL 17; frontend **42 passed** in 11 files; lint/typecheck/build 0. GitHub Actions runs backend, frontend and Docker jobs; the latest run for this change set is recorded in `REPORT.md`. CI uses dummy values only.
+- **Authentication (PHASE 1.4/1.4.3):** e-mail/password registration, login/logout, independent opaque cookie sessions with idle/absolute expiry, CSRF on cookie mutations, single-use hashed e-mail verification and password-reset tokens, Argon2id password hashing, generic error responses, login rejection of unverified accounts, password change that revokes every session and issues a fresh current session, production `__Host-`/`Secure` cookies, rate limiting and audit events. The catalog remains read-only; authentication does not grant content ownership or authorization.
+- **Tests/CI:** backend **124 passed, 1 skipped** (125 collected) on SQLite, including 48 authentication/session tests, 3 startup-configuration tests and 5 dependency-pin regressions; the PostgreSQL migration test is the skipped marker and passes separately in its own CI job against PostgreSQL 17; frontend **42 passed** in 11 files; lint/typecheck/build 0. GitHub Actions runs backend, PostgreSQL, frontend and Docker jobs; the latest run for this change set is recorded in `REPORT.md`. CI uses dummy values only.
 
 ## Quick start
 
@@ -91,7 +91,7 @@ Docker is not usable, and the image was verified with Podman instead.
 cd apps/api && uv run pytest -q
 ```
 
-Result in this workspace: **99 passed, 1 skipped** (100 collected). The skipped test is the PostgreSQL migration test; run it with an empty PostgreSQL URL:
+Result in this workspace: **124 passed, 1 skipped** (125 collected). The skipped test is the PostgreSQL migration test; run it with a reachable PostgreSQL URL:
 
 ```bash
 cd apps/api

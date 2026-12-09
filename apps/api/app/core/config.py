@@ -167,6 +167,24 @@ class Settings(BaseSettings):
             raise ValueError("SMTP_PORT must be between 1 and 65535")
         return value
 
+    @model_validator(mode="after")
+    def _validate_smtp_tls_and_host(self) -> "Settings":
+        if self.smtp_ssl and self.smtp_starttls:
+            raise ValueError(
+                "SMTP_SSL and SMTP_STARTTLS cannot both be enabled; choose one"
+            )
+        if self.email_mode == "smtp" and self.app_env in {"production", "staging"}:
+            if not self.smtp_host:
+                raise ValueError(
+                    "SMTP_HOST is required when EMAIL_MODE=smtp in production/staging"
+                )
+            if not (self.smtp_ssl or self.smtp_starttls):
+                raise ValueError(
+                    "SMTP_SSL or SMTP_STARTTLS must be enabled when "
+                    "EMAIL_MODE=smtp in production/staging"
+                )
+        return self
+
     @field_validator(
         "session_idle_minutes",
         "session_absolute_hours",
@@ -239,6 +257,31 @@ class Settings(BaseSettings):
             # Ephemeral development key: generated per process, never logged
             # or committed.  Production rejects an empty key above.
             object.__setattr__(self, "secret_key", secrets.token_urlsafe(48))
+
+
+def validate_email_startup() -> None:
+    """Fail closed before serving in production/staging.
+
+    ``EMAIL_MODE=none`` or ``console_file`` is acceptable only for local
+    development/testing.  In production/staging it would leave verification
+    and password reset unable to deliver real mail, so refuse to start rather
+    than run with a sender that silently cannot deliver.
+    """
+    if settings.app_env not in {"production", "staging"}:
+        return
+    if settings.email_mode != "smtp":
+        raise RuntimeError(
+            "EMAIL_MODE=smtp is required in production/staging; "
+            f"got {settings.email_mode!r}. Configure SMTP_HOST, SMTP_PORT and "
+            "exactly one TLS transport before starting."
+        )
+    if not settings.smtp_host:
+        raise RuntimeError("SMTP_HOST is required in production/staging")
+    if not (settings.smtp_ssl or settings.smtp_starttls):
+        raise RuntimeError(
+            "Set SMTP_SSL=true with SMTP_STARTTLS=false, or "
+            "SMTP_STARTTLS=true with SMTP_SSL=false."
+        )
 
 
 settings = Settings()

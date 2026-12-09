@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { AuthCard } from "./auth-card";
-import { AuthError } from "./auth-notice";
+import { AuthError, AuthSuccess } from "./auth-notice";
 import { AuthInput } from "./auth-input";
 import { Button } from "../ui/button";
 import { safeNextPath } from "../../lib/auth-redirect";
@@ -24,6 +24,9 @@ export function LoginForm({ locale, next }: LoginFormProps) {
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const destination = safeNextPath(
@@ -35,6 +38,8 @@ export function LoginForm({ locale, next }: LoginFormProps) {
     event.preventDefault();
     setErrors({});
     setFormError(null);
+    setVerificationRequired(false);
+    setVerificationSent(false);
 
     const nextErrors: { email?: string; password?: string } = {};
     if (!email.trim()) {
@@ -64,6 +69,12 @@ export function LoginForm({ locale, next }: LoginFormProps) {
       });
 
       if (!response.ok) {
+        if (response.status === 403) {
+          setVerificationRequired(true);
+          setPassword("");
+          setFormError(t("auth.verificationRequired"));
+          return;
+        }
         setFormError(
           response.status === 429
             ? t("auth.rateLimited")
@@ -79,6 +90,31 @@ export function LoginForm({ locale, next }: LoginFormProps) {
       setFormError(t("auth.networkError"));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function resendVerification() {
+    setResending(true);
+    setVerificationSent(false);
+    setFormError(null);
+    try {
+      const response = await fetch("/api/auth/email/resend", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      if (response.ok) {
+        setVerificationSent(true);
+      } else if (response.status === 429) {
+        setFormError(t("auth.rateLimited"));
+      } else {
+        setFormError(t("auth.emailUnavailable"));
+      }
+    } catch {
+      setFormError(t("auth.networkError"));
+    } finally {
+      setResending(false);
     }
   }
 
@@ -137,7 +173,29 @@ export function LoginForm({ locale, next }: LoginFormProps) {
           />
         </div>
 
-        {formError ? <AuthError>{formError}</AuthError> : null}
+        {verificationRequired ? (
+          <div className="space-y-3">
+            <AuthError>{t("auth.verificationRequired")}</AuthError>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="w-full"
+              onClick={resendVerification}
+              disabled={resending}
+              aria-busy={resending}
+            >
+              {resending
+                ? t("auth.verificationSending")
+                : t("auth.verificationResend")}
+            </Button>
+            {verificationSent ? (
+              <AuthSuccess>{t("auth.verificationSent")}</AuthSuccess>
+            ) : null}
+          </div>
+        ) : formError ? (
+          <AuthError>{formError}</AuthError>
+        ) : null}
 
         <Button
           type="submit"

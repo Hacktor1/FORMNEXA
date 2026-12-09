@@ -188,7 +188,7 @@ The auth foundation is deliberately separate from the catalog. It stores credent
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database (also run against a local `postgres:17-alpine` container).
 - `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Full backend suite: **99 passed, 1 skipped** (100 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately against PostgreSQL 17. The 33 authentication tests cover registration, login, session rotation/expiry, CSRF, single-use tokens, expiry, reset revocation and audit logging.
+- Full backend suite: **124 passed, 1 skipped** (125 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job against PostgreSQL 17. The 48 authentication/session tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging and the Argon2 lockfile paths.
 - Frontend: **42 passed** in 11 test files (vitest).
 
 ---

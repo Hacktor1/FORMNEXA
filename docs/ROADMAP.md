@@ -9,7 +9,7 @@
 
 ## Current project status
 
-**Repository state:** the PHASE 1.4 authentication foundation is implemented on `main`. It adds migration `0002_auth`, the four auth tables, register/login/logout/password/reset/verify routes, opaque session cookies with CSRF, single-use hashed e-mail tokens, rate limiting, audit events and a 33-test authentication suite. The model library, seed data and all read endpoints are unchanged. Project ownership, authorization, profiles, uploads and publishing remain proposed.
+**Repository state:** the PHASE 1.4 authentication foundation and PHASE 1.4.3 completion are implemented on `main`. They add migration `0002_auth`, the four auth tables, register/login/logout/password/reset/verify routes, opaque session cookies with CSRF, single-use hashed e-mail tokens, rate limiting, audit events, independent multi-device sessions, idle/absolute expiry, login enforcement of e-mail verification, Argon2id with every lockfile pinning it, and CI/Docker verification. The model library, seed data and all read endpoints are unchanged. Project ownership, authorization, profiles, uploads and publishing remain proposed.
 
 **What is implemented and verified**
 
@@ -19,8 +19,8 @@
 - ✅ **PHASE 1.2.1 — audit hardening:** public API visibility filtering, detail 404-vs-error flow, 3D listener lifecycle, corrected search metadata, regression tests.
 - ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
 - ✅ **PHASE 1.3.1 — brand cleanup and ecosystem positioning:** all occurrences of the incorrect uppercase brand spelling were corrected to the canonical name; the homepage eyebrow/lead, footer description/phase/copyright and home metadata now describe the current 3D model library plus the broader DIY project ecosystem, without claiming implemented PCB/firmware/AI features. Regression tests assert the correct spelling and the broader positioning. No authentication, database or product capability was added.
-- ✅ **PHASE 1.4 — authentication foundation:** migrations `0002_auth` and `0003_sessions` add `users`, `sessions`, `auth_tokens` and `auth_audit_events`; `app/api/auth.py` adds register, login, logout, session, password change/forgot/reset and e-mail verification; sessions are opaque hashed cookies with sliding/absolute expiry, CSRF on cookie mutations, rotation and one active session; reset/verification tokens are single-use and hashed; passwords are Argon2id; login/registration/reset responses are generic; rate limits and audit events are in place; 33 authentication tests pass. No content ownership, roles, profiles, uploads or write endpoints.
-- ✅ **Current test status (local):** backend **99 passed, 1 skipped** (100 collected), including 33 authentication tests; frontend **42 passed** in 11 files. The PostgreSQL migration test is the skipped marker in the SQLite run and passes separately against PostgreSQL 17.
+- ✅ **PHASE 1.4 — authentication foundation:** migrations `0002_auth` and `0003_sessions` add `users`, `sessions`, `auth_tokens` and `auth_audit_events`; `app/api/auth.py` adds register, login, logout, session, password change/forgot/reset and e-mail verification; sessions are opaque hashed cookies with sliding/absolute expiry and CSRF on cookie mutations; reset/verification tokens are single-use and hashed; passwords are Argon2id; login/registration/reset responses are generic; rate limits and audit events are in place. No content ownership, roles, profiles, uploads or write endpoints.
+- ✅ **PHASE 1.4.3 — authentication blockers & CI completion:** Argon2 is a pinned runtime dependency in `pyproject.toml` and every lockfile, with clean-install and Docker dependency verification; login rejects `email_verified_at IS NULL` with `403` and no session while preserving the generic `401` for unknown/wrong password; sessions are independent across devices, logout revokes only the current session, password reset revokes all, password change revokes every session and issues a fresh current session, and idle/absolute expiry are enforced and tested; CSRF is enforced on both password-change paths; production `NullEmailSender` registration fails with `503`; the frontend shows the verification-required state and offers a resend action; the PostgreSQL migration test runs in its own independent CI job; CI lockfile, backend SQLite, PostgreSQL 17, frontend, lint/typecheck/build and Docker API health checks are wired. Current local suite: backend **124 passed, 1 skipped** (125 collected) and frontend **42 passed** in 11 files. No content ownership, roles, profiles, uploads or write endpoints.
 
 **What is not implemented**
 
@@ -332,8 +332,7 @@ These run alongside the stages, not as a separate late phase.
 
 The following are planned stages or later ambitions, **not current work**:
 
-- Authentication, registration, user profiles.
-- Uploads, publishing, drafts, Creator Studio.
+- Content ownership, authorization, user profiles, uploads, publishing, drafts, Creator Studio.
 - PCB tools, firmware tooling, component/BOM features.
 - 3D Studio, PCB Studio, AI Design Assistant.
 - Marketplace, payments, pricing, payouts.

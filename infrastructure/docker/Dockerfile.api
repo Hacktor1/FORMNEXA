@@ -32,7 +32,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"
 
-# Native uvicorn workers (no extra gunicorn dependency; uvicorn.workers was
-# removed from modern uvicorn). Migrations run once in the entrypoint before
-# the workers start.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+# Single uvicorn worker.  The in-process rate limiter and the session/token
+# state are intentionally small; scaling horizontally needs a shared limiter
+# and is covered by the deployment notes.  Migrations run once in the
+# entrypoint before the worker starts.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

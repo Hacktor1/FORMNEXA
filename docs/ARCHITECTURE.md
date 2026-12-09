@@ -82,10 +82,10 @@ formnexa/
 | GET | `/api/models` | `q` (max 200; slug/title/description), `category` (max 120; slug), `limit` (1–500, default 100), `offset` (≥ 0). Returns `count` (rows in this page), `total` (public matches), `limit`, `offset`, `query`, `category`, `models`. Public only. Invalid limit/offset → 422. |
 | GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`), `created_at`, `updated_at`, `visibility`. `preview3d.url` is `null` until a safe file-serving route exists. 404 for missing/non-public. |
 | POST | `/api/auth/register` | Create account + single-use e-mail verification token; generic response; `503` without a configured sender. |
-| POST | `/api/auth/login` | Verify credentials, rotate sessions, set opaque `HttpOnly` cookie; generic `401` for unknown/wrong password. |
+| POST | `/api/auth/login` | Verify credentials, create a new independent session, set opaque `HttpOnly` cookie; generic `401` for unknown/wrong password and `403` for an unverified account with no session. |
 | POST | `/api/auth/logout` | Revoke current session, clear cookie; requires `X-CSRF-Token`. |
 | GET | `/api/auth/session` | Return current session/user or `authenticated: false`; slides idle expiry. |
-| POST | `/api/auth/password` | Change password with current password + CSRF; rotates session and revokes others. |
+| POST | `/api/auth/password` | Change password with current password + CSRF; revokes every session and issues a fresh session for the current device. |
 | POST | `/api/auth/password/forgot` | Generic reset request; single-use hashed token by e-mail; `503` without a sender. |
 | POST | `/api/auth/password/reset` | Consume reset token, change password, revoke all sessions. |
 | POST | `/api/auth/email/verify` | Consume verification token and mark the account verified. |
@@ -119,9 +119,9 @@ Key facts:
 
 ### 2.7 CI and verification
 
-`.github/workflows/ci.yml` has three jobs: backend (SQLite tests + PostgreSQL 17 migration test), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
+`.github/workflows/ci.yml` has four jobs: backend (SQLite tests), an independent PostgreSQL 17 migration job, frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **99 passed, 1 skipped** (100 collected) on SQLite; the PostgreSQL migration test passes separately with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The last code commit (`e59b166`) was verified by GitHub Actions run 47948769282 (all three jobs passed); `efcbd3bd` is a docs-only commit. This documentation pass is docs-only and will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **124 passed, 1 skipped** (125 collected) on SQLite; the PostgreSQL migration test passes separately in its own CI job with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The current change set will be verified by the CI run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 

@@ -16,7 +16,7 @@ in [`REPORT.md`](../REPORT.md).
    wildcard is rejected in production and staging.
 3. **No real secrets in the repository.** `.env` is ignored; `.env.example`
    contains placeholders only.
-4. **Least privilege in the container.** The API runs as a non-«redacted:secret-source» (`appuser`)
+4. **Least privilege in the container.** The API runs as a non-root user (`appuser`)
    and does not run as root.
 5. **Migration before traffic.** When `RUN_MIGRATIONS=true`, Alembic runs
    before uvicorn starts, so the API does not serve requests against an old
@@ -68,17 +68,19 @@ Compose network, override it with the service name (for example
 
 The PHASE 1.4 implementation is in `app/api/auth.py` and `app/services/auth.py`;
 the schema is migrations `0002_auth` and `0003_sessions` (`users`, `sessions`, `auth_tokens`,
-`auth_audit_events`). It is authentication, not authorization: there are no
-content-owner roles or permissions yet.
+`auth_audit_events`). It is authentication, not authorization: there are
+no content-owner roles or permissions yet.
 
 - **Registration** returns the same generic message whether the address is new
   or already exists. A verification token is created only for a new account.
   If no e-mail sender is configured, the whole registration is rolled back and
   the API returns `503`; it never reports a success it cannot deliver.
 - **Login** returns the same `401 Invalid email or password.` for an unknown
-  account and a wrong password. Unknown accounts still perform a dummy Argon2id
-  verification. A successful login revokes every other active session for the
-  user, so one account has one active session and the cookie is rotated.
+  account, a wrong password and an unverified account. Unknown accounts still
+  perform a dummy Argon2id verification. An unverified account never receives
+  a session. Sessions are independent: each login creates its own opaque
+  session, so two devices can remain signed in; logging in does not rotate
+  unrelated sessions away.
 - **Cookies** are opaque 256-bit tokens. Only the SHA-256 hash is stored; the
   raw token appears only in the `Set-Cookie` value. The cookie is `HttpOnly`,
   `SameSite=Lax`, `Path=/`, and `Secure` in staging/production (the production
@@ -94,17 +96,21 @@ content-owner roles or permissions yet.
   a token can be used once for its purpose, is checked for expiry, and
   consumption is committed with the action. Reset also revokes all sessions
   and records the audit event. E-mail verification consumes the token and
-  stamps `users.email_verified_at`.
+  stamps `users.email_verified_at`. Resending a verification link consumes
+  older unexpired verification links for that account and returns the same
+  generic response for unknown and already-verified addresses.
 - **Password change** requires the current password, rejects a password equal
-  to the current one, rotates the session, and revokes the user's other
-  sessions. **Password reset** requires a valid unexpired reset token, changes
-  the password, consumes the token, and revokes all existing sessions.
+  to the current one, revokes all sessions for the account and issues a new
+  session for the current device. **Password reset** requires a valid
+  unexpired reset token, changes the password, consumes the token, revokes all
+  existing sessions and leaves the user to sign in with the new password.
 - **Rate limiting** is in-process and IP/e-mail keyed: registration
   10 IP/h and 5 e-mail/h; login 20 IP/15 min and 10 e-mail/15 min; password
   change 10 IP/15 min; forgot-password 20 IP/h and 5 e-mail/h; reset 20 IP/15
-  min; verification 30 IP/15 min. Exceeding a limit returns `429` with
-  `Retry-After`. This is not shared across workers/replicas; use Redis or an
-  edge limiter before multi-instance deployment.
+  min; verification 30 IP/15 min; verification resend 20 IP/h and 5 e-mail/15
+  min. Exceeding a limit returns `429` with `Retry-After`. This is not shared
+  across workers/replicas; use Redis or an edge limiter before multi-instance
+  deployment.
 - **Audit** rows are inserted for registration rejection/success, login success
   and both failure reasons, password-change success/failure, password-reset
   request/completion and e-mail verification. They store event type, user
@@ -113,6 +119,53 @@ content-owner roles or permissions yet.
 - **Database**: passphrases are Argon2id (OWASP starting parameters), never
   reversible in the database. Passwords are never serialized in API responses
   and are not logged. Raw session/token hashes are not valid credentials.
+
+## Deployment and e-mail configuration
+
+Deployment is intentionally boring: one API image, one PostgreSQL 17
+database, and secrets supplied by the environment/secret store. The Docker
+image installs `requirements.lock.txt`, runs `alembic upgrade head` when
+`RUN_MIGRATIONS=true`, then starts uvicorn. The compose file publishes the API
+on `127.0.0.1:8000` and starts PostgreSQL with a health check.
+
+Required / meaningful variables:
+
+- `APP_ENV=production` (or `staging`), `SECRET_KEY` (>=32 characters, unique),
+  `DATABASE_URL` (PostgreSQL only in hardened environments) or the compose
+  `POSTGRES_*` values, and `CORS_ORIGINS` (explicit front-end origins).
+- `APP_PUBLIC_URL` must be the public HTTPS origin used in e-mail links
+  (for example `https://formnexa.example`). Verification and reset links are
+  built as `{APP_PUBLIC_URL}/verify-email?token=...` and
+  `{APP_PUBLIC_URL}/reset-password?token=...`; do not point them at the internal
+  API or at an address that cannot be reached by the recipient.
+- `EMAIL_MODE`: use `smtp` in production. `none` is a development/test
+  convenience; it is a hard failure for account actions (registration,
+  verification resend and password reset return `503`) and is logged, never a
+  silent fake success. `console_file` is a local outbox only and must not be
+  used in production because it writes live links to disk.
+- SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`,
+  `SMTP_STARTTLS` and `SMTP_SSL`. Use exactly one transport: port 465 with
+  `SMTP_SSL=true` and `SMTP_STARTTLS=false`, or port 587 with
+  `SMTP_STARTTLS=true` and `SMTP_SSL=false`. Both TLS flags enabled is a
+  startup/validation error. TLS uses the system CA store; a certificate or
+  hostname failure is a delivery error, not a silent fallback to plaintext.
+  Credentials belong in a secret manager, not in `.env`, Git or logs. There
+  must be no committed SMTP password; `.env.example` leaves every value blank.
+
+Local smoke path:
+
+```bash
+cp .env.example .env          # replace SECRET_KEY, POSTGRES_PASSWORD and any
+                             # APP_PUBLIC_URL / SMTP values before real use
+docker compose -f infrastructure/docker/docker-compose.yml up --build
+curl -fsS http://127.0.0.1:8000/healthz
+```
+
+The entrypoint applies migrations before the API starts. If the database is not
+reachable the container should fail/restart rather than serve against an old
+schema. Verify delivery with a real SMTP provider in staging; the repository
+contains no working credentials and this project has not claimed a production
+mail-delivery test.
 
 ## Production guards
 
@@ -157,6 +210,8 @@ allow-list; there is no separate permissive middleware path.
 | Auth registration/reset without e-mail sender | `POST /api/auth/register` / `/api/auth/password/forgot` | `503`; no user/token left behind |
 | Duplicate registration | Same e-mail twice | Same generic `202`; one account, one verification token |
 | Login unknown vs wrong password | Two requests | Same `401` body and detail |
+| Login unverified | Register without verifying | `403` verification-required, no `Set-Cookie`; after verification, `200` |
+| Independent sessions / revocation | Two clients and password change | Both valid before; password change revokes the other device, keeps the current device valid with a new session; logout revokes only the current session |
 | Logout/password change without CSRF | Header omitted | `403` |
 | Token replay / expired token | Reuse or backdate `expires_at` | `400` |
 | Reset completion | Password reset | All existing sessions revoked |
@@ -168,11 +223,19 @@ allow-list; there is no separate permissive middleware path.
 | `.env` not tracked | `git check-ignore .env` | Ignored |
 | `.env.example` only placeholders | Repository review | No real credentials |
 | `API_BASE_URL` not baked into client JS | Build with a test URL, run with another, grep `.next/static/chunks` | Internal test URL absent |
-| Non-root container | `podman run --rm --entrypoint id formnexa-api:audit` | `uid=1000(appuser)` |
+| Non-root container | `podman run --rm --entrypoint id formnexa-api:local` | `uid=1000(appuser)` |
+| API migrations/health/catalog | `podman run` with PostgreSQL 17, `RUN_MIGRATIONS=true`, `EMAIL_MODE=smtp` | healthy; `/healthz` 200 (`database: reachable`); `/api/models` returns 4 models; startup migrations complete |
 | Missing/invalid migration target | Container run with an unreachable database | Fails fast, no serving |
 
 The repeatable checks are in `apps/api/tests/test_security.py` and the GitHub
 Actions workflow. The final command/output record is in [`REPORT.md`](../REPORT.md).
+
+The PHASE 1.4.3 verification adds the Argon2 lockfile regressions for the
+API/root metadata, `requirements.lock.txt` and both `uv.lock` files; a
+separate PostgreSQL 17 CI job for the migration marker; and a production
+`NullEmailSender` registration rollback test that asserts `503` with no user
+or token left behind. The workflow no longer hides the PostgreSQL marker
+behind the SQLite backend job.
 
 ## Docker / deployment
 
@@ -202,10 +265,7 @@ because an empty value would silently create an insecure configuration.
   workers/replicas each count separately. Add a shared limiter (Redis) or
   edge/WAF throttling before public internet exposure. Request-body size
   limits are also expected at the proxy.
-- **E-mail verification is recorded but not enforced for login.** A newly
-  registered user can sign in before clicking the verification link; there is
-  no content write yet. If enforced verification is added, make login or a
-  required action return a clear `403` and add an e-mail-change flow.
+- **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change, account deletion/export and MFA.
 - **No upload/file serving.** Model files are seeded as metadata only; the
   API does not serve user uploads. `thumbnail`/`preview_file` are public
   metadata references, not a file-serving route.

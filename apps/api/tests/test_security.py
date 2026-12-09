@@ -213,6 +213,31 @@ def test_production_accepts_sixteen_character_database_password():
     assert settings.database_url.endswith("/formnexa")
 
 
+@pytest.mark.parametrize("mode", ["none", "console_file"])
+def test_production_startup_rejects_non_smtp_email(monkeypatch, mode):
+    from app.core.config import settings
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "email_mode", mode)
+    with pytest.raises(RuntimeError, match="EMAIL_MODE=smtp"):
+        create_app()
+
+
+def test_production_startup_accepts_smtp_configuration(monkeypatch):
+    from app.core.config import settings
+    from app.main import create_app
+
+    monkeypatch.setattr(settings, "app_env", "production")
+    monkeypatch.setattr(settings, "email_mode", "smtp")
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example")
+    monkeypatch.setattr(settings, "smtp_ssl", False)
+    monkeypatch.setattr(settings, "smtp_starttls", True)
+
+    app = create_app()
+    assert app.title == "FORMNEXA API"
+
+
 def test_staging_requires_production_hardening():
     with pytest.raises(ValidationError):
         Settings(
@@ -292,6 +317,36 @@ def test_security_docs_list_all_configured_placeholders():
     for placeholder in _PLACEHOLDER_SECRETS | _DEFAULT_DB_PASSWORDS:
         assert placeholder in docs, f"{placeholder} missing from docs/SECURITY.md"
     assert "changeme-123" not in docs
+
+
+def test_production_requires_smtp_host_when_email_mode_is_smtp():
+    with pytest.raises(ValidationError, match="SMTP_HOST"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_url="https://formnexa.example",
+            secret_key="x" * 40,
+            database_url=PROD_DB,
+            email_mode="smtp",
+            smtp_host="",
+            smtp_starttls=True,
+            smtp_ssl=False,
+        )
+
+
+def test_production_rejects_smtp_ssl_and_starttls_together():
+    with pytest.raises(ValidationError, match="cannot both"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            app_public_url="https://formnexa.example",
+            secret_key="x" * 40,
+            database_url=PROD_DB,
+            email_mode="smtp",
+            smtp_host="smtp.example",
+            smtp_starttls=True,
+            smtp_ssl=True,
+        )
 
 
 def test_production_accepts_unique_secret_and_database_password():

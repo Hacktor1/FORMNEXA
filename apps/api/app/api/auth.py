@@ -8,14 +8,15 @@ mutations.
 """
 from __future__ import annotations
 
-import hashlib
+import logging
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -65,6 +66,7 @@ from app.services.rate_limit import (
 )
 
 router = APIRouter(tags=["auth"])
+logger = logging.getLogger(__name__)
 
 
 def _cookie_name() -> str:
@@ -197,6 +199,18 @@ def register(
         ]
     )
 
+    if not _email_configured(email_sender):
+        # Never create an account that cannot receive its verification link.
+        logger.error(
+            "Registration rejected: email delivery is not configured "
+            "(EMAIL_MODE=%s)",
+            settings.email_mode,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery is temporarily unavailable. Registration was not completed.",
+        )
+
     password_hash = hash_password(payload.password)
     existing = db.scalar(select(User).where(User.email == payload.email))
     if existing is not None:
@@ -221,16 +235,25 @@ def register(
         is_active=True,
         email_verified_at=None,
     )
-    db.add(user)
-    db.flush()
+    try:
+        db.add(user)
+        db.flush()
+        now = utcnow()
+        raw_token = create_token(
+            db,
+            user,
+            "email_verification",
+            now + timedelta(hours=settings.email_verification_ttl_hours),
+        )
+    except IntegrityError:
+        # Lost a race with another concurrent registration.  Roll back and
+        # return the same generic response; the account exists or the token
+        # row was rejected, and no half-created state is left behind.
+        db.rollback()
+        return MessageResponse(
+            message="If that e-mail can be registered, a verification message is on its way."
+        )
 
-    now = utcnow()
-    raw_token = create_token(
-        db,
-        user,
-        "email_verification",
-        now + timedelta(hours=settings.email_verification_ttl_hours),
-    )
     record_audit(db, "register_success", user_id=user.id, request=request)
 
     try:
@@ -239,6 +262,7 @@ def register(
         # Do not leave a half-registered account behind when the provider is
         # unavailable.  The user can retry once e-mail works.
         db.rollback()
+        logger.error("Registration e-mail failed for a new account; registration rolled back")
         raise HTTPException(
             status_code=503,
             detail="Email delivery is temporarily unavailable. Registration was not completed.",
@@ -299,8 +323,26 @@ def login(
         db.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
-    # One active session per account: a new login rotates every other device.
-    revoke_user_sessions(db, user.id, reason="rotation")
+    if user.email_verified_at is None:
+        # The password was already verified, so this is not an account-
+        # enumeration signal.  Return a distinct, non-identifying state so
+        # the client can offer a resend action; no user object or e-mail is
+        # included in the response.
+        record_audit(
+            db,
+            "login_blocked_unverified",
+            user_id=user.id,
+            request=request,
+            details={"reason": "email_not_verified"},
+        )
+        db.commit()
+        raise HTTPException(
+            status_code=403,
+            detail="Email verification required. Check your e-mail or resend the verification link.",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    # Sessions are independent: a new login does not revoke other devices.
     session, raw_token = create_session(db, user, request)
     record_audit(db, "login_success", user_id=user.id, request=request)
     db.commit()
@@ -481,6 +523,84 @@ def reset_password(
     db.commit()
     return MessageResponse(
         message="Your password has been updated. Sign in with your new password."
+    )
+
+
+@router.post("/email/resend", response_model=MessageResponse, status_code=status.HTTP_202_ACCEPTED)
+def resend_verification(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+    email_sender: EmailSender = Depends(get_email_sender),
+) -> MessageResponse:
+    _rate_limit(
+        [
+            (ip_key(_ip(request)), 20, 3600),
+            (email_key(payload.email), 5, 900),
+        ]
+    )
+
+    if not _email_configured(email_sender):
+        logger.error(
+            "Verification resend rejected: email delivery is not configured "
+            "(EMAIL_MODE=%s)",
+            settings.email_mode,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery is temporarily unavailable.",
+        )
+
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if user is None or user.email_verified_at is not None:
+        # The same response for unknown, verified and (after the work above)
+        # unverified requests; never disclose account state.
+        return MessageResponse(
+            message="If that e-mail can be verified, a new message is on its way."
+        )
+
+    now = utcnow()
+    # A new verification link supersedes any older unexpired link.  Old rows
+    # are consumed rather than deleted so the history is auditable.
+    db.execute(
+        update(AuthToken)
+        .where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == "email_verification",
+            AuthToken.consumed_at.is_(None),
+        )
+        .values(consumed_at=now)
+    )
+    raw_token = create_token(
+        db,
+        user,
+        "email_verification",
+        now + timedelta(hours=settings.email_verification_ttl_hours),
+    )
+    try:
+        email_sender.send(build_verification_email(payload.email, raw_token))
+    except EmailDeliveryError:
+        token = db.scalar(
+            select(AuthToken).where(AuthToken.token_hash == hash_token(raw_token))
+        )
+        if token is not None:
+            db.delete(token)
+        db.rollback()
+        logger.error("Verification e-mail failed during resend; token rolled back")
+        raise HTTPException(
+            status_code=503,
+            detail="Email delivery is temporarily unavailable. Please try again later.",
+        )
+
+    record_audit(
+        db,
+        "email_verification_resent",
+        user_id=user.id,
+        request=request,
+    )
+    db.commit()
+    return MessageResponse(
+        message="If that e-mail can be verified, a new message is on its way."
     )
 
 

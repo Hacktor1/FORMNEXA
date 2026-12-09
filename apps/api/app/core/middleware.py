@@ -39,7 +39,12 @@ def add_middleware(app: FastAPI) -> None:
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-Request-Id"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "X-Request-Id",
+            "X-CSRF-Token",
+        ],
         expose_headers=["X-Request-Id", "X-Response-Time-ms"],
         max_age=600,
     )

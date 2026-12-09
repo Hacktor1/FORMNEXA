@@ -96,6 +96,19 @@ def find_session(db: Session, raw_token: str) -> tuple[AuthSession, User] | None
     session, user = row
     expires = ensure_aware(session.expires_at)
     last_seen = ensure_aware(session.last_seen_at)
+    if not user.is_active:
+        session.revoked_at = now
+        session.revoked_reason = "inactive"
+        db.commit()
+        return None
+    if user.email_verified_at is None:
+        # Registration creates unverified accounts.  They must never obtain
+        # or keep an authenticated session, including sessions issued before
+        # the verification policy was introduced.
+        session.revoked_at = now
+        session.revoked_reason = "unverified"
+        db.commit()
+        return None
     if expires is None or expires <= now:
         session.revoked_at = now
         session.revoked_reason = "expired"

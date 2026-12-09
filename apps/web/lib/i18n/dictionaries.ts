@@ -204,6 +204,11 @@ const en = {
   "auth.passwordMismatch": "Passwords do not match.",
   "auth.genericError": "Something went wrong.",
   "auth.emailUnavailable": "Email delivery is temporarily unavailable. Try again later.",
+  "auth.verificationRequired":
+    "Your e-mail isn't verified yet. Check your inbox for the verification link, or resend it.",
+  "auth.verificationResend": "Resend verification e-mail",
+  "auth.verificationSending": "Sending…",
+  "auth.verificationSent": "Check your e-mail for the verification link.",
   "meta.notFoundTitle": "Page not found",
   "meta.notFoundDescription": "The page you are looking for does not exist.",
 } as const;
@@ -406,6 +411,11 @@ const cs: Messages = {
   "auth.passwordMismatch": "Hesla se neshodují.",
   "auth.genericError": "Něco se pokazilo.",
   "auth.emailUnavailable": "Odeslání e-mailu je momentálně nedostupné. Zkuste to později.",
+  "auth.verificationRequired":
+    "Vaše e-mailová adresa ještě není ověřená. Zkontrolujte e-mail nebo znovu pošlete ověřovací odkaz.",
+  "auth.verificationResend": "Znovu odeslat ověřovací e-mail",
+  "auth.verificationSending": "Odesílám…",
+  "auth.verificationSent": "Zkontrolujte e-mail pro ověřovací odkaz.",
   "meta.homeTitle": "FORMNEXA — 3D modely a ekosystém DIY projektů",
   "meta.homeDescription":
     "Procházejte 3D modely dnes a rostoucí ekosystém DIY projektů s přehlednými metadata a kategoriemi pro tvůrce.",

@@ -163,13 +163,61 @@ def test_legacy_auth_sessions_table_rename_preserves_rows(alembic_runner, tmp_pa
         )
 
 
-def test_fresh_postgres_migration(pg_url, alembic_runner):
+@pytest.mark.postgres
+def test_postgres_migration_roundtrip_and_auth_constraints(pg_url, alembic_runner):
     """Requires an empty TEST_DATABASE_URL (CI creates it per job)."""
-    result = alembic_runner("upgrade", "head", database_url=pg_url, cwd="/tmp")
-    assert result.returncode == 0, result.stderr
+    upgraded = alembic_runner("upgrade", "head", database_url=pg_url, cwd="/tmp")
+    assert upgraded.returncode == 0, upgraded.stderr
 
     engine = create_engine(pg_url)
     try:
+        from sqlalchemy import inspect
+
+        inspector = inspect(engine)
+        for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
+            assert inspector.has_table(table)
+
+        def unique_columns(table: str) -> set[tuple[str, ...]]:
+            found = set()
+            for constraint in inspector.get_unique_constraints(table):
+                if constraint.get("column_names"):
+                    found.add(tuple(constraint["column_names"]))
+            for index in inspector.get_indexes(table):
+                if index.get("unique") and index.get("column_names"):
+                    found.add(tuple(index["column_names"]))
+            return found
+
+        def foreign_keys(table: str) -> set[tuple[str, str, str]]:
+            found = set()
+            for constraint in inspector.get_foreign_keys(table):
+                columns = constraint.get("constrained_columns") or []
+                referred = constraint.get("referred_table")
+                referred_columns = constraint.get("referred_columns") or []
+                for column, target in zip(columns, referred_columns):
+                    found.add((column, referred, target))
+            return found
+
+        users_columns = {column["name"]: column for column in inspector.get_columns("users")}
+        assert users_columns["password_hash"]["nullable"] is False
+        token_columns = {
+            column["name"]: column for column in inspector.get_columns("auth_tokens")
+        }
+        assert token_columns["token_hash"]["nullable"] is False
+        assert token_columns["purpose"]["nullable"] is False
+        assert ("token_hash",) in unique_columns("auth_tokens")
+        assert ("token_hash",) in unique_columns("sessions")
+        assert ("user_id", "users", "id") in foreign_keys("auth_tokens")
+        assert ("user_id", "users", "id") in foreign_keys("sessions")
+        # Audit rows keep history after user deletion: FK is ON DELETE SET NULL.
+        audit_fks = foreign_keys("auth_audit_events")
+        assert ("user_id", "users", "id") in audit_fks
+        audit_user = next(
+            column
+            for column in inspector.get_columns("auth_audit_events")
+            if column["name"] == "user_id"
+        )
+        assert audit_user["nullable"] is True
+
         with engine.connect() as connection:
             assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_sessions"
             for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
@@ -187,5 +235,27 @@ def test_fresh_postgres_migration(pg_url, alembic_runner):
                 ).scalar()
                 == "Proprietary"
             )
+
+        downgraded = alembic_runner("downgrade", "base", database_url=pg_url, cwd="/tmp")
+        assert downgraded.returncode == 0, downgraded.stderr
+        with engine.connect() as connection:
+            # Alembic 1.20 removes the alembic_version row on PostgreSQL when
+            # downgrading to base (the table may remain but be empty, or be
+            # dropped entirely).  What matters for a clean base is that the
+            # schema is gone and the version does not point at a revision.
+            version_table = connection.execute(
+                text("SELECT to_regclass('public.alembic_version')")
+            ).scalar()
+            if version_table is not None:
+                version = connection.execute(
+                    text("SELECT version_num FROM alembic_version")
+                ).scalar()
+                assert version in (None, "base")
+            assert connection.execute(text("SELECT to_regclass('public.models')")).scalar() is None
+        re_upgraded = alembic_runner("upgrade", "head", database_url=pg_url, cwd="/tmp")
+        assert re_upgraded.returncode == 0, re_upgraded.stderr
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003_sessions"
+            assert connection.execute(text("SELECT count(*) FROM models")).scalar() == 4
     finally:
         engine.dispose()

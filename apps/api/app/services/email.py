@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import os
 import smtplib
 import ssl
@@ -191,4 +192,14 @@ def get_email_sender() -> EmailSender:
         return SmtpEmailSender()
     if mode == "console_file":
         return ConsoleFileEmailSender(settings.email_outbox_path)
-    return NullEmailSender()
+    if mode == "none":
+        if settings.app_env in {"production", "staging"}:
+            logging.getLogger(__name__).error(
+                "EMAIL_MODE=none in %s: email verification and password reset "
+                "will return HTTP 503 instead of pretending delivery succeeded.",
+                settings.app_env,
+            )
+        return NullEmailSender()
+    # The settings validator prevents any other value, but fail closed here
+    # rather than silently falling back to a sender.
+    raise RuntimeError(f"Unsupported EMAIL_MODE: {mode}")

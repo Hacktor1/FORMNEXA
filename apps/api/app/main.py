@@ -1,7 +1,7 @@
 """FastAPI application factory for FORMNEXA (PHASE 1.4)."""
 from fastapi import FastAPI, Request
 
-from app.core.config import settings
+from app.core.config import settings, validate_email_startup
 from app.core.middleware import add_middleware
 
 # Route blueprints (imported directly to avoid circular imports).
@@ -11,6 +11,8 @@ from app.api import api_router  # prefix "/api" -> /api/models
 
 
 def create_app() -> FastAPI:
+    validate_email_startup()
+
     app = FastAPI(
         title="FORMNEXA API",
         description="3D Model Discovery Platform – PHASE 0 foundation",
