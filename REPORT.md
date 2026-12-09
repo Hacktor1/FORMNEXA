@@ -682,3 +682,41 @@ This section is a design proposal only. PHASE 1.4 implemented the authentication
 - Minimal browser E2E was not run; verification is API/test-level plus production SSR/HTML checks. A full Playwright flow through creator save, project create/publish/delete should be added before the next phase.
 - No production deployment, load testing, backup/restore drill or monitoring was performed; the local Docker daemon is not usable, so Docker/PostgreSQL verification is CI-only in this environment.
 - `unlisted` direct URL is a deliberate documented policy, not a security boundary against a leaked link; private/draft remain inaccessible.
+
+---
+
+## Part F — PHASE 1.5.2: secure project asset upload and delivery
+
+**Status:** implemented, committed, pushed and verified on GitHub. Implementation commit `dd44782c7ddab75addc66b18fa3b88fec3321382` (`dd44782`), CI/config fix commit `869999d8dc34ff9231c230e7d28d42a3074b8ee4` (`869999d`). Final green CI run `48365863154` targets `869999d` and has all four jobs successful: Backend (Python), Docker (API image), Frontend (Next.js), PostgreSQL 17. The first attempt (`48365114422`) failed for two concrete reasons fixed in `869999d`: the PostgreSQL CI URLs contained `***` placeholders instead of the documented dummy password, and `Dockerfile.api` created the non-root `appuser` after `chown -R appuser:appuser /app`. No storage files were committed: `git ls-tree -r dd44782 --name-only | grep '^apps/api/storage/'` is empty.
+
+**Implemented**
+
+- **Metadata-only storage:** new `ProjectAsset` rows carry project/owner/status, MIME, byte size, SHA-256, original name, order and timestamps. File bytes live in a local `AssetStorage` root (`FORMNEXA_ASSET_STORAGE_ROOT`, default `storage/assets`) outside the web root and are never inserted into PostgreSQL. `AssetStorage` is a small abstraction (`save/open/delete/exists`) for a later S3-compatible backend.
+- **Migration:** Alembic `0005_project_assets` creates `project_assets` with owner/project/status checks, indexes and the existing `id_sequences` row; the downgrade drops the table. PostgreSQL 17 and SQLite roundtrips pass in CI.
+- **Uploads:** allowed STL (ASCII/binary), 3MF, GLB, JPEG, PNG and WebP. Validation is content-based: magic bytes plus extension allowlist (never trust `Content-Type`), exact-format structural checks, 50 MB per file with one-byte overshoot, and a 1 GB per-account quota with a clean 409/422 on quota overflow. 3MF is inspected as a ZIP header/content without extraction; STL/GLB validation rejects malformed payloads; SVG, executables and other extensions return 422.
+- **API:** owner `GET/POST/PATCH/DELETE /api/projects/me/{slug}/assets` (auth + CSRF + SQL ownership), public `GET /api/projects/{slug}/assets`, and public download/preview endpoints. Every public request re-checks the project's current `status`/`visibility`; private/draft projects and foreign accounts return 404, unauthenticated writes return 401/403, and public DTOs expose no storage key, filesystem path or owner id. Download headers are safe (`Content-Disposition`, `X-Content-Type-Options: nosniff`, no inline HTML/SVG), and preview is restricted to image/GLB formats.
+- **Delete/cleanup:** deleting a project or asset removes metadata first and storage best-effort; a failed storage removal leaves no public route for the bytes (the row is gone), and storage smoke tests leave the tree clean.
+- **Frontend:** workspace asset manager (upload, metadata edit, delete, quota/status errors), public asset gallery/download/preview, shared API clients, EN/CZ dictionaries, `<img>` previews, and a smoke regression test. Workspace edit and public detail pages wire the manager/grid in.
+
+**Files**
+
+- New API: `apps/api/app/api/assets.py`, `apps/api/app/schemas/asset.py`, `apps/api/app/services/asset_service.py`, `asset_delivery.py`, `asset_validation.py`, `storage.py`, `apps/api/app/db/alembic/versions/0005_project_assets.py`, `apps/api/tests/test_project_assets.py`.
+- Modified API: `apps/api/app/api/__init__.py`, `projects.py`, `app/db/models.py`, `app/core/config.py`, `app/services/content.py`, `apps/api/tests/conftest.py`, `tests/test_migrations.py`.
+- New frontend: `apps/web/components/projects/project-asset-grid.tsx`, `project-asset-manager.tsx`, `project-asset-manager.test.tsx`.
+- Modified frontend: `apps/web/lib/api.ts`, `lib/client-api.ts`, `lib/server-api.ts`, `lib/i18n/dictionaries.ts`, `components/ui/icon.tsx`, `components/pages/project-detail-page.tsx`, `project-edit-page.tsx`.
+- Infrastructure/CI: `infrastructure/docker/Dockerfile.api` (appuser before `chown`, writable `/app/storage/assets`), `infrastructure/docker/docker-compose.yml` (`FORMNEXA_ASSET_STORAGE_ROOT`, `formnexa_assets` volume), `.github/workflows/ci.yml` (PostgreSQL 17 full suite + migration job with the documented dummy password), `.gitignore` (`apps/api/storage/`).
+- Docs: `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/SECURITY.md`, `README.md`, `docs/ROADMAP.md` and this report.
+
+**Verification**
+
+- SQLite backend: **162 passed, 1 skipped** (163 collected), including all **16** asset tests; the skipped test is the PostgreSQL marker.
+- PostgreSQL 17 CI job: full suite (`-m "not postgres"`) plus migration tests, all green in run `48365863154`; the independent migration job also passes.
+- Frontend: **44 passed** in 12 files; `tsc --noEmit`, `eslint . --max-warnings 0` and `next build` clean; `/cs` homepage checks pass.
+- Docker CI job: API image builds, starts as the non-root user, `/healthz` returns `{"status":"ok",...}`, and `/api/models` returns 4 models; run `48365863154` is green for all four jobs.
+- `git diff --check` clean; no secrets, `.env`, database files, `node_modules`, `.next` or `.venv` are staged; the 22 generated storage files remain untracked/ignored.
+
+**Not implemented / limitations**
+
+- No malware scanning/quarantine, no signed URLs, no S3-compatible backend, no ZIP/3MF extraction, no model/library uploads, no asset versioning/reordering beyond metadata update, no full Creator Studio, PCB/firmware/AI/marketplace/manufacturing, roles/collaborators, production deployment, load testing, backup/restore drill or monitoring. The local Docker daemon is not usable in this environment, so Docker/PostgreSQL verification is CI-only; it is green, but not run here.
+- `unlisted` direct URL remains a documented policy, not a security boundary against a leaked link; private/draft assets stay inaccessible.
+- Minimal browser E2E was not run; verification is API/test-level plus production SSR/HTML checks. A Playwright flow through upload → edit → delete and public download should be added before the next phase.
