@@ -104,6 +104,8 @@ def create_project_via_api(
     slug: str | None = None,
     summary: str | None = None,
     description: str | None = None,
+    category_id: int | None = None,
+    license_id: int | None = None,
 ):
     payload: dict[str, object] = {"title": title}
     if slug is not None:
@@ -112,6 +114,10 @@ def create_project_via_api(
         payload["summary"] = summary
     if description is not None:
         payload["description"] = description
+    if category_id is not None:
+        payload["category_id"] = category_id
+    if license_id is not None:
+        payload["license_id"] = license_id
     return client.post(
         "/api/projects",
         json=payload,

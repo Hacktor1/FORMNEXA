@@ -31,10 +31,17 @@ from app.schemas.asset import (
     AssetUpdateRequest,
 )
 from app.schemas.content import (
+    CatalogResponse,
+    ContentType,
     ProjectCreateRequest,
     ProjectDetail,
     ProjectListResponse,
+    ProjectMetaResponse,
+    ProjectSort,
+    ProjectStatus,
     ProjectUpdateRequest,
+    Visibility,
+    WorkspaceResponse,
 )
 from app.services.asset_delivery import PREVIEW_FORMATS, stream_asset
 from app.services.asset_service import (
@@ -55,16 +62,21 @@ from app.services.asset_validation import (
 )
 from app.services.content import (
     ContentConflict,
+    ContentValidation,
+    catalog,
     create_project,
     delete_project,
     get_public_project,
+    list_creator_public_projects,
     list_owned_projects,
     list_public_projects,
     project_detail,
     project_list_response,
+    project_meta,
     publish_project,
     unpublish_project,
     update_project,
+    workspace_summary,
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -80,6 +92,8 @@ def create_project_endpoint(
         project = create_project(db, session.user, payload)
     except ContentConflict as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail)
+    except ContentValidation as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail)
     return project_detail(project)
 
 
@@ -87,11 +101,18 @@ def create_project_endpoint(
 def read_my_projects(
     limit: int = Query(20, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    status: ProjectStatus | None = Query(None, description="Filter by project status"),
+    visibility: Visibility | None = Query(None, description="Filter by project visibility"),
     db: Session = Depends(get_db),
     session: AuthSession = Depends(get_current_session),
 ):
     rows, total = list_owned_projects(
-        db, user_id=session.user.id, limit=limit, offset=offset
+        db,
+        user_id=session.user.id,
+        limit=limit,
+        offset=offset,
+        status=status,
+        visibility=visibility,
     )
     return project_list_response(
         rows=rows,
@@ -269,7 +290,11 @@ def update_my_project(
     project = get_owned_project(db, slug, session.user.id)
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-    return project_detail(update_project(db, project, payload))
+    try:
+        updated = update_project(db, project, payload)
+    except ContentValidation as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail)
+    return project_detail(updated)
 
 
 @router.post("/me/{slug}/publish", response_model=ProjectDetail)
@@ -312,10 +337,16 @@ def delete_my_project(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("", response_model=ProjectListResponse)
+@router.get(
+    "",
+    response_model=ProjectListResponse,
+)
 def list_public_projects_endpoint(
     q: str | None = Query(default=None, max_length=200),
     creator: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=120),
+    content_type: ContentType | None = Query(default=None),
+    sort: ProjectSort = Query(default="created"),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -325,6 +356,9 @@ def list_public_projects_endpoint(
         db,
         query=q,
         creator_slug=creator,
+        category_slug=category,
+        content_type=content_type,
+        sort=sort,
         limit=limit,
         offset=offset,
     )
@@ -335,7 +369,20 @@ def list_public_projects_endpoint(
         offset=offset,
         query=q,
         creator=creator,
+        category=category,
+        content_type=content_type,
+        sort=sort,
     )
+
+
+@router.get("/meta", response_model=ProjectMetaResponse)
+def read_project_meta(db: Session = Depends(get_db)):
+    return project_meta(db)
+
+
+@router.get("/catalog", response_model=CatalogResponse)
+def read_catalog(db: Session = Depends(get_db)):
+    return catalog(db)
 
 
 @router.get("/{slug}", response_model=ProjectDetail)

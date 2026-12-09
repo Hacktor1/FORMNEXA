@@ -14,6 +14,8 @@ from app.core.slugs import is_valid_slug, slugify
 
 Visibility = Literal["private", "unlisted", "public"]
 ProjectStatus = Literal["draft", "published"]
+ContentType = Literal["3d_model", "image", "mixed", "none"]
+ProjectSort = Literal["created", "updated", "relevance"]
 
 
 def _single_line(value: str) -> str:
@@ -129,6 +131,8 @@ class ProjectCreateRequest(BaseModel):
     slug: str | None = Field(default=None, max_length=120)
     summary: str | None = Field(default=None, max_length=500)
     description: str | None = Field(default=None, max_length=20000)
+    category_id: int | None = Field(default=None, ge=1)
+    license_id: int | None = Field(default=None, ge=1)
 
     @field_validator("title")
     @classmethod
@@ -169,6 +173,8 @@ class ProjectUpdateRequest(BaseModel):
     summary: str | None = Field(default=None, max_length=500)
     description: str | None = Field(default=None, max_length=20000)
     visibility: Visibility | None = None
+    category_id: int | None = Field(default=None, ge=1)
+    license_id: int | None = Field(default=None, ge=1)
 
     @field_validator("title")
     @classmethod
@@ -192,6 +198,19 @@ class ProjectUpdateRequest(BaseModel):
         return _multiline(value, max_length=20000, allow_empty=True)
 
 
+class CategorySummary(BaseModel):
+    slug: str
+    name: str
+
+
+class LicenseSummary(BaseModel):
+    name: str
+    commercial_use: bool
+    modification_allowed: bool
+    attribution_required: bool
+    source_url: str | None
+
+
 class ProjectSummary(BaseModel):
     id: int
     slug: str
@@ -200,6 +219,8 @@ class ProjectSummary(BaseModel):
     status: ProjectStatus
     visibility: Visibility
     creator: CreatorSummary
+    category: CategorySummary | None
+    license: LicenseSummary | None
     created_at: datetime | None
     updated_at: datetime | None
 
@@ -215,4 +236,53 @@ class ProjectListResponse(BaseModel):
     offset: int
     query: str | None
     creator: str | None
+    category: str | None
+    content_type: ContentType | None
+    sort: ProjectSort | None
     projects: list[ProjectSummary]
+
+
+class CatalogCategory(BaseModel):
+    id: int
+    slug: str
+    name: str
+    parent_id: int | None
+
+
+class CatalogLicense(BaseModel):
+    id: int
+    name: str
+    commercial_use: bool
+    modification_allowed: bool
+    attribution_required: bool
+    source_url: str | None
+
+
+class CatalogResponse(BaseModel):
+    categories: list[CatalogCategory]
+    licenses: list[CatalogLicense]
+
+
+class ProjectCategoryOption(BaseModel):
+    slug: str
+    name: str
+    count: int
+
+
+class ProjectMetaResponse(BaseModel):
+    categories: list[ProjectCategoryOption]
+    content_types: list[ContentType]
+
+
+class WorkspaceCounts(BaseModel):
+    total: int
+    drafts: int
+    published: int
+    private: int
+    unlisted: int
+    public: int
+
+
+class WorkspaceResponse(BaseModel):
+    counts: WorkspaceCounts
+    recent: list[ProjectSummary]

@@ -14,6 +14,7 @@ from content_helpers import (
     create_verified_content,
     login_as,
 )
+from test_project_assets import _glb, _png, _upload
 
 PROJECT_KEYS = {
     "id",
@@ -24,6 +25,8 @@ PROJECT_KEYS = {
     "status",
     "visibility",
     "creator",
+    "category",
+    "license",
     "created_at",
     "updated_at",
 }
@@ -121,6 +124,8 @@ def test_create_project_defaults_to_private_draft_and_returns_public_shape(
     assert body["status"] == "draft"
     assert body["visibility"] == "private"
     assert body["creator"] == {"slug": "maker-one", "display_name": "Maker One"}
+    assert body["category"] is None
+    assert body["license"] is None
     assert body["created_at"] and body["updated_at"]
     for field in PRIVATE_PROJECT_FIELDS:
         assert field not in body
@@ -202,6 +207,84 @@ def test_list_mine_includes_all_states_but_public_list_only_published_public(
     assert [item["slug"] for item in public_body["projects"]] == ["bob-public"]
     assert alice_project["slug"] not in {item["slug"] for item in public_body["projects"]}
     assert bob_project["slug"] in {item["slug"] for item in public_body["projects"]}
+
+
+def test_owned_project_filters_and_pagination(
+    content_client, content_fake_email: ContentFakeEmailSender
+):
+    account = create_verified_content(content_client, content_fake_email)
+    _ensure_creator(
+        content_client,
+        account["csrf_token"],
+        slug="filter-maker",
+        display_name="Filter Maker",
+    )
+    cases = [
+        ("alpha-draft", "private", "draft"),
+        ("beta-draft-public", "public", "draft"),
+        ("gamma-published-public", "public", "published"),
+        ("delta-published-unlisted", "unlisted", "published"),
+    ]
+    for slug, visibility, status in cases:
+        project = create_project_via_api(
+            content_client,
+            account["csrf_token"],
+            title=f"Project {slug}",
+            slug=slug,
+            summary=f"Summary {slug}",
+            description=f"Description {slug}",
+        )
+        assert project.status_code == 201, project.text
+        if visibility != "private":
+            response = content_client.patch(
+                f"/api/projects/me/{slug}",
+                json={"visibility": visibility},
+                headers={"X-CSRF-Token": account["csrf_token"]},
+            )
+            assert response.status_code == 200, response.text
+        if status != "draft":
+            response = content_client.post(
+                f"/api/projects/me/{slug}/publish",
+                headers={"X-CSRF-Token": account["csrf_token"]},
+            )
+            assert response.status_code == 200, response.text
+
+    login_as(content_client, account)
+
+    drafts = content_client.get("/api/projects/me?status=draft&limit=100")
+    assert drafts.status_code == 200
+    draft_body = drafts.json()
+    assert draft_body["total"] == 2
+    assert {item["slug"] for item in draft_body["projects"]} == {
+        "alpha-draft",
+        "beta-draft-public",
+    }
+
+    published_public = content_client.get(
+        "/api/projects/me?status=published&visibility=public&limit=100"
+    )
+    assert published_public.status_code == 200
+    assert published_public.json()["total"] == 1
+    assert [item["slug"] for item in published_public.json()["projects"]] == [
+        "gamma-published-public"
+    ]
+
+    # Filters do not leak another creator's rows or mixed states.
+    unlisted_only = content_client.get("/api/projects/me?visibility=unlisted&limit=100")
+    assert [item["slug"] for item in unlisted_only.json()["projects"]] == [
+        "delta-published-unlisted"
+    ]
+
+    page_one = content_client.get("/api/projects/me?status=draft&limit=1&offset=0")
+    page_two = content_client.get("/api/projects/me?status=draft&limit=1&offset=1")
+    assert page_one.json()["total"] == 2
+    assert [item["slug"] for item in page_one.json()["projects"]] == [
+        "beta-draft-public"
+    ]
+    assert [item["slug"] for item in page_two.json()["projects"]] == ["alpha-draft"]
+
+    invalid = content_client.get("/api/projects/me?status=archived")
+    assert invalid.status_code == 422
 
 
 def test_publish_unpublish_and_visibility_transitions(
@@ -511,3 +594,426 @@ def _user_id(db, email: str) -> int:
     value = db.scalar(select(User.id).where(User.email == email))
     assert value is not None
     return value
+
+
+def test_project_catalog_metadata_and_validation(
+    content_client, content_fake_email: ContentFakeEmailSender
+):
+    catalog = content_client.get("/api/projects/catalog")
+    assert catalog.status_code == 200, catalog.text
+    categories = {item["slug"]: item for item in catalog.json()["categories"]}
+    licenses = {item["name"]: item for item in catalog.json()["licenses"]}
+    assert "electronics" in categories
+    assert "CC BY 4.0" in licenses
+
+    account = create_verified_content(content_client, content_fake_email)
+    _ensure_creator(
+        content_client,
+        account["csrf_token"],
+        slug="catalog-maker",
+        display_name="Catalog Maker",
+    )
+    headers = {"X-CSRF-Token": account["csrf_token"]}
+
+    created = create_project_via_api(
+        content_client,
+        account["csrf_token"],
+        title="Catalog Project",
+        slug="catalog-project",
+        category_id=categories["electronics"]["id"],
+        license_id=licenses["CC BY 4.0"]["id"],
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["category"]["slug"] == "electronics"
+    assert body["license"]["name"] == "CC BY 4.0"
+
+    updated = content_client.patch(
+        "/api/projects/me/catalog-project",
+        json={
+            "category_id": categories["mechanical-engineering"]["id"],
+            "license_id": licenses["CC BY-SA 4.0"]["id"],
+        },
+        headers=headers,
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["category"]["slug"] == "mechanical-engineering"
+    assert updated.json()["license"]["name"] == "CC BY-SA 4.0"
+
+    invalid = content_client.patch(
+        "/api/projects/me/catalog-project",
+        json={"category_id": 999_999_999},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
+
+    cleared = content_client.patch(
+        "/api/projects/me/catalog-project",
+        json={"category_id": None, "license_id": None},
+        headers=headers,
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["category"] is None
+    assert cleared.json()["license"] is None
+
+    # Public metadata only counts published public projects, not drafts/private.
+    public_project = create_project_via_api(
+        content_client,
+        account["csrf_token"],
+        title="Catalog Public",
+        slug="catalog-public",
+        category_id=categories["electronics"]["id"],
+        license_id=licenses["CC0 1.0"]["id"],
+    )
+    assert public_project.status_code == 201
+    content_client.patch(
+        "/api/projects/me/catalog-public",
+        json={"visibility": "public"},
+        headers=headers,
+    )
+    content_client.post(
+        "/api/projects/me/catalog-public/publish",
+        headers=headers,
+    )
+    meta = content_client.get("/api/projects/meta")
+    assert meta.status_code == 200
+    counts = {item["slug"]: item["count"] for item in meta.json()["categories"]}
+    assert counts["electronics"] >= 1
+    assert "content_types" in meta.json()
+
+
+def test_public_creator_profile_and_project_listing_are_isolated(
+    content_client, content_fake_email: ContentFakeEmailSender
+):
+    account = create_verified_content(content_client, content_fake_email)
+    _ensure_creator(
+        content_client,
+        account["csrf_token"],
+        slug="visible-maker",
+        display_name="Visible Maker",
+    )
+    headers = {"X-CSRF-Token": account["csrf_token"]}
+    content_client.patch(
+        "/api/creators/me",
+        json={
+            "biography": "Building practical tools.",
+            "website": "https://example.test/visible-maker",
+        },
+        headers=headers,
+    )
+
+    def make(slug: str, visibility: str, status: str):
+        response = create_project_via_api(
+            content_client,
+            account["csrf_token"],
+            title=f"Visible {slug}",
+            slug=slug,
+            summary=f"Summary {slug}",
+        )
+        assert response.status_code == 201, response.text
+        if visibility != "private":
+            response = content_client.patch(
+                f"/api/projects/me/{slug}",
+                json={"visibility": visibility},
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+        if status != "draft":
+            response = content_client.post(
+                f"/api/projects/me/{slug}/publish",
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+
+    make("visible-public", "public", "published")
+    make("visible-unlisted", "unlisted", "published")
+    make("visible-private", "private", "published")
+    make("visible-draft", "public", "draft")
+
+    profile = content_client.get("/api/creators/visible-maker")
+    assert profile.status_code == 200
+    body = profile.json()
+    assert set(body) == {
+        "slug",
+        "display_name",
+        "biography",
+        "profile_image_url",
+        "website",
+        "created_at",
+        "updated_at",
+    }
+    assert body["display_name"] == "Visible Maker"
+    assert body["biography"] == "Building practical tools."
+    assert body["website"] == "https://example.test/visible-maker"
+    assert "email" not in body
+    assert "user_id" not in body
+
+    projects = content_client.get(
+        "/api/creators/visible-maker/projects?limit=100"
+    )
+    assert projects.status_code == 200
+    project_body = projects.json()
+    assert project_body["total"] == 1
+    assert [item["slug"] for item in project_body["projects"]] == [
+        "visible-public"
+    ]
+    assert project_body["projects"][0]["creator"]["slug"] == "visible-maker"
+
+    public = content_client.get("/api/projects?creator=visible-maker&limit=100")
+    assert public.json()["total"] == 1
+    assert [item["slug"] for item in public.json()["projects"]] == [
+        "visible-public"
+    ]
+    assert content_client.get("/api/projects?q=visible-private").json()["total"] == 0
+    assert content_client.get("/api/projects?q=visible-draft").json()["total"] == 0
+
+    # A creator without published projects still has a valid profile and empty listing.
+    other = create_verified_content(content_client, content_fake_email, name="Idle")
+    _ensure_creator(
+        content_client,
+        other["csrf_token"],
+        slug="idle-maker",
+        display_name="Idle Maker",
+    )
+    idle_profile = content_client.get("/api/creators/idle-maker")
+    assert idle_profile.status_code == 200
+    assert idle_profile.json()["display_name"] == "Idle Maker"
+    idle_projects = content_client.get(
+        "/api/creators/idle-maker/projects?limit=100"
+    )
+    assert idle_projects.status_code == 200
+    assert idle_projects.json()["total"] == 0
+    assert idle_projects.json()["projects"] == []
+    assert content_client.get("/api/creators/no-such-maker").status_code == 404
+
+
+def test_workspace_counts_recent_and_requires_auth(
+    content_client, content_fake_email: ContentFakeEmailSender
+):
+    account = create_verified_content(content_client, content_fake_email)
+    _ensure_creator(
+        content_client,
+        account["csrf_token"],
+        slug="workspace-maker",
+        display_name="Workspace Maker",
+    )
+    headers = {"X-CSRF-Token": account["csrf_token"]}
+
+    def make(slug: str, visibility: str, status: str):
+        response = create_project_via_api(
+            content_client,
+            account["csrf_token"],
+            title=f"Workspace {slug}",
+            slug=slug,
+        )
+        assert response.status_code == 201, response.text
+        project = response.json()
+        if visibility != "private":
+            response = content_client.patch(
+                f"/api/projects/me/{slug}",
+                json={"visibility": visibility},
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+        if status != "draft":
+            response = content_client.post(
+                f"/api/projects/me/{slug}/publish",
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+        return response.json()
+
+    make("workspace-draft", "private", "draft")
+    make("workspace-public", "public", "published")
+    make("workspace-unlisted", "unlisted", "published")
+    make("workspace-private", "private", "published")
+
+    workspace = content_client.get("/api/workspace")
+    assert workspace.status_code == 200
+    counts = workspace.json()["counts"]
+    assert counts == {
+        "total": 4,
+        "drafts": 1,
+        "published": 3,
+        "private": 2,
+        "unlisted": 1,
+        "public": 1,
+    }
+    recent = workspace.json()["recent"]
+    assert len(recent) == 4
+    assert recent[0]["slug"] == "workspace-private"  # last publish bumps updated_at
+    for project in recent:
+        assert set(project) == PROJECT_KEYS - {"description"}
+        assert "description" not in project
+        assert "email" not in project
+        assert "user_id" not in project
+        assert "owner_user_id" not in project
+
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/workspace").status_code == 401
+
+
+def test_public_filters_content_types_sorting_and_pagination(
+    content_client, content_fake_email: ContentFakeEmailSender
+):
+    account = create_verified_content(content_client, content_fake_email)
+    _ensure_creator(
+        content_client,
+        account["csrf_token"],
+        slug="filter-maker",
+        display_name="Filter Maker",
+    )
+    headers = {"X-CSRF-Token": account["csrf_token"]}
+    catalog = content_client.get("/api/projects/catalog").json()
+    categories = {item["slug"]: item for item in catalog["categories"]}
+
+    def make(
+        slug: str,
+        title: str,
+        *,
+        category: str,
+        visibility: str,
+        status: str = "published",
+        assets: tuple[tuple[str, bytes, str], ...] = (),
+    ):
+        response = create_project_via_api(
+            content_client,
+            account["csrf_token"],
+            title=title,
+            slug=slug,
+            summary=f"{title} summary",
+            category_id=categories[category]["id"],
+        )
+        assert response.status_code == 201, response.text
+        if visibility != "private":
+            response = content_client.patch(
+                f"/api/projects/me/{slug}",
+                json={"visibility": visibility},
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+        if status != "draft":
+            response = content_client.post(
+                f"/api/projects/me/{slug}/publish",
+                headers=headers,
+            )
+            assert response.status_code == 200, response.text
+        for filename, data, content_type in assets:
+            response = _upload(
+                content_client,
+                account,
+                slug,
+                filename,
+                data,
+                content_type=content_type,
+            )
+            assert response.status_code == 201, response.text
+        return response.json()
+
+    make(
+        "alpha-sensor",
+        "Alpha Sensor",
+        category="electronics",
+        visibility="public",
+        assets=(
+            ("alpha.glb", _glb(), "model/gltf-binary"),
+            ("alpha.png", _png(), "image/png"),
+        ),
+    )
+    make(
+        "beta-robot",
+        "Beta Robot",
+        category="robotics",
+        visibility="public",
+        assets=(("beta.glb", _glb(), "model/gltf-binary"),),
+    )
+    make(
+        "plain-board",
+        "Plain Board",
+        category="electronics",
+        visibility="public",
+    )
+    make(
+        "hidden-cabinet",
+        "Hidden Cabinet",
+        category="electronics",
+        visibility="unlisted",
+        assets=(("hidden.png", _png(), "image/png"),),
+    )
+    make(
+        "secret-box",
+        "Secret Box",
+        category="robotics",
+        visibility="private",
+        status="draft",
+    )
+
+    public = content_client.get("/api/projects?limit=100")
+    assert public.status_code == 200
+    body = public.json()
+    assert body["total"] == 3
+    assert {item["slug"] for item in body["projects"]} == {
+        "alpha-sensor",
+        "beta-robot",
+        "plain-board",
+    }
+
+    def filter(params: str) -> set[str]:
+        response = content_client.get(f"/api/projects?{params}&limit=100")
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == len(response.json()["projects"])
+        return {item["slug"] for item in response.json()["projects"]}
+
+    assert filter("content_type=image") == {"alpha-sensor"}
+    assert filter("content_type=3d_model") == {"alpha-sensor", "beta-robot"}
+    assert filter("content_type=mixed") == {"alpha-sensor"}
+    assert filter("content_type=none") == {"plain-board"}
+    assert filter("category=robotics") == {"beta-robot"}
+    assert filter("q=Alpha") == {"alpha-sensor"}
+
+    # Default ordering is newest-created first.
+    default = content_client.get("/api/projects?limit=100").json()
+    assert [item["slug"] for item in default["projects"]][0] == "plain-board"
+    assert [item["slug"] for item in default["projects"]][1] == "beta-robot"
+
+    # Updated sorting is explicit and uses server-side updated_at.
+    content_client.patch(
+        "/api/projects/me/alpha-sensor",
+        json={"summary": "Alpha sensor network, updated."},
+        headers=headers,
+    )
+    updated_first = content_client.get(
+        "/api/projects?sort=updated&limit=100"
+    ).json()
+    assert updated_first["projects"][0]["slug"] == "alpha-sensor"
+
+    page_one = content_client.get("/api/projects?limit=1&offset=1").json()
+    assert page_one["total"] == 3
+    assert page_one["count"] == 1
+    assert page_one["limit"] == 1
+    assert page_one["offset"] == 1
+    assert page_one["projects"][0]["slug"] == "beta-robot"
+
+    creator_page = content_client.get(
+        "/api/creators/filter-maker/projects?limit=100"
+    )
+    assert creator_page.status_code == 200
+    assert {item["slug"] for item in creator_page.json()["projects"]} == {
+        "alpha-sensor",
+        "beta-robot",
+        "plain-board",
+    }
+    assert content_client.get(
+        "/api/creators/filter-maker/projects?content_type=none"
+    ).json()["total"] == 1
+    assert content_client.get(
+        "/api/creators/filter-maker/projects?category=robotics"
+    ).json()["total"] == 1
+
+    # Unlisted is direct-URL reachable but absent from lists; private/draft is 404.
+    assert content_client.get("/api/projects/hidden-cabinet").status_code == 200
+    assert content_client.get("/api/projects/secret-box").status_code == 404
+
+    assert content_client.get("/api/projects?sort=bogus").status_code == 422
+    assert content_client.get("/api/projects?content_type=bogus").status_code == 422
+    assert content_client.get("/api/projects?limit=0").status_code == 422

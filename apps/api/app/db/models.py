@@ -175,6 +175,9 @@ class Project(Base):
         ),
         CheckConstraint("length(title) > 0", name="ck_projects_title_not_blank"),
         Index("ix_projects_status_visibility", "status", "visibility"),
+        Index("ix_projects_category_id", "category_id"),
+        Index("ix_projects_license_id", "license_id"),
+        Index("ix_projects_updated_at", "updated_at"),
     )
 
     id = Column(BigInteger, primary_key=True)
@@ -182,6 +185,18 @@ class Project(Base):
     slug = Column(String(220), nullable=False, unique=True, index=True)
     summary = Column(Text)
     description = Column(Text)
+    category_id = Column(
+        BigInteger,
+        ForeignKey("categories.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    license_id = Column(
+        BigInteger,
+        ForeignKey("licenses.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     owner_user_id = Column(
         Integer,
         ForeignKey("users.id", ondelete="CASCADE"),
@@ -215,6 +230,8 @@ class Project(Base):
 
     owner = relationship("User", back_populates="projects")
     creator = relationship("Author", back_populates="projects")
+    category = relationship("Category")
+    license = relationship("License")
     upstream = relationship(
         "Project",
         remote_side=[id],

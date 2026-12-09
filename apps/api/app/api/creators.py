@@ -6,16 +6,19 @@ creator id from the body as proof of ownership.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_session, require_csrf_session
 from app.db.models import AuthSession, Author
 from app.db.session import get_db
 from app.schemas.content import (
+    ContentType,
     CreatorCreateRequest,
     CreatorPublic,
     CreatorUpdateRequest,
+    ProjectListResponse,
+    ProjectSort,
 )
 from app.services.content import (
     ContentConflict,
@@ -23,6 +26,8 @@ from app.services.content import (
     create_creator,
     get_creator_for_user,
     get_public_creator,
+    list_creator_public_projects,
+    project_list_response,
     update_creator,
 )
 
@@ -63,6 +68,43 @@ def update_my_creator(
     if creator is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Creator profile not found")
     return creator_public(update_creator(db, creator, payload))
+
+
+@router.get("/{slug}/projects", response_model=ProjectListResponse)
+def read_creator_projects(
+    slug: str,
+    q: str | None = None,
+    category: str | None = None,
+    content_type: ContentType | None = None,
+    sort: ProjectSort = "created",
+    limit: int = Query(default=24, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+):
+    creator = get_public_creator(db, slug)
+    if creator is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Creator not found")
+    rows, total = list_creator_public_projects(
+        db,
+        creator_author_id=creator.id,
+        query=q,
+        category_slug=category,
+        content_type=content_type,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+    return project_list_response(
+        rows=rows,
+        total=total,
+        limit=limit,
+        offset=offset,
+        query=q,
+        creator=slug,
+        category=category,
+        content_type=content_type,
+        sort=sort,
+    )
 
 
 @router.get("/{slug}", response_model=CreatorPublic)

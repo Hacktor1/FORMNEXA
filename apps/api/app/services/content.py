@@ -9,23 +9,36 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.slugs import unique_slug
 from app.core.ids import next_id
-from app.db.models import Author, Project, ProjectAsset, User
+from app.db.models import Author, Category, License, Project, ProjectAsset, User
 from app.schemas.content import (
+    CatalogCategory,
+    CatalogLicense,
+    CatalogResponse,
+    ContentType,
     CreatorCreateRequest,
     CreatorPublic,
+    CategorySummary,
     CreatorSummary,
     CreatorUpdateRequest,
+    LicenseSummary,
+    ProjectCategoryOption,
     ProjectCreateRequest,
     ProjectDetail,
     ProjectListResponse,
+    ProjectMetaResponse,
+    ProjectSort,
+    ProjectStatus,
     ProjectSummary,
     ProjectUpdateRequest,
+    Visibility,
+    WorkspaceCounts,
+    WorkspaceResponse,
 )
 from app.services.auth import utcnow
 from app.services.storage import get_asset_storage
@@ -33,6 +46,14 @@ from app.services.storage import get_asset_storage
 
 class ContentConflict(Exception):
     """A state/conflict that maps to HTTP 409 without leaking private data."""
+
+    def __init__(self, detail: str) -> None:
+        self.detail = detail
+        super().__init__(detail)
+
+
+class ContentValidation(Exception):
+    """A referenced catalog entry does not exist; maps to HTTP 422."""
 
     def __init__(self, detail: str) -> None:
         self.detail = detail
@@ -84,6 +105,22 @@ def project_summary(project: Project) -> ProjectSummary:
         status=project.status,
         visibility=project.visibility,
         creator=creator_summary(project.creator),
+        category=(
+            CategorySummary(slug=project.category.slug, name=project.category.name)
+            if project.category is not None
+            else None
+        ),
+        license=(
+            LicenseSummary(
+                name=project.license.name,
+                commercial_use=project.license.commercial_use,
+                modification_allowed=project.license.modification_allowed,
+                attribution_required=project.license.attribution_required,
+                source_url=project.license.source_url,
+            )
+            if project.license is not None
+            else None
+        ),
         created_at=_utc(project.created_at),
         updated_at=_utc(project.updated_at),
     )
@@ -102,6 +139,91 @@ def get_public_creator(db: Session, slug: str) -> Author | None:
     return db.scalar(
         select(Author).where(Author.slug == slug, Author.slug.is_not(None))
     )
+
+
+def catalog(db: Session) -> CatalogResponse:
+    categories = db.scalars(
+        select(Category).order_by(Category.name, Category.slug)
+    ).all()
+    licenses = db.scalars(select(License).order_by(License.name)).all()
+    return CatalogResponse(
+        categories=[
+            CatalogCategory(
+                id=category.id,
+                slug=category.slug,
+                name=category.name,
+                parent_id=category.parent_id,
+            )
+            for category in categories
+        ],
+        licenses=[
+            CatalogLicense(
+                id=license.id,
+                name=license.name,
+                commercial_use=license.commercial_use,
+                modification_allowed=license.modification_allowed,
+                attribution_required=license.attribution_required,
+                source_url=license.source_url,
+            )
+            for license in licenses
+        ],
+    )
+
+
+def project_meta(db: Session) -> ProjectMetaResponse:
+    rows = db.execute(
+        select(Category.slug, Category.name, func.count(Project.id))
+        .join(Project, Project.category_id == Category.id)
+        .where(Project.status == "published", Project.visibility == "public")
+        .group_by(Category.id, Category.slug, Category.name)
+        .order_by(Category.name)
+    ).all()
+    return ProjectMetaResponse(
+        categories=[
+            ProjectCategoryOption(slug=slug, name=name, count=count)
+            for slug, name, count in rows
+        ],
+        content_types=["3d_model", "image", "mixed", "none"],
+    )
+
+
+def _resolve_catalog(
+    db: Session, category_id: int | None, license_id: int | None
+) -> tuple[Category | None, License | None]:
+    category = None
+    if category_id is not None:
+        category = db.get(Category, category_id)
+        if category is None:
+            raise ContentValidation("Unknown category_id")
+    license = None
+    if license_id is not None:
+        license = db.get(License, license_id)
+        if license is None:
+            raise ContentValidation("Unknown license_id")
+    return category, license
+
+
+def _content_type_filter(
+    statement, content_type: ContentType | None
+):
+    if content_type is None:
+        return statement
+
+    def has(asset_type: str):
+        return exists(
+            select(ProjectAsset.id).where(
+                ProjectAsset.project_id == Project.id,
+                ProjectAsset.asset_type == asset_type,
+            )
+        )
+
+    if content_type == "3d_model":
+        return statement.where(has("3d_model"))
+    if content_type == "image":
+        return statement.where(has("image"))
+    if content_type == "mixed":
+        return statement.where(has("3d_model"), has("image"))
+    return statement.where(~has("3d_model"), ~has("image"))
 
 
 def get_owned_project(db: Session, slug: str, user_id: int) -> Project | None:
@@ -180,6 +302,9 @@ def create_project(
         raise ContentConflict(
             "Create a creator profile before creating a project"
         )
+    category, license = _resolve_catalog(
+        db, payload.category_id, payload.license_id
+    )
     slug = payload.slug or unique_slug(db, payload.title, Project, fallback="project")
     project = Project(
         id=next_id(db, "projects"),
@@ -189,6 +314,8 @@ def create_project(
         description=payload.description or None,
         owner_user_id=user.id,
         creator_author_id=creator.id,
+        category_id=category.id if category is not None else None,
+        license_id=license.id if license is not None else None,
         status="draft",
         visibility="private",
         created_at=utcnow(),
@@ -216,6 +343,12 @@ def update_project(
         project.description = changes["description"] or None
     if "visibility" in changes and changes["visibility"] is not None:
         project.visibility = changes["visibility"]
+    if "category_id" in changes:
+        category, _ = _resolve_catalog(db, changes["category_id"], None)
+        project.category_id = category.id if category is not None else None
+    if "license_id" in changes:
+        _, license = _resolve_catalog(db, None, changes["license_id"])
+        project.license_id = license.id if license is not None else None
     project.updated_at = utcnow()
     db.commit()
     return project
@@ -265,13 +398,23 @@ def _public_project_statement(
     *,
     query: str | None,
     creator_slug: str | None,
+    creator_author_id: int | None,
+    category_slug: str | None,
 ):
     statement = select(Project).where(
         Project.status == "published",
         Project.visibility == "public",
     )
+    if creator_author_id is not None:
+        statement = statement.where(
+            Project.creator_author_id == creator_author_id
+        )
     if query or creator_slug:
         statement = statement.join(Project.creator)
+    if category_slug:
+        statement = statement.join(Project.category).where(
+            Category.slug == category_slug
+        )
     if query:
         pattern = f"%{query}%"
         statement = statement.where(
@@ -288,31 +431,157 @@ def _public_project_statement(
     return statement
 
 
+def _ordered_public_projects(
+    statement,
+    *,
+    sort: ProjectSort,
+    query: str | None,
+):
+    if sort == "updated":
+        return statement.order_by(
+            Project.updated_at.desc(), Project.id.desc()
+        )
+    if sort == "relevance" and query:
+        pattern = f"%{query}%"
+        return statement.order_by(
+            case((Project.title.ilike(pattern), 0), else_=1),
+            Project.created_at.desc(),
+            Project.id.desc(),
+        )
+    return statement.order_by(Project.created_at.desc(), Project.id.desc())
+
+
+def _list_projects(
+    db: Session,
+    *,
+    query: str | None,
+    creator_slug: str | None,
+    creator_author_id: int | None,
+    category_slug: str | None,
+    content_type: ContentType | None,
+    sort: ProjectSort,
+    limit: int,
+    offset: int,
+) -> tuple[list[Project], int]:
+    statement = _public_project_statement(
+        query=query,
+        creator_slug=creator_slug,
+        creator_author_id=creator_author_id,
+        category_slug=category_slug,
+    )
+    statement = _content_type_filter(statement, content_type)
+    total = db.scalar(statement.with_only_columns(func.count())) or 0
+    rows = list(
+        db.scalars(
+            _ordered_public_projects(
+                statement, sort=sort, query=query
+            )
+            .options(
+                selectinload(Project.creator),
+                selectinload(Project.category),
+                selectinload(Project.license),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+    )
+    return rows, total
+
+
 def list_public_projects(
     db: Session,
     *,
     query: str | None = None,
     creator_slug: str | None = None,
+    category_slug: str | None = None,
+    content_type: ContentType | None = None,
+    sort: ProjectSort = "created",
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[Project], int]:
-    statement = _public_project_statement(
-        query=query, creator_slug=creator_slug
-    ).options(selectinload(Project.creator))
-    rows = list(
+    return _list_projects(
+        db,
+        query=query,
+        creator_slug=creator_slug,
+        creator_author_id=None,
+        category_slug=category_slug,
+        content_type=content_type,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def list_creator_public_projects(
+    db: Session,
+    *,
+    creator_author_id: int,
+    query: str | None = None,
+    category_slug: str | None = None,
+    content_type: ContentType | None = None,
+    sort: ProjectSort = "created",
+    limit: int = 24,
+    offset: int = 0,
+) -> tuple[list[Project], int]:
+    return _list_projects(
+        db,
+        query=query,
+        creator_slug=None,
+        creator_author_id=creator_author_id,
+        category_slug=category_slug,
+        content_type=content_type,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def workspace_summary(db: Session, user_id: int) -> WorkspaceResponse:
+    row = db.execute(
+        select(
+            func.count().label("total"),
+            func.count(case((Project.status == "draft", 1))).label("drafts"),
+            func.count(
+                case((Project.status == "published", 1))
+            ).label("published"),
+            func.count(
+                case((Project.visibility == "private", 1))
+            ).label("private"),
+            func.count(
+                case((Project.visibility == "unlisted", 1))
+            ).label("unlisted"),
+            func.count(case((Project.visibility == "public", 1))).label(
+                "public"
+            ),
+        )
+        .select_from(Project)
+        .where(Project.owner_user_id == user_id)
+    ).one()
+
+    recent = list(
         db.scalars(
-            statement.order_by(Project.created_at.desc(), Project.id.desc())
-            .offset(offset)
-            .limit(limit)
+            select(Project)
+            .where(Project.owner_user_id == user_id)
+            .options(
+                selectinload(Project.creator),
+                selectinload(Project.category),
+                selectinload(Project.license),
+            )
+            .order_by(Project.updated_at.desc(), Project.id.desc())
+            .limit(5)
         )
     )
-    count_statement = _public_project_statement(
-        query=query, creator_slug=creator_slug
-    ).with_only_columns(func.count())
-    # ``with_only_columns`` replaces the selected entity; keep the same joins
-    # and filters so the total matches the page exactly.
-    total = db.scalar(count_statement) or 0
-    return rows, total
+    return WorkspaceResponse(
+        counts=WorkspaceCounts(
+            total=row.total,
+            drafts=row.drafts,
+            published=row.published,
+            private=row.private,
+            unlisted=row.unlisted,
+            public=row.public,
+        ),
+        recent=[project_summary(project) for project in recent],
+    )
 
 
 def list_owned_projects(
@@ -321,8 +590,14 @@ def list_owned_projects(
     user_id: int,
     limit: int = 20,
     offset: int = 0,
+    status: ProjectStatus | None = None,
+    visibility: Visibility | None = None,
 ) -> tuple[list[Project], int]:
     base = select(Project).where(Project.owner_user_id == user_id)
+    if status is not None:
+        base = base.where(Project.status == status)
+    if visibility is not None:
+        base = base.where(Project.visibility == visibility)
     rows = list(
         db.scalars(
             base.options(selectinload(Project.creator))
@@ -331,10 +606,13 @@ def list_owned_projects(
             .limit(limit)
         )
     )
+    conditions: list[Any] = [Project.owner_user_id == user_id]
+    if status is not None:
+        conditions.append(Project.status == status)
+    if visibility is not None:
+        conditions.append(Project.visibility == visibility)
     total = db.scalar(
-        select(func.count()).select_from(Project).where(
-            Project.owner_user_id == user_id
-        )
+        select(func.count()).select_from(Project).where(*conditions)
     ) or 0
     return rows, total
 
@@ -347,6 +625,9 @@ def project_list_response(
     offset: int,
     query: str | None,
     creator: str | None,
+    category: str | None = None,
+    content_type: ContentType | None = None,
+    sort: ProjectSort | None = None,
 ) -> ProjectListResponse:
     return ProjectListResponse(
         count=len(rows),
@@ -355,5 +636,8 @@ def project_list_response(
         offset=offset,
         query=query,
         creator=creator,
+        category=category,
+        content_type=content_type,
+        sort=sort,
         projects=[project_summary(project) for project in rows],
     )
