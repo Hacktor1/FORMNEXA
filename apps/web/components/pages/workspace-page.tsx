@@ -1,101 +1,178 @@
-import { ButtonLink } from "../ui/button-link";
+import Link from "next/link";
+import { Badge } from "../ui/badge";
 import { EmptyState } from "../ui/empty-state";
 import { Icon } from "../ui/icon";
-import { CreatorProfile } from "../creator/creator-profile";
-import { ProjectActions } from "../projects/project-actions";
 import { ProjectCard } from "../projects/project-card";
 import { getT } from "../../lib/i18n/dictionaries";
 import { localizedPath } from "../../lib/i18n/routing";
-import { projectCountLabel } from "../../lib/i18n/format";
 import type { Locale } from "../../lib/i18n/types";
-import { fetchMyCreator, fetchMyProjects } from "../../lib/server-api";
+import { fetchMyCreator, fetchWorkspace } from "../../lib/server-api";
 
 export async function WorkspacePage({ locale }: { locale: Locale }) {
   const t = getT(locale);
-  const creator = await fetchMyCreator();
-  const projects = creator ? await fetchMyProjects() : { total: 0, projects: [] };
+  const [myCreator, workspace] = await Promise.all([
+    fetchMyCreator(),
+    fetchWorkspace(),
+  ]);
+  const creatorName = myCreator?.display_name ?? t("workspace.noCreator");
+  const creatorSlug = myCreator?.slug ?? "";
 
-  if (!creator) {
-    return (
-      <div className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="mb-6">
-          <p className="text-small text-accent-strong">{t("nav.workspace")}</p>
-          <h1 className="text-h2 mt-1">{t("project.workspaceTitle")}</h1>
-        </div>
-        <EmptyState
-          icon={<Icon name="user" className="h-5 w-5" />}
-          title={t("creator.createFirst")}
-          description={t("creator.createFirstDescription")}
-          action={
-            <ButtonLink href={localizedPath("/creator/edit", locale)} variant="primary">
-              {t("creator.createFirstAction")}
-            </ButtonLink>
-          }
-        />
-      </div>
-    );
-  }
+  const counts = workspace.counts;
+  const recent = workspace.recent;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-small text-accent-strong">{t("nav.workspace")}</p>
-          <h1 className="text-h2 mt-1">{t("project.workspaceTitle")}</h1>
-          <p className="text-small mt-1 text-muted">{t("workspace.subtitle")}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <ButtonLink href={localizedPath("/creator/edit", locale)} variant="secondary" size="sm">
-            {t("workspace.editProfile")}
-          </ButtonLink>
-          <ButtonLink href={localizedPath("/workspace/projects/new", locale)} variant="primary" size="sm">
-            <Icon name="plus" className="h-4 w-4" />
-            {t("workspace.newProject")}
-          </ButtonLink>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <CreatorProfile locale={locale} creator={creator} editable />
-      </div>
-
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-h3">{t("project.workspaceTitle")}</h2>
-          <p className="text-small mt-1 text-muted">
-            {projectCountLabel(projects.total, locale)}
+          <h1 className="text-h1">{t("workspace.title")}</h1>
+          <p className="mt-2 text-sm text-muted">
+            {creatorName}
+            {creatorSlug ? ` · @${creatorSlug}` : null}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={localizedPath("/workspace/projects/new", locale)}
+            className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-background transition-colors hover:bg-accent-strong"
+          >
+            <Icon name="plus" className="h-4 w-4" />
+            {t("workspace.newProject")}
+          </Link>
+          <Link
+            href={localizedPath("/workspace/projects", locale)}
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-2"
+          >
+            <Icon name="grid" className="h-4 w-4" />
+            {t("workspace.projectsLink")}
+          </Link>
+          {creatorSlug ? (
+            <Link
+              href={localizedPath(`/creator/${creatorSlug}`, locale)}
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-2"
+            >
+              <Icon name="user" className="h-4 w-4" />
+              {t("workspace.viewPublic")}
+            </Link>
+          ) : null}
+        </div>
       </div>
 
-      {projects.projects.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState
-            icon={<Icon name="folder" className="h-5 w-5" />}
-            title={t("project.emptyTitle")}
-            description={t("project.emptyDescription")}
-            action={
-              <ButtonLink href={localizedPath("/workspace/projects/new", locale)} variant="primary">
-                <Icon name="plus" className="h-4 w-4" />
-                {t("project.emptyAction")}
-              </ButtonLink>
-            }
-          />
+      <section
+        aria-labelledby="workspace-counts"
+        className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="workspace-counts" className="text-h3">
+            {t("workspace.countsTitle")}
+          </h2>
+          <Badge tone="neutral">
+            {t("workspace.total")}
+          </Badge>
         </div>
-      ) : (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {projects.projects.map((project) => (
-            <div key={project.id} className="flex flex-col rounded-xl border border-border bg-surface p-4">
-              <ProjectCard locale={locale} project={project} owned />
-              <ProjectActions
+
+        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.total")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.total}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.drafts")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.drafts}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.published")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.published}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.private")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.private}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.unlisted")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.unlisted}
+            </dd>
+          </div>
+          <div className="rounded-lg border border-border bg-surface-2 p-4">
+            <dt className="text-xs text-muted">{t("workspace.public")}</dt>
+            <dd className="mt-1 text-2xl font-semibold tabular-nums">
+              {counts.public}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section
+        aria-labelledby="workspace-recent"
+        className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="workspace-recent" className="text-h3">
+            {t("workspace.recentTitle")}
+          </h2>
+          <Link
+            href={localizedPath("/workspace/projects", locale)}
+            className="text-sm font-medium text-accent-strong hover:underline"
+          >
+            {t("workspace.manageProjects")}
+          </Link>
+        </div>
+
+        {recent.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              icon={<Icon name="folder" className="h-5 w-5" />}
+              title={t("workspace.recentEmpty")}
+              description={t("workspace.newProjectHint")}
+              action={
+                <Link
+                  href={localizedPath("/workspace/projects/new", locale)}
+                  className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-surface-2"
+                >
+                  <Icon name="plus" className="h-4 w-4" />
+                  {t("workspace.newProject")}
+                </Link>
+              }
+            />
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {recent.map((project) => (
+              <ProjectCard
+                key={project.id}
                 locale={locale}
-                slug={project.slug}
-                status={project.status}
+                project={project}
+                owned
               />
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="mt-6 flex flex-wrap items-center gap-3 text-small text-muted">
+        <Icon name="check" className="h-4 w-4 text-success" />
+        <span>
+          {t("workspace.permissionsHint", {
+            owner: creatorName,
+          })}
+        </span>
+        {recent.length > 0 ? (
+          <Link
+            href={localizedPath(`/projects/${recent[0].slug}`, locale)}
+            className="text-accent-strong hover:underline"
+          >
+            {t("workspace.preview")}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

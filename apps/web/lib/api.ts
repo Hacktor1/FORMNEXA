@@ -78,6 +78,11 @@ export type CreatorSummary = {
 export type ProjectStatus = "draft" | "published";
 export type ProjectVisibility = "private" | "unlisted" | "public";
 
+export type ProjectCategorySummary = {
+  slug: string;
+  name: string;
+};
+
 export type ProjectSummary = {
   id: number;
   slug: string;
@@ -86,6 +91,8 @@ export type ProjectSummary = {
   status: ProjectStatus;
   visibility: ProjectVisibility;
   creator: CreatorSummary;
+  category: ProjectCategorySummary | null;
+  license: LicenseInfo | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -101,7 +108,38 @@ export type ProjectListResponse = {
   offset: number;
   query: string | null;
   creator: string | null;
+  category: string | null;
+  content_type: "3d_model" | "image" | "mixed" | "none" | null;
+  sort: "created" | "updated" | "relevance" | null;
   projects: ProjectSummary[];
+};
+
+export type CatalogCategory = {
+  id: number;
+  slug: string;
+  name: string;
+  parent_id: number | null;
+};
+
+export type CatalogLicense = LicenseInfo & { id: number };
+
+export type CatalogResponse = {
+  categories: CatalogCategory[];
+  licenses: CatalogLicense[];
+};
+
+export type WorkspaceCounts = {
+  total: number;
+  drafts: number;
+  published: number;
+  private: number;
+  unlisted: number;
+  public: number;
+};
+
+export type WorkspaceResponse = {
+  counts: WorkspaceCounts;
+  recent: ProjectSummary[];
 };
 
 export type AssetType = "3d_model" | "image";
@@ -255,18 +293,40 @@ export async function fetchPublicProject(slug: string): Promise<ProjectDetail> {
   return apiRequest<ProjectDetail>(`/api/projects/${encodeURIComponent(slug)}`);
 }
 
+export type PublicProjectFilters = {
+  query?: string;
+  category?: string;
+  contentType?: "3d_model" | "image" | "mixed" | "none";
+  sort?: "created" | "updated" | "relevance";
+  limit: number;
+  offset: number;
+};
+
 export async function fetchPublicProjects(
-  query: string | undefined,
-  creator: string | undefined,
+  filters: PublicProjectFilters,
+): Promise<ProjectListResponse> {
+  const params = new URLSearchParams();
+  if (filters.query) params.set("q", filters.query);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.contentType) params.set("content_type", filters.contentType);
+  if (filters.sort) params.set("sort", filters.sort);
+  params.set("limit", String(filters.limit));
+  params.set("offset", String(filters.offset));
+  return apiRequest<ProjectListResponse>(`/api/projects?${params.toString()}`);
+}
+
+export async function fetchCreatorProjectList(
+  slug: string,
   limit: number,
   offset: number,
 ): Promise<ProjectListResponse> {
-  const params = new URLSearchParams();
-  if (query) params.set("q", query);
-  if (creator) params.set("creator", creator);
-  params.set("limit", String(limit));
-  params.set("offset", String(offset));
-  return apiRequest<ProjectListResponse>(`/api/projects?${params.toString()}`);
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return apiRequest<ProjectListResponse>(
+    `/api/creators/${encodeURIComponent(slug)}/projects?${params.toString()}`,
+  );
 }
 
 export { modelCountLabel } from "./count";

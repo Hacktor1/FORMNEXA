@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge } from "../ui/badge";
+import { CategoryPill } from "../filters/category-pill";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorState } from "../ui/error-state";
 import { Icon } from "../ui/icon";
@@ -14,10 +15,23 @@ import { fetchPublicProjects } from "../../lib/server-api";
 type SearchParams = {
   q?: string | string[];
   offset?: string | string[];
+  content_type?: string | string[];
 };
 
 function first(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+function parseContentType(
+  value: string | string[] | undefined,
+): "3d_model" | "image" | "mixed" | "none" | undefined {
+  const candidate = first(value);
+  return candidate === "3d_model" ||
+    candidate === "image" ||
+    candidate === "mixed" ||
+    candidate === "none"
+    ? candidate
+    : undefined;
 }
 
 export async function ProjectsPage({
@@ -25,16 +39,28 @@ export async function ProjectsPage({
   searchParams,
 }: {
   locale: Locale;
-  searchParams: SearchParams;
+  searchParams: SearchParams | Promise<SearchParams>;
 }) {
   const t = getT(locale);
-  const query = first(searchParams.q).trim();
-  const offset = Math.max(0, Number(first(searchParams.offset)) || 0);
+  const params = await searchParams;
+  const query = first(params.q).trim();
+  const contentType = parseContentType(params.content_type);
+  const modelsHref = localizedPath("/explore", locale);
+  const offset = Math.max(0, Number(first(params.offset)) || 0);
   const limit = 12;
+
+  const filters: Parameters<typeof fetchPublicProjects>[0] = {
+    query: query || undefined,
+    limit,
+    offset,
+  };
+  if (contentType) {
+    filters.contentType = contentType;
+  }
 
   let data: ProjectListResponse;
   try {
-    data = await fetchPublicProjects(query || undefined, undefined, limit, offset);
+    data = await fetchPublicProjects(filters);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       return (
@@ -60,9 +86,19 @@ export async function ProjectsPage({
     );
   }
 
-  const href = (nextOffset: number) => {
+  const href = (
+    nextOffset: number,
+    nextContentType:
+      | "3d_model"
+      | "image"
+      | "mixed"
+      | "none"
+      | null
+      | undefined = contentType,
+  ) => {
     const params = new URLSearchParams();
     if (query) params.set("q", query);
+    if (nextContentType) params.set("content_type", nextContentType);
     if (nextOffset > 0) params.set("offset", String(nextOffset));
     const suffix = params.toString();
     return `${localizedPath("/projects", locale)}${suffix ? `?${suffix}` : ""}`;
@@ -78,6 +114,13 @@ export async function ProjectsPage({
         <div>
           <h1 className="text-h2">{t("projects.title")}</h1>
           <p className="text-small mt-1 text-muted">{t("projects.subtitle")}</p>
+          <Link
+            href={modelsHref}
+            className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-accent-strong hover:underline"
+          >
+            <Icon name="grid" className="h-4 w-4" />
+            {t("projects.browseModels")}
+          </Link>
         </div>
         <Badge tone="neutral">
           {projectCountLabel(data.total, locale)}
@@ -97,6 +140,9 @@ export async function ProjectsPage({
             placeholder={t("projects.searchPlaceholder")}
             className="h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-foreground outline-none transition-colors placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/30"
           />
+          {contentType ? (
+            <input type="hidden" name="content_type" value={contentType} />
+          ) : null}
         </label>
         <button
           type="submit"
@@ -106,6 +152,44 @@ export async function ProjectsPage({
           {t("projects.search")}
         </button>
       </form>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <CategoryPill
+          label={t("explore.all")}
+          href={href(0, null)}
+          active={!contentType}
+        >
+          {t("explore.all")}
+        </CategoryPill>
+        <CategoryPill
+          label={t("projects.contentType3d")}
+          href={href(0, "3d_model")}
+          active={contentType === "3d_model"}
+        >
+          {t("projects.contentType3d")}
+        </CategoryPill>
+        <CategoryPill
+          label={t("projects.contentTypeImage")}
+          href={href(0, "image")}
+          active={contentType === "image"}
+        >
+          {t("projects.contentTypeImage")}
+        </CategoryPill>
+        <CategoryPill
+          label={t("projects.contentTypeMixed")}
+          href={href(0, "mixed")}
+          active={contentType === "mixed"}
+        >
+          {t("projects.contentTypeMixed")}
+        </CategoryPill>
+        <CategoryPill
+          label={t("projects.contentTypeNone")}
+          href={href(0, "none")}
+          active={contentType === "none"}
+        >
+          {t("projects.contentTypeNone")}
+        </CategoryPill>
+      </div>
 
       {data.total === 0 ? (
         <div className="mt-6">

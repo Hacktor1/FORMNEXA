@@ -10,6 +10,7 @@ export type SearchBarProps = {
   placeholder: string;
   label: string;
   hiddenCategory?: string;
+  hiddenFields?: Record<string, string>;
   submitLabel?: string;
   locale?: Locale;
   id?: string;
@@ -22,6 +23,7 @@ export function SearchBar({
   placeholder,
   label,
   hiddenCategory,
+  hiddenFields,
   submitLabel,
   locale = DEFAULT_LOCALE,
   id = "search",
@@ -51,6 +53,9 @@ export function SearchBar({
       {hiddenCategory ? (
         <input type="hidden" name="category" value={hiddenCategory} />
       ) : null}
+      {Object.entries(hiddenFields ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <Button type="submit" size="sm" className="shrink-0">
         {submitLabel ?? t("search.submit")}
       </Button>

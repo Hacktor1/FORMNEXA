@@ -53,6 +53,9 @@ export function ProjectAssetGrid({
                   ? t("projectAssets.image")
                   : t("projectAssets.model")}
               </Badge>
+              {!previewable ? (
+                <Badge tone="warning">{t("projectAssets.downloadOnly")}</Badge>
+              ) : null}
             </div>
 
             {asset.format === "glb" ? (
@@ -81,7 +84,7 @@ export function ProjectAssetGrid({
               <div className="mt-3 grid aspect-square place-items-center rounded-xl border border-border bg-surface-2">
                 <Icon name="cube" className="h-8 w-8 text-faint" />
                 <p className="text-xs mt-2 text-muted">
-                  {t("projectAssets.noPreview")}
+                  {t("projectAssets.noPreviewNote")}
                 </p>
               </div>
             )}

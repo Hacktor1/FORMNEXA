@@ -40,8 +40,10 @@ export function SiteHeader({ locale }: { locale: Locale }) {
   const { path } = localeFromPath(pathname);
   const homeHref = localizedPath("/", locale);
   const exploreHref = localizedPath("/explore", locale);
+  const projectsHref = localizedPath("/projects", locale);
   const isHome = path === "/";
   const isExplore = path === "/explore";
+  const isProjects = path === "/projects";
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-bg/85 backdrop-blur">
@@ -89,6 +91,13 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             className={navLinkClass(isExplore)}
           >
             {t("nav.explore")}
+          </Link>
+          <Link
+            href={projectsHref}
+            aria-current={isProjects ? "page" : undefined}
+            className={navLinkClass(isProjects)}
+          >
+            {t("nav.projects")}
           </Link>
           <span className="mx-2 h-5 w-px bg-border" aria-hidden="true" />
           {futureItems.map((item) => (
@@ -159,6 +168,19 @@ export function SiteHeader({ locale }: { locale: Locale }) {
               )}
             >
               {t("nav.explore")}
+            </Link>
+            <Link
+              href={projectsHref}
+              onClick={() => setOpen(false)}
+              aria-current={isProjects ? "page" : undefined}
+              className={cx(
+                "rounded-md px-3 py-2.5 text-sm",
+                isProjects
+                  ? "bg-surface-2 text-foreground"
+                  : "text-muted hover:bg-surface-2 hover:text-foreground",
+              )}
+            >
+              {t("nav.projects")}
             </Link>
             <div className="my-2 h-px bg-border" aria-hidden="true" />
             {futureItems.map((item) => (

@@ -10,6 +10,7 @@ import {
   type MeSession,
   type ProjectAsset,
   type ProjectAssetList,
+  type CatalogResponse,
   type ProjectDetail,
   type ProjectListResponse,
 } from "./api";
@@ -76,6 +77,8 @@ export async function clientCreateProject(input: {
   slug?: string;
   summary?: string;
   description?: string;
+  category_id?: number | null;
+  license_id?: number | null;
 }): Promise<ProjectDetail> {
   return clientApiRequest<ProjectDetail>("/api/projects", {
     method: "POST",
@@ -90,6 +93,8 @@ export async function clientUpdateProject(
     summary?: string | null;
     description?: string | null;
     visibility?: "private" | "unlisted" | "public";
+    category_id?: number | null;
+    license_id?: number | null;
   },
 ): Promise<ProjectDetail> {
   return clientApiRequest<ProjectDetail>(
@@ -155,6 +160,16 @@ export async function clientCreateCreator(input: {
 
 export async function clientListMyProjects(): Promise<ProjectListResponse> {
   return clientApiRequest<ProjectListResponse>("/api/projects/me");
+}
+
+export async function fetchProjectCatalog(): Promise<CatalogResponse> {
+  const response = await fetch("/api/projects/catalog", {
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, "Could not load catalog");
+  }
+  return (await response.json()) as CatalogResponse;
 }
 
 async function readApiError(response: Response): Promise<ApiError> {

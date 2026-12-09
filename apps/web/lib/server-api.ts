@@ -15,6 +15,9 @@ import {
   type ProjectAssetList,
   type ProjectDetail,
   type ProjectListResponse,
+  type ProjectStatus,
+  type ProjectVisibility,
+  type WorkspaceResponse,
 } from "./api";
 
 export type MeSession = {
@@ -98,9 +101,19 @@ export async function fetchMyCreator(): Promise<CreatorProfile | null> {
 export async function fetchMyProjects(
   limit = 20,
   offset = 0,
+  filters: {
+    status?: ProjectStatus;
+    visibility?: ProjectVisibility;
+  } = {},
 ): Promise<ProjectListResponse> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters.status) params.set("status", filters.status);
+  if (filters.visibility) params.set("visibility", filters.visibility);
   return serverApi<ProjectListResponse>(
-    `/api/projects/me?limit=${limit}&offset=${offset}`,
+    `/api/projects/me?${params.toString()}`,
   );
 }
 
@@ -119,17 +132,41 @@ export async function fetchOwnedProjectAssets(
 }
 
 export async function fetchPublicProjects(
-  query: string | undefined,
-  creator: string | undefined,
+  filters: {
+    query?: string;
+    category?: string;
+    contentType?: "3d_model" | "image" | "mixed" | "none";
+    sort?: "created" | "updated" | "relevance";
+    limit: number;
+    offset: number;
+  },
+): Promise<ProjectListResponse> {
+  const params = new URLSearchParams();
+  if (filters.query) params.set("q", filters.query);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.contentType) params.set("content_type", filters.contentType);
+  if (filters.sort) params.set("sort", filters.sort);
+  params.set("limit", String(filters.limit));
+  params.set("offset", String(filters.offset));
+  return apiRequest<ProjectListResponse>(`/api/projects?${params.toString()}`);
+}
+
+export async function fetchWorkspace(): Promise<WorkspaceResponse> {
+  return serverApi<WorkspaceResponse>("/api/workspace");
+}
+
+export async function fetchCreatorProjectList(
+  slug: string,
   limit: number,
   offset: number,
 ): Promise<ProjectListResponse> {
-  const params = new URLSearchParams();
-  if (query) params.set("q", query);
-  if (creator) params.set("creator", creator);
-  params.set("limit", String(limit));
-  params.set("offset", String(offset));
-  return apiRequest<ProjectListResponse>(`/api/projects?${params.toString()}`);
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return apiRequest<ProjectListResponse>(
+    `/api/creators/${encodeURIComponent(slug)}/projects?${params.toString()}`,
+  );
 }
 
 export async function fetchPublicProject(slug: string): Promise<ProjectDetail> {

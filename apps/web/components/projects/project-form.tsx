@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ApiError, type ProjectDetail, type ProjectVisibility } from "../../lib/api";
+import { useEffect, useState } from "react";
+import {
+  ApiError,
+  type CatalogResponse,
+  type ProjectDetail,
+  type ProjectVisibility,
+} from "../../lib/api";
 import {
   clientCreateProject,
   clientUpdateProject,
+  fetchProjectCatalog,
 } from "../../lib/client-api";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -31,8 +37,43 @@ export function ProjectForm({
   const [visibility, setVisibility] = useState<ProjectVisibility>(
     project?.visibility ?? "private",
   );
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [licenseId, setLicenseId] = useState<number | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setCatalogLoading(true);
+    setCatalogError(null);
+    fetchProjectCatalog()
+      .then((nextCatalog) => {
+        if (!active) return;
+        setCatalog(nextCatalog);
+        setCategoryId(
+          nextCatalog.categories.find(
+            (category) => category.slug === project?.category?.slug,
+          )?.id ?? null,
+        );
+        setLicenseId(
+          nextCatalog.licenses.find(
+            (license) => license.name === project?.license?.name,
+          )?.id ?? null,
+        );
+      })
+      .catch(() => {
+        if (active) setCatalogError(t("projectForm.catalogError"));
+      })
+      .finally(() => {
+        if (active) setCatalogLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [project?.slug]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,6 +87,8 @@ export function ProjectForm({
           summary: summary.trim() || null,
           description: description.trim() || null,
           visibility,
+          category_id: categoryId,
+          license_id: licenseId,
         });
       } else {
         await clientCreateProject({
@@ -53,6 +96,8 @@ export function ProjectForm({
           slug: slug.trim() || undefined,
           summary: summary.trim() || undefined,
           description: description.trim() || undefined,
+          category_id: categoryId,
+          license_id: licenseId,
         });
       }
       router.push(localizedPath("/workspace", locale));
@@ -78,6 +123,14 @@ export function ProjectForm({
           className="mb-5 rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
         >
           {error}
+        </div>
+      ) : null}
+      {catalogError ? (
+        <div
+          role="status"
+          className="mb-5 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-warning"
+        >
+          {catalogError}
         </div>
       ) : null}
 
@@ -137,6 +190,48 @@ export function ProjectForm({
           <span className="text-xs text-muted">{t("project.visibilityHint")}</span>
         </label>
 
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{t("projectForm.categoryLabel")}</span>
+          <select
+            name="category_id"
+            value={categoryId ?? ""}
+            onChange={(event) =>
+              setCategoryId(event.target.value ? Number(event.target.value) : null)
+            }
+            disabled={catalogLoading}
+            className="h-10 rounded-md border border-border bg-bg px-3 text-sm text-foreground outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
+          >
+            <option value="">{t("projectForm.noCategory")}</option>
+            {catalog?.categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-muted">{t("projectForm.categoryHint")}</span>
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{t("projectForm.licenseLabel")}</span>
+          <select
+            name="license_id"
+            value={licenseId ?? ""}
+            onChange={(event) =>
+              setLicenseId(event.target.value ? Number(event.target.value) : null)
+            }
+            disabled={catalogLoading}
+            className="h-10 rounded-md border border-border bg-bg px-3 text-sm text-foreground outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
+          >
+            <option value="">{t("projectForm.noLicense")}</option>
+            {catalog?.licenses.map((license) => (
+              <option key={license.id} value={license.id}>
+                {license.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-muted">{t("projectForm.licenseHint")}</span>
+        </label>
+
         <label className="flex flex-col gap-2 sm:col-span-2">
           <span className="text-sm font-medium">{t("projectForm.summaryLabel")}</span>
           <textarea
@@ -165,7 +260,7 @@ export function ProjectForm({
       </div>
 
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-        <Button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving || catalogLoading}>
           {saving
             ? t(isEdit ? "projectForm.saving" : "projectForm.creating")
             : t(isEdit ? "projectForm.save" : "projectForm.create")}

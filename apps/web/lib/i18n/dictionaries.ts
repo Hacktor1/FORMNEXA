@@ -3,6 +3,7 @@ import type { Locale } from "./types";
 const en = {
   "nav.home": "Home",
   "nav.explore": "Explore",
+  "nav.projects": "Projects",
   "nav.collections": "Collections",
   "nav.creatorStudio": "Creator Studio",
   "nav.aiAssistant": "AI Design Assistant",
@@ -91,6 +92,26 @@ const en = {
     "Try a broader search or a different category.",
   "explore.emptyDescriptionEmpty": "The library is empty for now.",
   "explore.browseAll": "Browse the whole library",
+  "explore.browseProjects": "Browse projects",
+  "explore.browseModels": "Browse models",
+  "explore.views": "Browse",
+  "explore.viewModels": "Models",
+  "explore.viewProjects": "Projects",
+  "explore.projectsTitle": "Discover public projects",
+  "explore.projectsSubtitle":
+    "Search published projects from the FORMNEXA community.",
+  "explore.projectsSearchPlaceholder":
+    "Search projects by title, summary, or slug…",
+  "explore.projectsSearchLabel": "Search projects",
+  "explore.projectsUnavailable": "Projects unavailable",
+  "explore.projectsErrorDescription":
+    "Check API availability and try again.",
+  "explore.projectsEmptyTitle": "No projects match your search",
+  "explore.projectsEmptyAllTitle": "No public projects yet",
+  "explore.projectsEmptyDescription":
+    "Try a broader search or a different content type.",
+  "explore.projectsEmptyAllDescription":
+    "Published projects will appear here.",
 
   "pagination.nav": "Pagination",
   "pagination.previous": "Previous",
@@ -235,6 +256,7 @@ const en = {
   "meta.creatorDescription": "View a FORMNEXA creator's public profile.",
   "meta.workspaceTitle": "My workspace",
   "meta.workspaceDescription": "Manage your creator profile and projects.",
+  "meta.workspaceProjectsTitle": "All projects",
   "meta.newProjectTitle": "New project",
   "meta.editProjectTitle": "Edit project",
   "meta.projectsTitle": "Projects",
@@ -322,8 +344,19 @@ const en = {
   "workspace.noCreatorDescription":
     "Projects need a public creator profile. Create one to get started.",
   "workspace.noCreatorAction": "Create profile",
+  "workspace.noCreator": "No creator profile",
   "workspace.editProfile": "Edit profile",
   "workspace.newProject": "New project",
+  "workspace.projectsTitle": "All projects",
+  "workspace.projectsSubtitle":
+    "Review, edit and manage every project in your workspace.",
+  "workspace.filterStatus": "Status",
+  "workspace.filterVisibility": "Visibility",
+  "workspace.projectsEmptyTitle": "No projects yet",
+  "workspace.projectsEmptyDescription":
+    "Create your first project. It starts as a private draft.",
+  "workspace.noMatchesTitle": "No projects match these filters",
+  "workspace.noMatchesDescription": "Try a different status or visibility.",
   "workspace.viewPublic": "View public page",
   "workspace.edit": "Edit",
   "workspace.loading": "Loading workspace…",
@@ -351,6 +384,14 @@ const en = {
   "projectForm.creatorMissing":
     "Create a creator profile before creating a project.",
   "projectForm.creatorMissingAction": "Create profile",
+  "projectForm.categoryLabel": "Category",
+  "projectForm.categoryHint": "Optional. Helps people discover the project.",
+  "projectForm.noCategory": "No category",
+  "projectForm.licenseLabel": "License",
+  "projectForm.licenseHint": "Optional. Shown on the public project.",
+  "projectForm.noLicense": "No license",
+  "projectForm.catalogError":
+    "Couldn't load categories and licenses. You can still save without assigning one.",
 
   "projectDetail.notFoundTitle": "Project not found",
   "projectDetail.notFoundDescription":
@@ -366,6 +407,7 @@ const en = {
 
   "projects.title": "Projects",
   "projects.subtitle": "Discover public projects from the FORMNEXA community.",
+  "projects.browseModels": "Browse models",
   "projects.searchPlaceholder":
     "Search projects by title, description or creator…",
   "projects.searchLabel": "Search projects",
@@ -416,6 +458,59 @@ const en = {
   "projectAssets.updateSuccess": "Asset updated.",
   "projectAssets.updateError": "Couldn't update the asset.",
   "projectAssets.uploadError": "Couldn't upload the asset.",
+  "projectAssets.filesTitle": "File manifest",
+  "projectAssets.assetType": "Type",
+  "projectAssets.downloadOnly": "Download only",
+  "projectAssets.noPreviewNote":
+    "This file type is available for download; a preview is not available.",
+  "projectDetail.sections": "Sections",
+  "projectDetail.overview": "Overview",
+  "projectDetail.category": "Category",
+  "projectDetail.license": "License",
+  "projectDetail.files": "Files",
+  "projectDetail.licenseCommercial": "Commercial use",
+  "projectDetail.licenseModification": "Modification allowed",
+  "projectDetail.licenseAttribution": "Attribution required",
+  "projectDetail.noLicense": "No license assigned",
+  "projectDetail.noDescription": "No description yet.",
+  "projectDetail.assetsEmpty": "This project has no assets yet.",
+  "workspace.countsTitle": "Project counts",
+  "workspace.recentTitle": "Recently updated",
+  "workspace.recentEmpty": "No projects yet",
+  "workspace.pageInfo": "Showing {start}–{end} of {total}",
+  "workspace.clearFilters": "Clear filters",
+  "workspace.title": "Workspace",
+  "workspace.total": "All projects",
+  "workspace.drafts": "Drafts",
+  "workspace.published": "Published",
+  "workspace.private": "Private",
+  "workspace.unlisted": "Unlisted",
+  "workspace.public": "Public",
+  "workspace.projectsLink": "All projects",
+  "workspace.manageProjects": "Manage projects",
+  "workspace.newProjectHint":
+    "Create your first project to start sharing models.",
+  "workspace.permissionsHint": "You own these projects: {owner}.",
+  "workspace.preview": "Preview",
+  "creator.portfolioTitle": "Published projects",
+  "creator.portfolioEmptyTitle": "No published projects yet",
+  "creator.portfolioEmptyDescription":
+    "This creator has not published any projects yet.",
+  "creator.portfolioOwnerNote":
+    "You own this profile. Only published projects are visible here.",
+  "projects.contentTypeLabel": "Content type",
+  "projects.sortLabel": "Sort",
+  "projects.allContentTypes": "All content types",
+  "projects.contentType3d": "3D models",
+  "projects.contentTypeImage": "Images",
+  "projects.contentTypeMixed": "Mixed",
+  "projects.contentTypeNone": "No files",
+  "projects.sortCreated": "Newest",
+  "projects.sortUpdated": "Recently updated",
+  "projects.sortRelevance": "Relevance",
+  "projects.pageInfo": "Showing {start}–{end} of {total}",
+  "projects.filter": "Filters",
+  "projects.noFilters": "No filters",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -424,6 +519,7 @@ export type Messages = Record<MessageKey, string>;
 const cs: Messages = {
   "nav.home": "Domů",
   "nav.explore": "Prohledávat",
+  "nav.projects": "Projekty",
   "nav.collections": "Kolekce",
   "nav.creatorStudio": "Creator Studio",
   "nav.aiAssistant": "AI Design Assistant",
@@ -513,6 +609,26 @@ const cs: Messages = {
     "Zkuste obecnější hledání nebo jinou kategorii.",
   "explore.emptyDescriptionEmpty": "Knihovna je zatím prázdná.",
   "explore.browseAll": "Prohledat celou knihovnu",
+  "explore.browseProjects": "Prohlédnout projekty",
+  "explore.browseModels": "Prohledat modely",
+  "explore.views": "Procházet",
+  "explore.viewModels": "Modely",
+  "explore.viewProjects": "Projekty",
+  "explore.projectsTitle": "Objevte veřejné projekty",
+  "explore.projectsSubtitle":
+    "Hledejte zveřejněné projekty komunity FORMNEXA.",
+  "explore.projectsSearchPlaceholder":
+    "Hledejte projekty podle názvu, popisu nebo slugu…",
+  "explore.projectsSearchLabel": "Hledat projekty",
+  "explore.projectsUnavailable": "Projekty nedostupné",
+  "explore.projectsErrorDescription":
+    "Zkontrolujte dostupnost API a zkuste znovu.",
+  "explore.projectsEmptyTitle": "Žádné projekty neodpovídají hledání",
+  "explore.projectsEmptyAllTitle": "Zatím žádné veřejné projekty",
+  "explore.projectsEmptyDescription":
+    "Zkuste obecnější hledání nebo jiný typ obsahu.",
+  "explore.projectsEmptyAllDescription":
+    "Zveřejněné projekty zde budou objevovat.",
 
   "pagination.nav": "Stránkování",
   "pagination.previous": "Předchozí",
@@ -658,6 +774,7 @@ const cs: Messages = {
   "meta.creatorDescription": "Zobrazte veřejný profil tvůrce FORMNEXA.",
   "meta.workspaceTitle": "Můj pracovní prostor",
   "meta.workspaceDescription": "Spravujte profil tvůrce a své projekty.",
+  "meta.workspaceProjectsTitle": "Všechny projekty",
   "meta.newProjectTitle": "Nový projekt",
   "meta.editProjectTitle": "Upravit projekt",
   "meta.projectsTitle": "Projekty",
@@ -746,8 +863,19 @@ const cs: Messages = {
   "workspace.noCreatorDescription":
     "Projekty potřebují veřejný profil tvůrce. Vytvořte ho, abyste mohli začít.",
   "workspace.noCreatorAction": "Vytvořit profil",
+  "workspace.noCreator": "Žádný profil tvůrce",
   "workspace.editProfile": "Upravit profil",
   "workspace.newProject": "Nový projekt",
+  "workspace.projectsTitle": "Všechny projekty",
+  "workspace.projectsSubtitle":
+    "Přehled, úpravy a správa všech projektů v pracovním prostoru.",
+  "workspace.filterStatus": "Stav",
+  "workspace.filterVisibility": "Viditelnost",
+  "workspace.projectsEmptyTitle": "Zatím žádné projekty",
+  "workspace.projectsEmptyDescription":
+    "Vytvořte první projekt. Začne jako soukromý koncept.",
+  "workspace.noMatchesTitle": "Žádný projekt neodpovídá těmto filtrům",
+  "workspace.noMatchesDescription": "Zkuste jiný stav nebo viditelnost.",
   "workspace.viewPublic": "Otevřít veřejnou stránku",
   "workspace.edit": "Upravit",
   "workspace.loading": "Načítám pracovní prostor…",
@@ -775,6 +903,16 @@ const cs: Messages = {
   "projectForm.creatorMissing":
     "Vytvořte profil tvůrce před vytvořením projektu.",
   "projectForm.creatorMissingAction": "Vytvořit profil",
+  "projectForm.categoryLabel": "Kategorie",
+  "projectForm.categoryHint":
+    "Volitelné. Pomáhá lidem projekt objevit.",
+  "projectForm.noCategory": "Bez kategorie",
+  "projectForm.licenseLabel": "Licence",
+  "projectForm.licenseHint":
+    "Volitelné. Zobrazí se na veřejném projektu.",
+  "projectForm.noLicense": "Bez licence",
+  "projectForm.catalogError":
+    "Kategorie a licence se nepodařilo načíst. Můžete uložit i bez přiřazení.",
 
   "projectDetail.notFoundTitle": "Projekt nenalezen",
   "projectDetail.notFoundDescription":
@@ -790,6 +928,7 @@ const cs: Messages = {
 
   "projects.title": "Projekty",
   "projects.subtitle": "Objevte veřejné projekty komunity FORMNEXA.",
+  "projects.browseModels": "Prohledat modely",
   "projects.searchPlaceholder":
     "Hledejte projekty podle názvu, popisu nebo tvůrce…",
   "projects.searchLabel": "Hledat projekty",
@@ -841,6 +980,59 @@ const cs: Messages = {
   "projectAssets.updateSuccess": "Soubor byl aktualizován.",
   "projectAssets.updateError": "Soubor se nepodařilo aktualizovat.",
   "projectAssets.uploadError": "Soubor se nepodařilo nahrát.",
+  "projectAssets.filesTitle": "Seznam souborů",
+  "projectAssets.assetType": "Typ",
+  "projectAssets.downloadOnly": "Jen ke stažení",
+  "projectAssets.noPreviewNote":
+    "Tento typ souboru je ke stažení; náhled není dostupný.",
+  "projectDetail.sections": "Sekce",
+  "projectDetail.overview": "Přehled",
+  "projectDetail.category": "Kategorie",
+  "projectDetail.license": "Licence",
+  "projectDetail.files": "Soubory",
+  "projectDetail.licenseCommercial": "Komerční využití",
+  "projectDetail.licenseModification": "Povolená změna",
+  "projectDetail.licenseAttribution": "Atribuce povinná",
+  "projectDetail.noLicense": "Licence není přiřazena",
+  "projectDetail.noDescription": "Popis zatím není k dispozici.",
+  "projectDetail.assetsEmpty": "Tento projekt zatím nemá žádné soubory.",
+  "workspace.countsTitle": "Počty projektů",
+  "workspace.recentTitle": "Naposledy aktualizované",
+  "workspace.recentEmpty": "Zatím žádné projekty",
+  "workspace.pageInfo": "Zobrazeno {start}–{end} z {total}",
+  "workspace.clearFilters": "Zrušit filtry",
+  "workspace.title": "Pracovní prostor",
+  "workspace.total": "Všechny projekty",
+  "workspace.drafts": "Koncepty",
+  "workspace.published": "Zveřejněné",
+  "workspace.private": "Soukromé",
+  "workspace.unlisted": "Není ve výčtu",
+  "workspace.public": "Veřejné",
+  "workspace.projectsLink": "Všechny projekty",
+  "workspace.manageProjects": "Spravovat projekty",
+  "workspace.newProjectHint":
+    "Vytvořte první projekt a začněte sdílet modely.",
+  "workspace.permissionsHint": "Tyto projekty vlastníš: {owner}.",
+  "workspace.preview": "Náhled",
+  "creator.portfolioTitle": "Zveřejněné projekty",
+  "creator.portfolioEmptyTitle": "Zatím žádné zveřejněné projekty",
+  "creator.portfolioEmptyDescription":
+    "Tento tvůrce zatím žádný projekt nezveřejnil.",
+  "creator.portfolioOwnerNote":
+    "Toto je vaše profil. Zde jsou vidět pouze zveřejněné projekty.",
+  "projects.contentTypeLabel": "Typ obsahu",
+  "projects.sortLabel": "Řazení",
+  "projects.allContentTypes": "Všechny typy obsahu",
+  "projects.contentType3d": "3D modely",
+  "projects.contentTypeImage": "Obrázky",
+  "projects.contentTypeMixed": "Smíšené",
+  "projects.contentTypeNone": "Bez souborů",
+  "projects.sortCreated": "Nejnovější",
+  "projects.sortUpdated": "Naposledy aktualizované",
+  "projects.sortRelevance": "Relevantní",
+  "projects.pageInfo": "Zobrazeno {start}–{end} z {total}",
+  "projects.filter": "Filtry",
+  "projects.noFilters": "Bez filtrů",
 };
 
 export const dictionaries = { en, cs } satisfies Record<Locale, Messages>;
