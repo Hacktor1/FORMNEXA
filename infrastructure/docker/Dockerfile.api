@@ -17,12 +17,12 @@ RUN pip install --upgrade pip \
     && pip install -r /app/requirements.lock.txt
 
 COPY apps/api/ /app/
-RUN mkdir -p /app/storage/assets && chown -R appuser:appuser /app
+RUN useradd --create-home --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app/storage/assets \
+    && chown -R appuser:appuser /app
 
 COPY infrastructure/docker/entrypoint.sh /usr/local/bin/formnexa-entrypoint
-RUN chmod +x /usr/local/bin/formnexa-entrypoint \
-    && useradd --create-home --shell /usr/sbin/nologin appuser \
-    && chown -R appuser:appuser /app
+RUN chmod +x /usr/local/bin/formnexa-entrypoint
 
 USER appuser
 
