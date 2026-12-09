@@ -174,9 +174,17 @@ def downgrade() -> None:
     op.drop_table("projects")
     op.drop_index("ix_authors_slug", table_name="authors")
     op.drop_index("ix_authors_user_id", table_name="authors")
-    # SQLite cannot DROP COLUMN while the column is part of the table's foreign
-    # key definition; batch rebuild removes the column and its FK together.
-    with op.batch_alter_table("authors", recreate="always") as batch_op:
-        batch_op.drop_column("website")
-        batch_op.drop_column("slug")
-        batch_op.drop_column("user_id")
+    bind = op.get_bind()
+    if bind.dialect.name == "sqlite":
+        # SQLite cannot DROP COLUMN while the column is part of the table's
+        # foreign key definition; batch rebuild removes the column and its FK
+        # together.  PostgreSQL can drop each column directly and has no such
+        # limitation, so a batch rebuild there would fail on dependent FKs.
+        with op.batch_alter_table("authors", recreate="always") as batch_op:
+            batch_op.drop_column("website")
+            batch_op.drop_column("slug")
+            batch_op.drop_column("user_id")
+    else:
+        op.drop_column("authors", "website")
+        op.drop_column("authors", "slug")
+        op.drop_column("authors", "user_id")
