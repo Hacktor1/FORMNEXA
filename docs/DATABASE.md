@@ -1,6 +1,6 @@
 # FORMNEXA — Database: current schema and proposed target model
 
-**Status:** current = PHASE 1.4 (authentication foundation), Alembic revisions `0001_init` and `0002_auth`. The model-library schema and seed are unchanged from PHASE 1.3.1. Proposed = project-centric target model for the expanded vision; the auth/ownership parts of the old PHASE 1.4 proposal are now partially implemented in section 1.8, while project ownership, roles and permissions remain proposed.
+**Status:** current = PHASE 1.5.1 (creator identity and project ownership on top of PHASE 1.4 authentication). Alembic revisions `0001_init`, `0002_auth`, `0003_sessions` and `0004_creators_projects`; `0004` adds the public creator link, `projects`, check constraints and `id_sequences`. The model-library schema and seed are otherwise unchanged. Proposed = project-centric target model for the expanded vision; roles, collaborators, versions/assets/components/BOM and production specifications remain proposed.
 
 **Legend:** **Implemented** = current code/migration. **Proposed** = design concept for the future. **Vision** = long-term aspiration.
 
@@ -16,12 +16,15 @@
 |---|---|---|
 | `id` | BigInteger | Primary key. |
 | `display_name` | String(120) | Not null, indexed. Seed natural key for author lookup. |
+| `slug` | String(120) | Nullable, unique where set (`ix_authors_slug`), indexed. Public creator slug; `NULL` for legacy authors. |
+| `website` | String(512) | Nullable; optional public website URL. |
+| `user_id` | Integer | Nullable, unique index (`ix_authors_user_id`), indexed; FK `users.id` `ON DELETE CASCADE`. Links one account to at most one creator profile; `NULL` for legacy authors. |
 | `profile_image` | String(512) | Nullable; public-facing URL only. |
 | `description` | Text | Nullable. |
 | `created_at` | DateTime(timezone=True) | Nullable; Python default. |
 | `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
 
-There are no credentials, email, account or session fields. `authors` is a seed author label, not a user account.
+There are no credentials, email, account or session fields. `authors` is the public-facing creator identity; `user_id` links it to a private `users` account, while legacy authors with `NULL` remain seed labels. The public DTO never exposes `user_id`.
 
 #### `categories`
 
@@ -98,19 +101,51 @@ Empty in the seed. No asset type, purpose, scan status, visibility or versioning
 
 Empty in the seed. No owner/creator, visibility, item ordering beyond the join table, or API/UI. It is a model-only collection table.
 
+#### `projects`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key; assigned from the `projects` sequence (`id_sequences`), not an auto-increment. |
+| `title` | String(220) | Not null; check `length(title) > 0`. |
+| `slug` | String(220) | Not null, unique (`ix_projects_slug`), indexed. |
+| `summary` | Text | Nullable. |
+| `description` | Text | Nullable. |
+| `owner_user_id` | Integer | Not null; FK `users.id` `ON DELETE CASCADE`; indexed. Private account owner. |
+| `creator_author_id` | BigInteger | Not null; FK `authors.id` `ON DELETE RESTRICT`; indexed. Public creator. |
+| `status` | String(20) | Not null, default `'draft'`; check `IN ('draft','published')`; indexed. |
+| `visibility` | String(20) | Not null, default `'private'`; check `IN ('private','unlisted','public')`; indexed. |
+| `upstream_project_id` | BigInteger | Nullable; self-FK `projects.id` `ON DELETE RESTRICT`; indexed. Reserved for future forks/lineage; no fork writes yet. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
+
+`ix_projects_status_visibility` supports the public predicate. A new project is `draft`/`private` by default; the API rejects `visibility` in the create body and requires explicit publish/unpublish endpoints. Deleting an owner cascades projects; deleting a creator blocks deletion while projects reference it (`RESTRICT`). `upstream_project_id` keeps a project from being deleted once it is an upstream.
+
 #### `collection_models`
 
 | Column | Type | Constraints / notes |
 |---|---|---|
 | `collection_id` | BigInteger | Primary key (composite); FK `collections.id` with `ON DELETE CASCADE`. |
 | `model_id` | BigInteger | Primary key (composite); FK `models.id` with `ON DELETE CASCADE`. |
-| `position` | Integer | Not null; default 0. |
+| `position` | Integer | Not null; default 0.
 
 Empty in the seed. Many-to-many between collections and models.
+
+#### `id_sequences`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `name` | VARCHAR(64) | Primary key; logical identity (`authors`, `projects`). |
+| `value` | BIGINT | Not null; next explicit id for that entity. |
+
+Created by `0004_creators_projects` and seeded with the current max ids (`authors` starts at 5; `projects` starts at 0). The service allocates `max(value) + 1` and commits it with the insert, so SQLite and PostgreSQL share one allocation strategy without an auto-increment BIGINT. Legacy authors keep ids 1–5.
 
 ### 1.2 Relationships (current)
 
 - **Author — Model:** one-to-many (`models.author_id` → `authors.id`).
+- **User — Author:** one-to-one nullable (`authors.user_id` → `users.id`); legacy authors have `NULL`.
+- **Author — Project:** one-to-many (`projects.creator_author_id` → `authors.id`, `ON DELETE RESTRICT`).
+- **User — Project:** one-to-many (`projects.owner_user_id` → `users.id`, `ON DELETE CASCADE`).
+- **Project — Project:** nullable self-reference (`projects.upstream_project_id` → `projects.id`, `ON DELETE RESTRICT`) reserved for future forks.
 - **Category — Model:** one-to-many (`models.category_id` → `categories.id`).
 - **License — Model:** one-to-many (`models.license_id` → `licenses.id`).
 - **Model — ModelFile:** one-to-many (`model_files.model_id` → `models.id`, `ON DELETE CASCADE`).
@@ -123,27 +158,31 @@ All foreign keys are defined and enforced by the database (SQLite foreign keys a
 
 | Table | Columns |
 |---|---|
-| `authors` | `display_name` (`ix_authors_display_name`). |
+| `authors` | `display_name` (`ix_authors_display_name`), `slug` (`ix_authors_slug`, unique), `user_id` (`ix_authors_user_id`, unique), `website`. |
 | `categories` | `id`, `name` (`ix_categories_name`), `slug` (`ix_categories_slug`, unique). |
 | `licenses` | `id`. |
 | `models` | `id`, `slug` (`ix_models_slug`, unique), `title` (`ix_models_title`), `visibility`, `category_id`, `author_id`, `license_id`. |
 | `model_files` | `id`, `model_id`, `checksum`, `format`. |
+| `projects` | `id`, `slug` (`ix_projects_slug`, unique), `owner_user_id`, `creator_author_id`, `upstream_project_id`, `status`, `visibility`, plus `ix_projects_status_visibility` (`status`, `visibility`). |
 | `collections` | `id`, `title` (`ix_collections_title`). |
 | `collection_models` | `collection_id`, `model_id` (composite primary key), plus `ix_collection_models_collection_id` and `ix_collection_models_model_id`. |
+| `id_sequences` | `name` (primary key), `value`. |
 
 ### 1.4 Seed data
 
-- **5 authors:** Formnex Labs, Community Contributor, Open Makers, Professional Studio, Proprietary.
+- **5 authors:** Formnex Labs, Community Contributor, Open Makers, Professional Studio, Proprietary. None has a `user_id` or slug in the seed.
 - **6 categories:** Electronics, Mechanical Engineering, Workshop, Home & Living, Robotics, Tools.
 - **5 licenses:** CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC0 1.0, Custom.
 - **4 models:** `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
-- `model_files`, `collections` and `collection_models` are empty in the seed (metadata only; no uploads in this phase).
+- `model_files`, `collections`, `collection_models`, `projects` and `users` are empty in the seed. `id_sequences` contains `authors=5` and `projects=0`.
 
 The migration uses explicit IDs and checks natural keys before inserting seed rows; a model with an unresolved category/author/license raises a `RuntimeError` instead of silently skipping that model. It uses Python-generated timestamps (not SQL `now()`), which keeps SQLite and PostgreSQL compatible.
 
 ### 1.5 Migration
 
 `app/db/alembic/versions/0001_init.py` — revision `0001_init`, no `down_revision`, creates the seven tables, indexes, constraints and the seed, with a `downgrade` that drops the tables in reverse dependency order.
+
+`0002_auth` adds `users`, `auth_tokens` and the renamed `sessions`/`auth_audit_events`; `0003_sessions` exposes the public `sessions` table. `0004_creators_projects` adds the nullable `authors.slug`/`website`/`user_id` columns (unique indexes), the `projects` table with status/visibility/title checks and self-FK, and the `id_sequences` table with `authors=5`/`projects=0` rows. It is backward-compatible for existing legacy rows because every new column is nullable and every constraint only applies to populated rows.
 
 Run with:
 
@@ -167,11 +206,12 @@ The Docker image runs `alembic upgrade head` before uvicorn when `RUN_MIGRATIONS
 - `GET /api/models` returns `total` (number of matches) and `count` (rows in the page), plus `limit` and `offset`; `limit` is 1–500 (default 100) and `offset` is ≥ 0. Ordering is deterministic by model id ascending. Only `visibility = 'public'` rows are returned.
 - `GET /api/models/{slug}` returns file metadata only: `filename`, `format`, `size`, `created_at`. `model_files.storage_path` and `checksum` are internal and are not serialized, so no server path leaks through the API.
 - `models.preview_file` may point at a 3D asset, but there is no public file-serving route yet. `preview3d.url` is therefore `null` in the API and the UI shows a placeholder; no guessed URL is produced.
-- The catalog is migration `0001_init`; authentication adds `0002_auth`, and `0003_sessions` exposes the public `sessions` table. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
+- The catalog is migration `0001_init`; authentication adds `0002_auth`, session exposure adds `0003_sessions`, and `0004_creators_projects` adds the creator link, `projects` and `id_sequences`. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
+- `GET /api/projects` (public) applies `status = 'published'` plus `visibility IN ('public','unlisted')`; private/draft rows are excluded from listing. `GET /api/projects/{slug}` returns a published `public` or `unlisted` project (unlisted is deliberately direct-URL reachable) and returns 404 for private/draft. Owner routes such as `GET /api/projects/me/{slug}` return any project owned by the session user, including drafts/private. Owner filtering is by `owner_user_id` from the session, never a client id.
 
 ### 1.7 Authentication schema (implemented, migration `0002_auth`)
 
-The auth foundation is deliberately separate from the catalog. It stores credentials, opaque sessions and single-use e-mail tokens, but no content ownership or role model.
+The auth foundation is deliberately separate from the catalog. It stores credentials, opaque sessions and single-use e-mail tokens. It has no roles, collaborators or team permissions; minimal creator/project ownership is implemented in section 1.9.
 
 | Table | Key columns / constraints | Purpose |
 |---|---|---|
@@ -184,12 +224,18 @@ The auth foundation is deliberately separate from the catalog. It stores credent
 
 ### 1.8 Current verification
 
-- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0.
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `users` 0, `projects` 0, `id_sequences` 2 (`authors=5`, `projects=0`).
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database (also run against a local `postgres:17-alpine` container).
 - `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Full backend suite: **124 passed, 1 skipped** (125 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job against PostgreSQL 17. The 48 authentication/session tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging and the Argon2 lockfile paths.
+- Full backend suite: **146 passed, 1 skipped** (147 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job against PostgreSQL 17. The 48 authentication/session tests, 22 creator/project ownership/isolation tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging, Argon2 lockfile paths, creator/project ownership, cross-account 404s, draft/private isolation, unlisted direct access, publish/unpublish and slug uniqueness.
 - Frontend: **42 passed** in 11 test files (vitest).
+
+### 1.9 PHASE 1.5.1 creator/project schema (implemented)
+
+`0004_creators_projects` is the head migration. It extends `authors` with `slug` (unique, nullable), `website` and `user_id` (unique, nullable, FK `users.id` ON DELETE CASCADE); it creates `projects` with `owner_user_id` (FK users CASCADE), `creator_author_id` (FK authors RESTRICT), status/visibility/title checks and a nullable `upstream_project_id` self-FK (RESTRICT), plus `ix_projects_status_visibility`. It creates `id_sequences` and seeds `authors=5`, `projects=0`. `0004` is reversible: the downgrade drops `projects`/`id_sequences` and rebuilds `authors` with `batch_alter_table` so SQLite can drop the columns that participate in the authors FK.
+
+The schema deliberately reserves fork lineage through `upstream_project_id` but exposes no fork endpoint, attribution logic or child-project creation. There is no `creators` table: the public identity is `authors` extended with the account link, which preserves legacy authors and existing `models.author_id` references. `projects.owner_user_id` is the private owner; `creator_author_id` is the public profile. Public DTOs do not select `users.email`, `users.password_hash` or session fields.
 
 ---
 
@@ -204,7 +250,7 @@ The current schema is a good model catalog, but it cannot represent the expanded
 - **Build guides/steps.** There is no guide, step, tool/time/skill/safety metadata or version linkage.
 - **Discussions.** There is no comment/question/answer/thread/moderation model.
 - **Production specifications.** There is no optional manufacturing data, process/material/quantity/compliance model, kept separate from the core library.
-- **Creator accounts/ownership.** `authors` has no credentials, account link, profile verification or ownership permissions. The `users` table now exists for authentication only (section 1.7); it has no roles, content ownership, profile verification or authorization model. PHASE 1.4 project ownership remains proposed.
+- **Creator accounts/ownership.** `authors` now has nullable `slug`, `website` and unique nullable `user_id` (section 1.1), so an account can own at most one public creator profile. `projects` has an owner account, a creator profile, status/visibility and a reserved upstream link. The `users` table remains credentials/sessions only; it has no roles, collaborators or team permissions. Roles and full permission systems remain proposed.
 - **Per-asset licensing and remix lineage.** `licenses` has basic flags only; there is no per-asset override, compatibility metadata, parent/child project or attribution chain.
 - **Tags.** Only hierarchical categories exist; there is no tag taxonomy.
 - **Owned, visible collections.** `collections` has no owner/visibility and is not exposed by the API/UI. It is not yet the target “collection of projects” entity.
@@ -521,7 +567,7 @@ collections ||--o{ collection_items }o--|| projects
 
 ## 6. Migration policy and verification
 
-**Current:** only `0001_init`. No migration after it. The current schema is frozen for this documentation pass.
+**Current:** revisions `0001_init`, `0002_auth`, `0003_sessions` and `0004_creators_projects`. `0004` is the head and is the only migration that changes the catalog/creator schema; the model-library seed is otherwise unchanged. The schema is current as of PHASE 1.5.1.
 
 **Proposed future policy:**
 
@@ -530,18 +576,18 @@ collections ||--o{ collection_items }o--|| projects
 - Back up before destructive changes; have a rollback/roll-forward plan.
 - Keep the old API working during a transition where possible; add new tables/endpoints alongside, then deprecate.
 - Seed/demo data is separate from user data; backfill must be idempotent and auditable.
-- Do not create migrations or alter the current schema as part of this documentation task.
+- Documentation-only changes must not alter the schema; any future schema work must include its own migrations, constraints and tests on both databases.
 
 **Current verification:**
 
-- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0.
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `users` 0, `projects` 0, `id_sequences` 2.
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
 - PostgreSQL 17 migration test: **1 passed** with a fresh database.
 - API: `/api/models` returns 4 public models; pagination `limit=2&offset=2` returns `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Backend suite: **99 passed, 1 skipped** (100 collected) on SQLite; the skipped test is the PostgreSQL marker and passes separately.
+- Backend suite: **146 passed, 1 skipped** (147 collected) on SQLite; the skipped test is the PostgreSQL marker and passes separately.
 - Frontend: **42 passed** in 11 files.
 
-**Proposed entities:** no tests or migrations are added because none of section 3 exists. Any future schema work must include its own migrations, constraints and tests on both databases.
+**Proposed entities:** no tests or migrations are added because none of section 3 exists. The `0004` creator/project schema is implemented and is not part of the proposed target model; any future schema work must include its own migrations, constraints and tests on both databases.
 
 ---
 
@@ -550,5 +596,5 @@ collections ||--o{ collection_items }o--|| projects
 - All entities, columns, relationships, indexes and constraints in section 3.
 - Any migration, schema change, seed data or API/UI support for the target model.
 - A working component/BOM, build-guide, discussion, production-specification, version or remix system.
-- Accounts/ownership, file serving/signed URLs, i18n content translation.
+- Roles/collaborators/teams, file serving/signed URLs, i18n content translation.
 - Any assumption that the current `models`/`model_files`/`collections`/`licenses` tables are already the target model. They are current entities with the same broad ideas but different granularity and relationships. A future migration must map them deliberately; the current data is only seed/demo data (4 models, empty file/collection tables).

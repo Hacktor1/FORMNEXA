@@ -30,6 +30,18 @@ class Author(Base):
 
     id = Column(BigInteger, primary_key=True)
     display_name = Column(String(120), nullable=False, index=True)
+    # Public creator identity.  ``slug`` is nullable for legacy authors that
+    # predate accounts; ``user_id`` is unique and nullable so one account can
+    # own at most one creator profile while legacy authors keep working.
+    slug = Column(String(120), unique=True, index=True, nullable=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+    website = Column(String(512))
     profile_image = Column(String(512))  # public-facing URL only
     description = Column(Text)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -39,6 +51,8 @@ class Author(Base):
         onupdate=lambda: datetime.now(timezone.utc),
     )
 
+    user = relationship("User", back_populates="creator", foreign_keys=[user_id])
+    projects = relationship("Project", back_populates="creator")
     models = relationship("Model", back_populates="author", foreign_keys="Model.author_id")
 
 
@@ -139,6 +153,75 @@ class ModelFile(Base):
     model = relationship("Model", back_populates="model_files")
 
 
+class Project(Base):
+    """A creator's project.  Status and visibility are deliberately separate.
+
+    New projects are created as draft/private by the API.  Public discovery
+    returns published projects with visibility ``public``; a published
+    ``unlisted`` project is reachable by direct URL but is never listed.
+    ``upstream_project_id`` is a nullable self-reference reserved for future
+    fork/lineage support; no fork writes are exposed in this phase.
+    """
+
+    __tablename__ = "projects"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'published')",
+            name="ck_projects_status_valid",
+        ),
+        CheckConstraint(
+            "visibility IN ('private', 'unlisted', 'public')",
+            name="ck_projects_visibility_valid",
+        ),
+        CheckConstraint("length(title) > 0", name="ck_projects_title_not_blank"),
+        Index("ix_projects_status_visibility", "status", "visibility"),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    title = Column(String(220), nullable=False)
+    slug = Column(String(220), nullable=False, unique=True, index=True)
+    summary = Column(Text)
+    description = Column(Text)
+    owner_user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    creator_author_id = Column(
+        BigInteger,
+        ForeignKey("authors.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    status = Column(String(20), nullable=False, default="draft", index=True)
+    visibility = Column(String(20), nullable=False, default="private", index=True)
+    # Reserved for future fork/lineage support.  RESTRICT keeps an upstream
+    # project deletable only when it has no derived projects yet.
+    upstream_project_id = Column(
+        BigInteger,
+        ForeignKey("projects.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    owner = relationship("User", back_populates="projects")
+    creator = relationship("Author", back_populates="projects")
+    upstream = relationship(
+        "Project",
+        remote_side=[id],
+        foreign_keys=[upstream_project_id],
+    )
+
+
 class Collection(Base):
     __tablename__ = "collections"
 
@@ -208,6 +291,17 @@ class User(Base):
         "AuthToken", back_populates="user", cascade="all, delete-orphan"
     )
     audit_events = relationship("AuthAuditEvent", back_populates="user")
+    creator = relationship(
+        "Author",
+        back_populates="user",
+        uselist=False,
+        foreign_keys=[Author.user_id],
+    )
+    projects = relationship(
+        "Project",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )
 
 
 class AuthSession(Base):

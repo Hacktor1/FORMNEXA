@@ -61,7 +61,7 @@ def test_fresh_sqlite_migration_from_other_working_dir(alembic_runner, tmp_path)
                 connection.execute(
                     text("SELECT version_num FROM alembic_version")
                 ).scalar()
-                == "0003_sessions"
+                == "0004_creators_projects"
             )
             for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
                 assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0

@@ -1,6 +1,6 @@
 # FORMNEXA — Architecture: current system and target direction
 
-**Status:** current implementation = PHASE 1.3.1 (English default + Czech `/cs`, corrected `FORMNEXA` brand spelling, ecosystem-positioned homepage/footer/meta copy, regression tests); the PHASE 1.3 localization delivery is on `main`. Target = project-centric DIY ecosystem described in this document. The target is **not implemented**; this documentation pass is docs-only and creates no migrations and no code changes.
+**Status:** current implementation = PHASE 1.5.1 (creator identity and project ownership on top of PHASE 1.4 authentication, PHASE 1.3.1 brand/ecosystem copy and PHASE 1.3 localization). Sections 2.1–2.9 are facts about the current code; section 3 is the proposed target and is **not implemented**. The documentation for this phase is code-and-docs, not docs-only.
 **Legend:** **Implemented** = present in the current code. **Proposed** = a design concept for the future, not in the database or API. **Vision** = long-term aspiration.
 
 ---
@@ -30,7 +30,7 @@ It deliberately does **not** prescribe a complete migration, a new schema, or a 
 - **Database:** PostgreSQL 17 in Docker; SQLite locally. The API reads `DATABASE_URL` from the environment.
 - **Topology:** one API process (Docker runs 4 uvicorn workers) and the Next.js front end. The web app calls the API server-side with `API_BASE_URL`; the address is not exposed to the browser as `NEXT_PUBLIC_*`. There is no separate auth service, file service, queue, search service or worker in the current build.
 - **Deployment:** single-stage API Docker image, non-root `appuser`, entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then uvicorn. `docker-compose.yml` runs the API and PostgreSQL 17; the web app is run separately (currently local development). Production deployment is not performed in this environment.
-- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`, and the PHASE 1.4 `/api/auth/*` account routes (register, login, logout, session, password change/forgot/reset, e-mail verification). The web app still has `/`, `/explore`, `/models/[slug]` and a 404 route; there are no write, upload, ownership, community, learning or workspace routes. `users`/sessions/tokens exist for authentication only; content ownership and authorization remain proposed.
+- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`, the PHASE 1.4 `/api/auth/*` account routes, the PHASE 1.5.1 `/api/creators` and `/api/projects` routes (owner-scoped `/me` workflows plus public listing/detail), and the web routes `/`, `/explore`, `/models/[slug]`, `/creator/[slug]`, `/creator/edit`, `/projects`, `/projects/[slug]`, `/workspace`, `/workspace/projects/new`, `/workspace/projects/[slug]/edit` with `/cs` mirrors. Uploads, comments, versions, components/BOM and production specifications remain absent. `users`/sessions/tokens support authentication; creator/project ownership is implemented for the account's own profile/projects, while roles, collaborators and team permissions remain proposed.
 
 ### 2.2 Repository map
 
@@ -121,20 +121,38 @@ Key facts:
 
 `.github/workflows/ci.yml` has four jobs: backend (SQLite tests), an independent PostgreSQL 17 migration job, frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **124 passed, 1 skipped** (125 collected) on SQLite; the PostgreSQL migration test passes separately in its own CI job with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The current change set will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **146 passed, 1 skipped** (147 collected) on SQLite; the PostgreSQL migration test passes separately in its own CI job with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The current change set will be verified by the CI run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 
-- Read-only: no accounts, uploads, publishing, profiles, edits, deletions or file serving.
-- No real 3D files: `model_files` is empty and `preview3d.url` is `null`; the 3D viewer is a prepared slot.
-- No project versions, components/BOM, build guides, discussions or production specifications.
+- Authentication exists, but accounts are not yet attached to content-wide roles or collaborative permissions: one account owns at most one creator profile, and no collaborators/teams are supported.
+- Real 3D files: `model_files` is empty and `preview3d.url` is `null`; the 3D viewer is a prepared slot. Uploads are not implemented.
+- Project versions, components/BOM, build guides, discussions or production specifications are not implemented; `projects` is a first-class owner/scoped entity but has no version/asset children.
 - `collections` exists in the schema but is model-only, unowned, empty and not exposed by the API/UI.
-- Search covers slug/title/description and category only; no full-text ranking, filters for license/file type/creator, recommendations or facets.
-- UI copy is localized for English and Czech, but model metadata/content is not translated. There is no content-management/translation workflow yet.
+- Search covers slug/title/description and category only; no full-text ranking, filters for license/file type/creator, recommendations or facets. Project search reuses `q` plus an optional creator filter.
+- UI copy is localized for English and Czech, but model and project content is not translated. There is no content-management/translation workflow yet.
 - The API runs migrations in each replica via the entrypoint; for multiple replicas this should become a one-shot migration job.
-- `visibility` is a free-text string with a default of `public`; there is no database check constraint restricting it to a small set. (The API only exposes `public`.)
+- `models.visibility` remains a free-text string with a default of `public`; the new `projects` table has database check constraints for `status` and `visibility`, and the API only exposes valid project states. The catalog model itself has not been converted to the same constrained enum.
 - Meilisearch settings exist in `config.py` but are not wired into the application; search is database-backed.
 - No production deployment, production load testing, monitoring stack or backups were performed.
+
+### 2.9 PHASE 1.5.1 — creator identity and project ownership (implemented)
+
+**Decision: extend `authors` rather than add a `creators` table.** `Author` is already the public-facing identity (`display_name`, models/relationships, timestamps). Migration `0004_creators_projects` adds nullable `slug` (unique where set), `website`, and `user_id` (unique, nullable) so one authenticated account owns at most one profile. Legacy authors keep `NULL` slug/`user_id` and continue to be referenced by `models.author_id`; no model, file or collection rows are repointed. A duplicate creator table would duplicate identity, drift public DTOs and complicate the existing model library.
+
+`User.creator` is a one-to-one relationship; `Project.owner_user_id` is the private owner and `Project.creator_author_id` is the public creator. `upstream_project_id` is a nullable self-reference reserved for future forks/lineage; no fork endpoint or attribution logic exists yet.
+
+**API implemented (base `/api`):**
+
+- `POST /creators` create the authenticated user's profile; `PATCH /creators/me` update it; `GET /creators/{slug}` public profile. A second profile for the same account returns a conflict/409. Public responses contain only slug, display name, biography/profile image, website and timestamps — no email, user id or session data.
+- `POST /projects` creates a private draft (status `draft`, visibility `private`); `visibility` is rejected in the create body (`extra_forbidden`). `GET /projects` lists the authenticated user's projects; `GET/PATCH/DELETE /projects/me/{slug}`, `POST /projects/me/{slug}/publish` and `/unpublish` are owner-scoped. `GET /projects/{slug}` and `GET /projects?creator=&q=&limit=&offset=` are public.
+- Mutations require a valid session plus `X-CSRF-Token`; reads require only a session where they are user-scoped. Ownership is enforced in the SQL query (`owner_user_id = session user`), never from a client-supplied account/creator id. A foreign or non-existent project returns `404` to avoid leaking existence; missing/invalid sessions return `401`; invalid input returns `422`; duplicate slugs/creators return `409`.
+- New projects default to private/draft. The public listing filter is `status = 'published' AND visibility IN ('public','unlisted')`. Private and draft projects are absent from public lists and public detail returns `404`; a published `unlisted` project is reachable by direct URL but excluded from listing/search, per the documented policy.
+- Public response DTOs (`CreatorPublic`, `ProjectSummary`, `ProjectDetail`) do not include email, user id, session id, CSRF token or internal storage data.
+
+**Frontend implemented:** `/creator/[slug]` public profile, `/creator/edit` profile editing, `/workspace` my projects, `/workspace/projects/new`, `/workspace/projects/[slug]/edit`, `/projects` public discovery, `/projects/[slug]` public detail, and their `/cs` mirrors. Server components read session data through `lib/server-api.ts`; interactive forms/actions use `lib/client-api.ts` and the same-origin `/api/[...path]` proxy. Creator/project user-generated text is data, not translated; only interface copy is EN/CS. Empty states, draft/private/unlisted/public badges and publish/unpublish/delete actions are wired.
+
+**Tests/verification:** backend includes ownership (foreign account gets 404 on edit/delete), cross-account `/projects/me` isolation, unauthenticated access, private draft isolation, unlisted hidden-from-listing-but-direct-access, publish/unpublish transitions, slug uniqueness, public-list filtering and migration upgrade/downgrade. The full suite is green locally and in the GitHub Actions run recorded in `REPORT.md`; frontend build/typecheck/lint/tests pass. Uploads, full Creator Studio, fork endpoints, collaborators/teams and any marketplace/manufacturing work remain outside this phase.
 
 ---
 
@@ -346,7 +364,7 @@ The modular monolith can expose internal module interfaces (function/service cal
 | No guides | `build_guides` + `build_steps` | Structured, versioned learning content. |
 | No discussions | `discussions` | Comments/Q&A/feedback with moderation. |
 | No production specs | `production_specifications` (optional, separate) | Manufacturing extension, not core. |
-| No user accounts (catalog only) | `users` + `sessions`/`auth_tokens` (PHASE 1.4) | E-mail/password authentication, hashed opaque tokens, CSRF, rate limits; no ownership, roles or authorization. |
+| No user accounts (catalog only) | `users` + `sessions`/`auth_tokens` (PHASE 1.4) and creator/project ownership (PHASE 1.5.1) | E-mail/password authentication, hashed opaque tokens, CSRF, rate limits; minimal owner-scoped creator/project writes; no roles, collaborators or full authorization. |
 | Read-only API | Authorized write/publish/upload APIs | Auth, validation, idempotency, file serving. |
 | English-only UI (before PHASE 1.3) | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
 | 4 seed models | Backfilled seed + real creator content | Data migration/import in a later phase; not now. |
@@ -367,8 +385,8 @@ The exact migration strategy is an open design decision (see section 7), not a r
 - No separate service per asset type, no blockchain, no generic AI platform.
 - No full CAD/EDA suite now; PCB Studio is a later, much larger product.
 - No payments, marketplace or manufacturing integrations now.
-- No content ownership/authorization, uploads/profiles/Creator Studio/3D editor/AI. Authentication is implemented (PHASE 1.4); the project model and its writes are not.
-- No project/schema changes beyond the authentication tables; ownership, publishing and file-storage models remain future work.
+- No content ownership/authorization, uploads/profiles/Creator Studio/3D editor/AI. Authentication is implemented (PHASE 1.4), a minimal owner-scoped creator/project layer exists (PHASE 1.5.1), but the project model and its writes are not.
+- No project/schema changes beyond the PHASE 1.4 authentication tables and the PHASE 1.5.1 `0004_creators_projects` schema; ownership, publishing, file-storage models and full authorization remain future work.
 - No “build it for every future country/language/currency” speculative infrastructure; build the i18n seams that are cheap and defer the rest.
 
 ### 3.15 Open questions

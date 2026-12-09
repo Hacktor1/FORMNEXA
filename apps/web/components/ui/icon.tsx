@@ -9,11 +9,15 @@ export type IconName =
   | "cube"
   | "external"
   | "filter"
+  | "folder"
   | "grid"
   | "license"
   | "menu"
+  | "pencil"
+  | "plus"
   | "search"
   | "tag"
+  | "trash"
   | "user"
   | "x";
 
@@ -60,6 +64,12 @@ const paths: Record<IconName, ReactNode> = {
     </>
   ),
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" />,
+  folder: (
+    <>
+      <path d="M3 6.5 8.5 4h7L21 6.5V20H3V6.5Z" />
+      <path d="M3 10h18" />
+    </>
+  ),
   grid: (
     <>
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -83,6 +93,18 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M4 17h16" />
     </>
   ),
+  pencil: (
+    <>
+      <path d="m4 20 4-1 10-10-3-3L5 16l-1 4Z" />
+      <path d="m14 6 3 3" />
+    </>
+  ),
+  plus: (
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="7" />
@@ -93,6 +115,14 @@ const paths: Record<IconName, ReactNode> = {
     <>
       <path d="m20 13-7 7-9-9V4h7l8 8" />
       <circle cx="8.5" cy="8.5" r="1.5" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+      <path d="M10 11v5M14 11v5" />
     </>
   ),
   user: (

@@ -149,7 +149,7 @@ def _email_configured(sender: EmailSender) -> bool:
     return not isinstance(sender, NullEmailSender)
 
 
-def _get_current_session(
+def get_current_session(
     request: Request, db: Annotated[Session, Depends(get_db)]
 ) -> AuthSession:
     raw_token = request.cookies.get(_cookie_name())
@@ -161,8 +161,8 @@ def _get_current_session(
     return found[0]
 
 
-def _require_csrf_session(
-    session: AuthSession = Depends(_get_current_session),
+def require_csrf_session(
+    session: AuthSession = Depends(get_current_session),
     x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
 ) -> AuthSession:
     _require_csrf(session, x_csrf_token)
@@ -356,7 +356,7 @@ def login(
 def logout(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
-    session: AuthSession = Depends(_require_csrf_session),
+    session: AuthSession = Depends(require_csrf_session),
 ) -> Response:
     revoke_session(db, session, "logout")
     db.commit()
@@ -371,7 +371,7 @@ def change_password(
     payload: PasswordChangeRequest,
     request: Request,
     db: Annotated[Session, Depends(get_db)],
-    session: AuthSession = Depends(_require_csrf_session),
+    session: AuthSession = Depends(require_csrf_session),
 ) -> Response:
     _rate_limit([(ip_key(_ip(request)), 10, 900)])
 

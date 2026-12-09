@@ -1,9 +1,9 @@
-# Security — FORMNEXA (PHASE 1.4 — Accounts & Authentication)
+# Security — FORMNEXA (PHASE 1.5.1 — Accounts, Creator Identity & Project Ownership)
 
 Scope: the FastAPI API, the Next.js web app, the Docker image and the
 configuration. This page describes the **verified baseline**, including the
-PHASE 1.4 account/authentication surface. It is not a complete security
-certification. The audit report is
+PHASE 1.4 account/authentication surface and the PHASE 1.5.1 creator/project
+ownership layer. It is not a complete security certification. The audit report is
 [`docs/AUDIT_FIX_REPORT.md`](AUDIT_FIX_REPORT.md) and the final run results are
 in [`REPORT.md`](../REPORT.md).
 
@@ -68,8 +68,9 @@ Compose network, override it with the service name (for example
 
 The PHASE 1.4 implementation is in `app/api/auth.py` and `app/services/auth.py`;
 the schema is migrations `0002_auth` and `0003_sessions` (`users`, `sessions`, `auth_tokens`,
-`auth_audit_events`). It is authentication, not authorization: there are
-no content-owner roles or permissions yet.
+`auth_audit_events`). It is authentication, not authorization: there are no roles,
+collaborators or team permissions. PHASE 1.5.1 adds owner-only access to a user's own
+creator profile and projects; see **Authorization and content ownership** below.
 
 - **Registration** returns the same generic message whether the address is new
   or already exists. A verification token is created only for a new account.
@@ -119,6 +120,18 @@ no content-owner roles or permissions yet.
 - **Database**: passphrases are Argon2id (OWASP starting parameters), never
   reversible in the database. Passwords are never serialized in API responses
   and are not logged. Raw session/token hashes are not valid credentials.
+
+## Authorization and content ownership
+
+PHASE 1.5.1 adds a narrow ownership layer; it is not a role/permission system.
+
+- **Identity comes only from the validated session.** The API never accepts an owner or creator id from the body/query/path as proof. `POST /api/projects` creates a draft for the session user; `PATCH/DELETE /api/projects/me/{slug}` and `/publish`/`/unpublish` scope the query by `owner_user_id = session.user`. A foreign or nonexistent project returns `404`; a missing/invalid session returns `401`.
+- **One scoped fetch per resource.** `get_owned_project` selects by slug **and** owner in the same query; there is no fetch-then-compare-in-Python. `get_public_project` selects a published project and applies the public visibility predicate; the public list and public detail share that predicate rather than the list filter protecting only the collection.
+- **Status and visibility are separate and explicit.** New projects are `draft`/`private`; the create schema rejects `visibility` and `status` (`extra_forbidden` → 422). Publish/unpublish are explicit endpoints. Public listing requires `status='published' AND visibility IN ('public','unlisted')`. Private/draft projects are absent from listing and return 404 on public detail. Published `unlisted` projects are hidden from listing/search but reachable by direct URL, per this documented policy; published `public` appears in both.
+- **CSRF on every cookie-authenticated mutation.** Creator create/update and all project create/update/publish/unpublish/delete require `X-CSRF-Token`; missing/wrong values return 403 without resource details. Login/registration/verification/reset remain token/one-time flows.
+- **Public responses are allowlisted.** `CreatorPublic`, `ProjectSummary` and `ProjectDetail` contain no email, password hash, user id, session id, CSRF token, storage path or checksum. A test asserts the exact public key set, not just the absence of one field.
+- **Frontend guards are UX only.** `/workspace` and `/creator/edit` redirect anonymous users, and private pages use dynamic/no-store rendering; the backend still enforces every check. Client mutations call the same-origin `/api/[...path]` proxy with CSRF.
+- **Tests cover the attack matrix:** unauthenticated 401; foreign account PATCH/DELETE 404; foreign account `/projects/me` empty; private draft absent from public list and 404 on public detail; unlisted absent from listing but 200 direct; publish/unpublish transitions; duplicate slug/creator 409; forged owner/status/visibility 422; public DTO key isolation. The suite is green locally and in CI.
 
 ## Deployment and e-mail configuration
 
@@ -223,6 +236,14 @@ allow-list; there is no separate permissive middleware path.
 | `.env` not tracked | `git check-ignore .env` | Ignored |
 | `.env.example` only placeholders | Repository review | No real credentials |
 | `API_BASE_URL` not baked into client JS | Build with a test URL, run with another, grep `.next/static/chunks` | Internal test URL absent |
+| Creator/project ownership | Owner vs second account on PATCH/DELETE/publish/unpublish | Owner 200; second account 404 with no project data |
+| Cross-account `/projects/me` | Request with owner 2 cookie | Empty list; no owner 1 project |
+| Private draft isolation | Public list/detail for a draft/private project | Absent from list; public detail 404; owner route still works |
+| Unlisted policy | Publish as unlisted, request public list/detail/list filter | Absent from list/search; direct public detail 200 per documented policy |
+| Forged create fields | POST `/api/projects` with `visibility`/`owner_user_id` | 422 `extra_forbidden`; default draft/private |
+| Public DTO isolation | Inspect creator/project public JSON | No email, password hash, user id, session id or CSRF key |
+| Slug/creator uniqueness | Duplicate public slug and duplicate creator for account | 409 |
+| Auth CSRF on content writes | Mutation without `X-CSRF-Token` | 403 |
 | Non-root container | `podman run --rm --entrypoint id formnexa-api:local` | `uid=1000(appuser)` |
 | API migrations/health/catalog | `podman run` with PostgreSQL 17, `RUN_MIGRATIONS=true`, `EMAIL_MODE=smtp` | healthy; `/healthz` 200 (`database: reachable`); `/api/models` returns 4 models; startup migrations complete |
 | Missing/invalid migration target | Container run with an unreachable database | Fails fast, no serving |
@@ -255,12 +276,7 @@ because an empty value would silently create an insecure configuration.
 
 ## Residual risks / before public exposure
 
-- **Authentication exists; authorization does not.** `users`/`sessions` are
-  in place, but no content is owned by a user and there are no roles or
-  permissions. Keep this a read-only catalogue until ownership and
-  authorization are designed and tested. The API is not yet a public
-  write/upload surface, so do not expose upload endpoints without adding
-  authorization and file-security controls.
+- **Authentication exists; ownership is minimal.** `users`/`sessions` and the PHASE 1.5.1 creator/project ownership layer are in place. A user may own at most one creator profile and their own projects; there are no roles, collaborators, teams or shared permissions. The public API exposes only published public/unlisted projects and public creator profiles. Keep this a single-owner catalogue until role/collaborator and moderation design is tested. The API is not yet an upload/file-serving surface; do not expose uploads without adding authorization and file-security controls.
 - **Rate limiting is per-process.** The app limiter is in memory; multiple
   workers/replicas each count separately. Add a shared limiter (Redis) or
   edge/WAF throttling before public internet exposure. Request-body size

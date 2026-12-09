@@ -8,7 +8,7 @@ connect 3D models, PCB/electronics, firmware, components, documentation, build
 guides and (much later) manufacturing. The long-term vision and roadmap are in
 [`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening, the PHASE 1.3 localization pass, the PHASE 1.3.1 brand/ecosystem pass and the **PHASE 1.4 authentication foundation** are implemented and verified locally. The API, migrations, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Accounts, uploads, publishing, real file serving, Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented; PHASE 1.4 authentication is e-mail/password only, with no ownership, roles or authorization.
+**Status:** PHASE 0 foundation, the PHASE 1.2.1 audit hardening, the PHASE 1.3 localization pass, the PHASE 1.3.1 brand/ecosystem pass, the **PHASE 1.4 authentication foundation** and **PHASE 1.5.1 creator identity and project ownership** are implemented and verified locally. The API, migrations, Docker image and web UI are verified locally. PHASE 1 (design system, homepage, Explore, model cards, detail page, pagination) and PHASE 1.3 (English/Czech locale routing, catalogs, localized metadata and the Next.js 16 proxy) are implemented. Uploads, real file serving, full Creator Studio, PCB/firmware support, AI, marketplace and manufacturing are **not** implemented; PHASE 1.4 authentication is e-mail/password only, and PHASE 1.5.1 adds one creator profile per account plus owner-scoped project drafts, publishing and public discovery. Roles, collaborators and team permissions remain absent.
 
 ## What is implemented
 
@@ -27,10 +27,14 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   Migration `0001_init` creates the seven catalog entities (`authors`, `categories`,
   `licenses`, `models`, `model_files`, `collections`, `collection_models`),
   seeds 5 authors, 6 categories, 5 licenses and 4 models, and creates a
-  unique `ix_categories_slug` index. Migration `0002_auth` adds the four
-  authentication tables (`users`, `sessions`, `auth_tokens`,
-  `auth_audit_events`) and `0003_sessions` exposes the public `sessions`
-  table; `alembic upgrade head` is `0003_sessions`.
+  unique `ix_categories_slug` index. `0002_auth` adds the four authentication
+  tables (`users`, `sessions`, `auth_tokens`, `auth_audit_events`) and
+  `0003_sessions` exposes the public `sessions` table. `0004_creators_projects`
+  extends `authors` with nullable `slug`, `website` and unique nullable
+  `user_id` (one profile per account), adds the `projects` table (owner,
+  creator, status/visibility checks, optional upstream fork parent) and an
+  explicit `id_sequences` table for SQLite bigint PKs; `alembic upgrade head`
+  is `0004_creators_projects`.
 - **Docker:** single-stage API image (no build stage), non-root `appuser`,
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with
@@ -40,8 +44,10 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   database password and a CORS wildcard; CORS uses an explicit
   allow-list from `CORS_ORIGINS`; `.env` is ignored and `.env.example`
   contains placeholders only.
-- **Authentication (PHASE 1.4/1.4.3):** e-mail/password registration, login/logout, independent opaque cookie sessions with idle/absolute expiry, CSRF on cookie mutations, single-use hashed e-mail verification and password-reset tokens, Argon2id password hashing, generic error responses, login rejection of unverified accounts, password change that revokes every session and issues a fresh current session, production `__Host-`/`Secure` cookies, rate limiting and audit events. The catalog remains read-only; authentication does not grant content ownership or authorization.
-- **Tests/CI:** backend **124 passed, 1 skipped** (125 collected) on SQLite, including 48 authentication/session tests, 3 startup-configuration tests and 5 dependency-pin regressions; the PostgreSQL migration test is the skipped marker and passes separately in its own CI job against PostgreSQL 17; frontend **42 passed** in 11 files; lint/typecheck/build 0. GitHub Actions runs backend, PostgreSQL, frontend and Docker jobs; the latest run for this change set is recorded in `REPORT.md`. CI uses dummy values only.
+- **Authentication (PHASE 1.4/1.4.3):** e-mail/password registration, login/logout, independent opaque cookie sessions with idle/absolute expiry, CSRF on cookie mutations, single-use hashed e-mail verification and password-reset tokens, Argon2id password hashing, generic error responses, login rejection of unverified accounts, password change that revokes every session and issues a fresh current session, production `__Host-`/`Secure` cookies, rate limiting and audit events. The catalog remains read-only; authentication alone grants no content ownership or authorization, while PHASE 1.5.1 adds owner-scoped creator/project writes.
+- **Creator identity (PHASE 1.5.1):** one authenticated account owns at most one `Author` profile (no duplicate creator table); the profile adds a unique slug, biography, profile-image URL and optional website. `POST /api/creators`, `PATCH /api/creators/me` and public `GET /api/creators/{slug}` implement create/update/read; public DTOs exclude email, user ids, sessions and CSRF. Legacy authors with no slug/account remain visible and referenced by existing models.
+- **Project ownership (PHASE 1.5.1):** `projects` adds owner, creator, status, visibility, optional upstream/fork parent and timestamps; new projects are private drafts. `POST /api/projects`, `GET /api/projects`, `GET/PATCH/DELETE /api/projects/me/{slug}`, `POST /api/projects/me/{slug}/publish` and `/unpublish` are owner-scoped; `GET /api/projects/{slug}` and `GET /api/projects` are public. The public predicate is published + public or unlisted; private/draft rows return 404, and unlisted rows are hidden from listing but reachable by direct URL. Ownership is enforced in the SQL query, never from a client-supplied account id, and foreign/non-existent resources return 404.
+- **Tests/CI:** backend **146 passed, 1 skipped** (147 collected) on SQLite, including 48 authentication/session tests, 22 creator/project ownership and isolation tests, 3 startup-configuration tests and 5 dependency-pin regressions; the PostgreSQL migration test is the skipped marker and passes separately in its own CI job against PostgreSQL 17; frontend **42 passed** in 11 files; lint/typecheck/build 0. GitHub Actions runs backend, PostgreSQL, frontend and Docker jobs; the latest run for this change set is recorded in `REPORT.md`. CI uses dummy values only.
 
 ## Quick start
 
@@ -91,7 +97,7 @@ Docker is not usable, and the image was verified with Podman instead.
 cd apps/api && uv run pytest -q
 ```
 
-Result in this workspace: **124 passed, 1 skipped** (125 collected). The skipped test is the PostgreSQL migration test; run it with a reachable PostgreSQL URL:
+Result in this workspace: **146 passed, 1 skipped** (147 collected). The skipped test is the PostgreSQL migration test; run it with a reachable PostgreSQL URL:
 
 ```bash
 cd apps/api
@@ -118,6 +124,16 @@ Current result: **42 tests passed in 11 files**, lint 0, typecheck 0, build 0.
 | GET | `/healthz` | Liveness/health plus database reachability and request id. |
 | GET | `/api/models` | List/search public models; `q` searches `slug`, `title` and `description`. Query: `q`, `category`, `limit` (1–500), `offset`. Response: `count`, `total`, `limit`, `offset`, `query`, `category`, `models`. |
 | GET | `/api/models/{slug}` | Public model detail: metadata, file metadata and `preview3d` (`supported_formats`, `format`, `url`). 404 for missing/non-public. |
+| POST | `/api/creators` | Create the authenticated user's creator profile (one per account). Requires session + CSRF. 409 if a profile already exists. |
+| PATCH | `/api/creators/me` | Update the authenticated user's creator profile. Requires session + CSRF. |
+| GET | `/api/creators/{slug}` | Public creator profile: display name, slug, biography, profile image, website and timestamps. No account data. |
+| POST | `/api/projects` | Create a project as a private draft. Requires session + CSRF; `visibility` is rejected in the body. |
+| GET | `/api/projects` | Authenticated owner's project list. |
+| GET/PATCH/DELETE | `/api/projects/me/{slug}` | Owner-only project detail/update/delete. Foreign or missing slugs return 404. |
+| POST | `/api/projects/me/{slug}/publish` | Owner-only transition draft → published. Requires session + CSRF. |
+| POST | `/api/projects/me/{slug}/unpublish` | Owner-only transition published → draft. Requires session + CSRF. |
+| GET | `/api/projects/{slug}` | Public project detail; 404 for private/draft and for unpublished projects. |
+| GET | `/api/projects?creator=&q=&limit=&offset=` | Public discovery: published + public or unlisted only. Unlisted rows are excluded from listing but remain direct-URL reachable. |
 
 Example:
 

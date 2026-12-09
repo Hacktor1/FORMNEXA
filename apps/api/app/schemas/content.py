@@ -1,0 +1,218 @@
+"""Request/response schemas for creator identities and projects.
+
+Public responses intentionally contain only creator-facing fields.  Account
+email, user ids, session ids and CSRF tokens are never part of these models.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
+
+from app.core.slugs import is_valid_slug, slugify
+
+Visibility = Literal["private", "unlisted", "public"]
+ProjectStatus = Literal["draft", "published"]
+
+
+def _single_line(value: str) -> str:
+    cleaned = " ".join(value.split())
+    if not cleaned:
+        raise ValueError("Value must not be empty")
+    return cleaned
+
+
+def _multiline(value: str, *, max_length: int, allow_empty: bool = False) -> str:
+    cleaned = value.strip()
+    if not cleaned and not allow_empty:
+        raise ValueError("Value must not be empty")
+    if len(cleaned) > max_length:
+        raise ValueError(f"Value must be at most {max_length} characters")
+    return cleaned
+
+
+class CreatorCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str = Field(min_length=1, max_length=120)
+    slug: str | None = Field(default=None, max_length=120)
+    biography: str | None = Field(default=None, max_length=5000)
+    profile_image_url: HttpUrl | None = None
+    website: HttpUrl | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _normalise_display_name(cls, value: str) -> str:
+        return _single_line(value)
+
+    @field_validator("slug")
+    @classmethod
+    def _normalise_slug(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = slugify(value)
+        if not is_valid_slug(normalized, min_length=3, max_length=120):
+            raise ValueError(
+                "Slug must be 3-120 characters and use letters, digits or single hyphens"
+            )
+        return normalized
+
+    @field_validator("biography")
+    @classmethod
+    def _normalise_biography(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=5000, allow_empty=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank_urls_to_none(cls, data: object) -> object:
+        if isinstance(data, dict):
+            for key in ("profile_image_url", "website"):
+                if data.get(key) == "":
+                    data[key] = None
+        return data
+
+
+class CreatorUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    biography: str | None = Field(default=None, max_length=5000)
+    profile_image_url: HttpUrl | None = None
+    website: HttpUrl | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def _normalise_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _single_line(value)
+
+    @field_validator("biography")
+    @classmethod
+    def _normalise_biography(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=5000, allow_empty=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _blank_urls_to_none(cls, data: object) -> object:
+        if isinstance(data, dict):
+            for key in ("profile_image_url", "website"):
+                if data.get(key) == "":
+                    data[key] = None
+        return data
+
+
+class CreatorPublic(BaseModel):
+    slug: str
+    display_name: str
+    biography: str | None
+    profile_image_url: str | None
+    website: str | None
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+class CreatorSummary(BaseModel):
+    slug: str
+    display_name: str
+
+
+class ProjectCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=220)
+    slug: str | None = Field(default=None, max_length=120)
+    summary: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=20000)
+
+    @field_validator("title")
+    @classmethod
+    def _normalise_title(cls, value: str) -> str:
+        return _single_line(value)
+
+    @field_validator("slug")
+    @classmethod
+    def _normalise_slug(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = slugify(value)
+        if not is_valid_slug(normalized, min_length=3, max_length=120):
+            raise ValueError(
+                "Slug must be 3-120 characters and use letters, digits or single hyphens"
+            )
+        return normalized
+
+    @field_validator("summary")
+    @classmethod
+    def _normalise_summary(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=500, allow_empty=True)
+
+    @field_validator("description")
+    @classmethod
+    def _normalise_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=20000, allow_empty=True)
+
+
+class ProjectUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=220)
+    summary: str | None = Field(default=None, max_length=500)
+    description: str | None = Field(default=None, max_length=20000)
+    visibility: Visibility | None = None
+
+    @field_validator("title")
+    @classmethod
+    def _normalise_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _single_line(value)
+
+    @field_validator("summary")
+    @classmethod
+    def _normalise_summary(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=500, allow_empty=True)
+
+    @field_validator("description")
+    @classmethod
+    def _normalise_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _multiline(value, max_length=20000, allow_empty=True)
+
+
+class ProjectSummary(BaseModel):
+    id: int
+    slug: str
+    title: str
+    summary: str | None
+    status: ProjectStatus
+    visibility: Visibility
+    creator: CreatorSummary
+    created_at: datetime | None
+    updated_at: datetime | None
+
+
+class ProjectDetail(ProjectSummary):
+    description: str | None
+
+
+class ProjectListResponse(BaseModel):
+    count: int
+    total: int
+    limit: int
+    offset: int
+    query: str | None
+    creator: str | None
+    projects: list[ProjectSummary]

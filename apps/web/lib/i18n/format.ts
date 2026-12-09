@@ -24,6 +24,25 @@ const MODEL_PLURALS: Record<Locale, PluralForms> = {
   },
 };
 
+const PROJECT_PLURALS: Record<Locale, PluralForms> = {
+  en: {
+    zero: "projects",
+    one: "project",
+    two: "projects",
+    few: "projects",
+    many: "projects",
+    other: "projects",
+  },
+  cs: {
+    zero: "projektů",
+    one: "projekt",
+    two: "projekty",
+    few: "projekty",
+    many: "projektů",
+    other: "projektů",
+  },
+};
+
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
 
 function pluralize(locale: Locale, count: number, forms: PluralForms): string {
@@ -58,6 +77,13 @@ export function modelCountLabel(
   const totalPart = total !== undefined && total > count ? ` ${getT(locale)("common.of")} ${formatInteger(locale, total)}` : "";
 
   return `${formatInteger(locale, count)} ${label}${totalPart}`;
+}
+
+export function projectCountLabel(
+  count: number,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  return `${formatInteger(locale, count)} ${pluralize(locale, count, PROJECT_PLURALS[locale])}`;
 }
 
 export function modelRangeLabel(

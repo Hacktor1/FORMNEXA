@@ -9,7 +9,7 @@
 
 ## Current project status
 
-**Repository state:** the PHASE 1.4 authentication foundation and PHASE 1.4.3 completion are implemented on `main`. They add migration `0002_auth`, the four auth tables, register/login/logout/password/reset/verify routes, opaque session cookies with CSRF, single-use hashed e-mail tokens, rate limiting, audit events, independent multi-device sessions, idle/absolute expiry, login enforcement of e-mail verification, Argon2id with every lockfile pinning it, and CI/Docker verification. The model library, seed data and all read endpoints are unchanged. Project ownership, authorization, profiles, uploads and publishing remain proposed.
+**Repository state:** the PHASE 1.4 authentication foundation and PHASE 1.4.3 completion, plus **PHASE 1.5.1 creator identity and project ownership**, are implemented in this phase and verified locally. They add migrations `0002_auth`, `0003_sessions` and `0004_creators_projects`; the four auth tables; register/login/logout/password/reset/verify routes; opaque session cookies with CSRF; single-use hashed e-mail tokens; rate limiting; audit events; independent multi-device sessions; idle/absolute expiry; login enforcement of e-mail verification; Argon2id with every lockfile pinning it; and CI/Docker verification. `0004` extends `authors` with a nullable unique slug, website and unique nullable user link, and adds the `projects` table with owner/creator/status/visibility checks and a reserved upstream link, plus `id_sequences`. PHASE 1.5.1 exposes creator CRUD/read and owner-scoped project create/list/detail/update/publish/unpublish/delete, with public published public/unlisted listing/detail, 404 isolation for private/draft and foreign accounts, and a minimal EN/CS workspace UI. The model library and all read endpoints are otherwise unchanged. Roles, collaborators, uploads and full publishing/Studio workflows remain proposed.
 
 **What is implemented and verified**
 
@@ -20,18 +20,19 @@
 - ✅ **PHASE 1.3 — localization:** English default + Czech `/cs`, locale routing, shared catalogs, localized `<html lang>`/metadata with canonical and hreflang alternates, `Intl` date/number/file-size formatting, Czech CLDR pluralization and a language switcher that preserves path/query. Model content is not translated.
 - ✅ **PHASE 1.3.1 — brand cleanup and ecosystem positioning:** all occurrences of the incorrect uppercase brand spelling were corrected to the canonical name; the homepage eyebrow/lead, footer description/phase/copyright and home metadata now describe the current 3D model library plus the broader DIY project ecosystem, without claiming implemented PCB/firmware/AI features. Regression tests assert the correct spelling and the broader positioning. No authentication, database or product capability was added.
 - ✅ **PHASE 1.4 — authentication foundation:** migrations `0002_auth` and `0003_sessions` add `users`, `sessions`, `auth_tokens` and `auth_audit_events`; `app/api/auth.py` adds register, login, logout, session, password change/forgot/reset and e-mail verification; sessions are opaque hashed cookies with sliding/absolute expiry and CSRF on cookie mutations; reset/verification tokens are single-use and hashed; passwords are Argon2id; login/registration/reset responses are generic; rate limits and audit events are in place. No content ownership, roles, profiles, uploads or write endpoints.
-- ✅ **PHASE 1.4.3 — authentication blockers & CI completion:** Argon2 is a pinned runtime dependency in `pyproject.toml` and every lockfile, with clean-install and Docker dependency verification; login rejects `email_verified_at IS NULL` with `403` and no session while preserving the generic `401` for unknown/wrong password; sessions are independent across devices, logout revokes only the current session, password reset revokes all, password change revokes every session and issues a fresh current session, and idle/absolute expiry are enforced and tested; CSRF is enforced on both password-change paths; production `NullEmailSender` registration fails with `503`; the frontend shows the verification-required state and offers a resend action; the PostgreSQL migration test runs in its own independent CI job; CI lockfile, backend SQLite, PostgreSQL 17, frontend, lint/typecheck/build and Docker API health checks are wired. Current local suite: backend **124 passed, 1 skipped** (125 collected) and frontend **42 passed** in 11 files. No content ownership, roles, profiles, uploads or write endpoints.
+- ✅ **PHASE 1.4.3 — authentication blockers & CI completion:** Argon2 is a pinned runtime dependency in `pyproject.toml` and every lockfile, with clean-install and Docker dependency verification; login rejects `email_verified_at IS NULL` with `403` and no session while preserving the generic `401` for unknown/wrong password; sessions are independent across devices, logout revokes only the current session, password reset revokes all, password change revokes every session and issues a fresh current session, and idle/absolute expiry are enforced and tested; CSRF is enforced on both password-change paths; production `NullEmailSender` registration fails with `503`; the frontend shows the verification-required state and offers a resend action; the PostgreSQL migration test runs in its own independent CI job; CI lockfile, backend SQLite, PostgreSQL 17, frontend, lint/typecheck/build and Docker API health checks are wired. Current local suite: backend **146 passed, 1 skipped** (147 collected) and frontend **42 passed** in 11 files. No content roles, collaborators, uploads or full Studio workflows.
+- ✅ **PHASE 1.5.1 — creator identity and project ownership:** migration `0004_creators_projects` extends `authors` with nullable unique `slug`, `website` and unique nullable `user_id` (one profile per account) and adds `projects` with `owner_user_id`, `creator_author_id`, `status`/`visibility` checks and a nullable `upstream_project_id` self-FK, plus `id_sequences`. API: `POST/PATCH /api/creators[ /me]`, `GET /api/creators/{slug}`; `POST/GET /api/projects`, owner `GET/PATCH/DELETE /api/projects/me/{slug}`, explicit `POST /publish` and `/unpublish`, and public `GET /api/projects` + `/api/projects/{slug}`. New projects are private drafts; public listing requires published + public/unlisted; private/draft and foreign accounts get 404, unlisted is hidden from listing but direct-URL reachable; ownership is SQL-scoped by session `owner_user_id`; public DTOs exclude email/user ids/sessions. Frontend adds `/creator/[slug]`, `/creator/edit`, `/workspace`, `/workspace/projects/new`, `/workspace/projects/[slug]/edit`, `/projects` and `/projects/[slug]` plus `/cs` mirrors, server/client API clients, a same-origin proxy, empty states and status/visibility badges. Tests cover ownership, cross-account 404, private/draft isolation, unlisted behavior, publish/unpublish, slug uniqueness, forged fields and public DTO key isolation. Local suite: backend **146 passed, 1 skipped** (147 collected), frontend **42 passed**; this is the current phase.
 
 **What is not implemented**
 
-- Content ownership, authorization, profiles, uploads, publishing, drafts, Creator Studio.
+- Uploads, real file serving, full Creator Studio, versions/components/BOM, build guides, discussions, production specifications, roles/collaborators and marketplace/manufacturing.
 - Real 3D files or file serving; the preview is a slot only.
-- Project versions, components/BOM, build guides, discussions, production specifications.
-- Community, Learn, a unified Create experience or My Workspace.
+- Project versions, components/BOM, build guides, discussions or production specifications.
+- Community, Learn, a unified Create experience or a full My Workspace/Creator Studio (a minimal workspace exists).
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
-- Content translation/import: UI copy is localized, but model metadata and content remain in their source language.
+- Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
-**Current position:** **Stage 1 — Foundation & Model Library**, with the foundation, the model library and the authentication foundation implemented. Stage 1 is not complete until content ownership, publishing and real 3D file serving exist. The roadmap below keeps completed work intact and marks the rest as planned.
+**Current position:** **Stage 1 — Foundation & Model Library**, with the foundation, model library, authentication and a minimal creator/project ownership/publishing layer implemented. Stage 1 is not complete until uploads/real 3D file serving, a full Creator Studio and role/collaborator work exist. The roadmap below keeps completed work intact and marks the rest as planned.
 
 ---
 
@@ -39,7 +40,7 @@
 
 | # | Stage | Core outcome | Status |
 |---|---|---|---|
-| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library/i18n and authentication implemented; publishing planned |
+| 1 | Foundation & Model Library | A trustworthy public catalog, then accounts and creator publishing with real files | Foundation/library/i18n, authentication and minimal creator/project ownership/publishing implemented; uploads/full studio planned |
 | 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | 🟧 planned |
 | 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | ⬜ long-term / later |
 | 4 | FORMNEXA Studio & AI | Browser-based creation and AI assistance across asset types | ⬜ long-term / later |
@@ -69,19 +70,19 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 
 **1.2.1 Accounts and access control**
 
-- Registration, login/logout, password hashing, session/token strategy, expiry, secure cookies or a reviewed token approach.
-- Authorization: users can access and modify only what they own or are explicitly granted.
+- Registration, login/logout, password hashing, session/token strategy, expiry, secure cookies or a reviewed token approach. (Implemented in PHASE 1.4.)
+- Authorization: users can access and modify only what they own or are explicitly granted. **Minimal PHASE 1.5.1 implementation:** owner-scoped creator profile and project routes; foreign/nonexistent resources return 404.
 - Rate limiting, input validation, account protection, audit events for authentication and authorization.
-- A minimal creator identity linked to an account; a full public profile belongs in Stage 2.
-- No write endpoint should exist before authentication/authorization and rate limiting.
+- A minimal creator identity linked to an account; a full public profile belongs in Stage 2. **PHASE 1.5.1:** extend `Author` with nullable unique slug/website and unique nullable `user_id`, one profile per account, public DTO without email/session data, and owner-only editing.
+- No write endpoint should exist before authentication/authorization and rate limiting. (All content writes in PHASE 1.5.1 require a session and CSRF.)
 
 **1.2.2 Creator publishing and storage**
 
-- Draft/published states, create/edit/delete own content, explicit publish/unpublish.
-- Uploads for images/previews and 3D files; allowed formats, MIME/content validation, size quotas, per-user limits.
-- Safe storage outside public paths, checksums, malware/quarantine where appropriate, and a controlled file-serving route (signed URLs or an authorized proxy).
+- Draft/published states, create/edit/delete own content, explicit publish/unpublish. **PHASE 1.5.1:** `projects` with draft/published status, private/unlisted/public visibility, default private drafts, and owner-only create/edit/delete/publish/unpublish.
+- Uploads for images/previews and 3D files; allowed formats, MIME/content validation, size quotas, per-user limits. (Not implemented.)
+- Safe storage outside public paths, checksums, malware/quarantine where appropriate, and a controlled file-serving route (signed URLs or an authorized proxy). (Not implemented.)
 - Licensing, categories/tags and clear error contracts.
-- A minimal Creator Studio/own dashboard: create a model, upload, preview, publish, see own content.
+- A minimal Creator Studio/own dashboard: create a model, upload, preview, publish, see own content. **PHASE 1.5.1:** a minimal `/workspace` dashboard with project create/edit/publish/unpublish/delete, empty states and EN/CS coverage; no uploads or full Studio.
 
 **1.2.3 Real 3D previews and file serving**
 

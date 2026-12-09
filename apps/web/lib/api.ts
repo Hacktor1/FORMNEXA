@@ -1,10 +1,11 @@
 /**
- * Server-only API client for the FORMNEXA model library.
+ * Server-side API client for the FORMNEXA model library and creator/project
+ * surfaces.
  *
  * `API_BASE_URL` is intentionally not exposed to the browser: this module is
- * imported by server components only. Keep `fetchModels`/`fetchModel` out of
- * client components so the internal API address never reaches the client
- * bundle.
+ * imported by server components only. Public reads need no cookie; authenticated
+ * reads/mutations pass the incoming session cookie and CSRF token through
+ * `apiRequest`. `server-api.ts` owns that cookie handling.
  */
 
 export type LicenseInfo = {
@@ -59,6 +60,64 @@ export type ModelsResponse = {
   models: ModelCardData[];
 };
 
+export type CreatorProfile = {
+  slug: string;
+  display_name: string;
+  biography: string | null;
+  profile_image_url: string | null;
+  website: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type CreatorSummary = {
+  slug: string;
+  display_name: string;
+};
+
+export type ProjectStatus = "draft" | "published";
+export type ProjectVisibility = "private" | "unlisted" | "public";
+
+export type ProjectSummary = {
+  id: number;
+  slug: string;
+  title: string;
+  summary: string | null;
+  status: ProjectStatus;
+  visibility: ProjectVisibility;
+  creator: CreatorSummary;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type ProjectDetail = ProjectSummary & {
+  description: string | null;
+};
+
+export type ProjectListResponse = {
+  count: number;
+  total: number;
+  limit: number;
+  offset: number;
+  query: string | null;
+  creator: string | null;
+  projects: ProjectSummary[];
+};
+
+export type MeSession = {
+  authenticated: boolean;
+  user?: {
+    id: number;
+    email: string;
+    display_name: string;
+    email_verified: boolean;
+    is_active: boolean;
+    created_at: string | null;
+  };
+  csrf_token?: string;
+  session_id?: string;
+};
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -72,8 +131,65 @@ export class ApiError extends Error {
 const DEFAULT_LIMIT = 100;
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 
-function getApiBaseUrl(): string {
+export function getApiBaseUrl(): string {
   return process.env.API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
+}
+
+type RequestOptions = RequestInit & {
+  cookieHeader?: string;
+  csrfToken?: string;
+};
+
+export async function apiRequest<T>(
+  path: string,
+  init: RequestOptions = {},
+): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Accept", "application/json");
+  if (init.cookieHeader) {
+    headers.set("Cookie", init.cookieHeader);
+  }
+  if (
+    init.method &&
+    init.method !== "GET" &&
+    init.method !== "HEAD" &&
+    !headers.has("X-CSRF-Token") &&
+    init.csrfToken
+  ) {
+    headers.set("X-CSRF-Token", init.csrfToken);
+  }
+
+  const response = await fetch(`${getApiBaseUrl()}${path}`, {
+    ...init,
+    body:
+      init.body === undefined
+        ? undefined
+        : typeof init.body === "string" ||
+            init.body instanceof FormData ||
+            init.body instanceof URLSearchParams
+          ? init.body
+          : JSON.stringify(init.body),
+    headers,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let detail = `API vrátilo HTTP ${response.status}`;
+    try {
+      const payload = (await response.json()) as { detail?: unknown };
+      if (typeof payload.detail === "string") {
+        detail = payload.detail;
+      }
+    } catch {
+      // Non-JSON error body; keep the status.
+    }
+    throw new ApiError(response.status, detail);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
 }
 
 export async function fetchModels(
@@ -95,35 +211,33 @@ export async function fetchModels(
   params.set("limit", String(limit));
   params.set("offset", String(offset));
 
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/models?${params.toString()}`,
-    {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error(`API vrátilo HTTP ${response.status}`);
-  }
-
-  return (await response.json()) as ModelsResponse;
+  return apiRequest<ModelsResponse>(`/api/models?${params.toString()}`);
 }
 
 export async function fetchModel(slug: string): Promise<ModelDetail> {
-  const response = await fetch(
-    `${getApiBaseUrl()}/api/models/${encodeURIComponent(slug)}`,
-    {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-    },
-  );
+  return apiRequest<ModelDetail>(`/api/models/${encodeURIComponent(slug)}`);
+}
 
-  if (!response.ok) {
-    throw new ApiError(response.status, `API vrátilo HTTP ${response.status}`);
-  }
+export async function fetchCreatorProfile(slug: string): Promise<CreatorProfile> {
+  return apiRequest<CreatorProfile>(`/api/creators/${encodeURIComponent(slug)}`);
+}
 
-  return (await response.json()) as ModelDetail;
+export async function fetchPublicProject(slug: string): Promise<ProjectDetail> {
+  return apiRequest<ProjectDetail>(`/api/projects/${encodeURIComponent(slug)}`);
+}
+
+export async function fetchPublicProjects(
+  query: string | undefined,
+  creator: string | undefined,
+  limit: number,
+  offset: number,
+): Promise<ProjectListResponse> {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (creator) params.set("creator", creator);
+  params.set("limit", String(limit));
+  params.set("offset", String(offset));
+  return apiRequest<ProjectListResponse>(`/api/projects?${params.toString()}`);
 }
 
 export { modelCountLabel } from "./count";

@@ -1,0 +1,64 @@
+import type { NextRequest } from "next/server";
+
+const API_BASE_URL =
+  process.env.API_BASE_URL?.trim() || "http://127.0.0.1:8000";
+
+async function proxy(request: NextRequest, path: string[]) {
+  const url = `${API_BASE_URL}/api/${path.join("/")}${request.nextUrl.search}`;
+  const headers = new Headers(request.headers);
+  headers.set("accept", "application/json");
+  headers.delete("host");
+  headers.delete("connection");
+  headers.delete("content-length");
+
+  const hasBody = !["GET", "HEAD"].includes(request.method);
+  const body = hasBody ? await request.text() : undefined;
+
+  const upstream = await fetch(url, {
+    method: request.method,
+    headers,
+    body,
+    redirect: "manual",
+  });
+
+  const responseHeaders = new Headers();
+  upstream.headers.forEach((value, key) => {
+    if (
+      !["content-encoding", "content-length", "transfer-encoding"].includes(key)
+    ) {
+      responseHeaders.set(key, value);
+    }
+  });
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: responseHeaders,
+  });
+}
+
+type RouteContext = { params: Promise<{ path: string[] }> };
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
+export async function POST(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
+export async function PUT(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}
+
+export async function DELETE(request: NextRequest, context: RouteContext) {
+  const { path } = await context.params;
+  return proxy(request, path);
+}

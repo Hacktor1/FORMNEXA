@@ -1,1 +1,1 @@
-export { modelCountLabel, modelRangeLabel } from "./i18n/format";
+export { modelCountLabel, modelRangeLabel, projectCountLabel } from "./i18n/format";

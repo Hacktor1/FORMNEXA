@@ -1,0 +1,165 @@
+import Link from "next/link";
+import { Badge } from "../ui/badge";
+import { EmptyState } from "../ui/empty-state";
+import { ErrorState } from "../ui/error-state";
+import { Icon } from "../ui/icon";
+import { ProjectCard } from "../projects/project-card";
+import { getT } from "../../lib/i18n/dictionaries";
+import { localizedPath } from "../../lib/i18n/routing";
+import { modelRangeLabel, projectCountLabel } from "../../lib/i18n/format";
+import type { Locale } from "../../lib/i18n/types";
+import { ApiError, type ProjectListResponse } from "../../lib/api";
+import { fetchPublicProjects } from "../../lib/server-api";
+
+type SearchParams = {
+  q?: string | string[];
+  offset?: string | string[];
+};
+
+function first(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
+}
+
+export async function ProjectsPage({
+  locale,
+  searchParams,
+}: {
+  locale: Locale;
+  searchParams: SearchParams;
+}) {
+  const t = getT(locale);
+  const query = first(searchParams.q).trim();
+  const offset = Math.max(0, Number(first(searchParams.offset)) || 0);
+  const limit = 12;
+
+  let data: ProjectListResponse;
+  try {
+    data = await fetchPublicProjects(query || undefined, undefined, limit, offset);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return (
+        <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+          <EmptyState
+            icon={<Icon name="folder" className="h-5 w-5" />}
+            title={t("projects.emptyAllTitle")}
+            description={t("projects.emptyAllDescription")}
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+        <ErrorState
+          title={t("projects.unavailable")}
+          description={t("projects.errorDescription")}
+          actionLabel={t("common.retry")}
+          actionHref={localizedPath("/projects", locale)}
+          locale={locale}
+        />
+      </div>
+    );
+  }
+
+  const href = (nextOffset: number) => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (nextOffset > 0) params.set("offset", String(nextOffset));
+    const suffix = params.toString();
+    return `${localizedPath("/projects", locale)}${suffix ? `?${suffix}` : ""}`;
+  };
+
+  const hasPrevious = offset > 0;
+  const hasNext = offset + data.projects.length < data.total;
+  const outOfBounds = data.total > 0 && offset >= data.total;
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-h2">{t("projects.title")}</h1>
+          <p className="text-small mt-1 text-muted">{t("projects.subtitle")}</p>
+        </div>
+        <Badge tone="neutral">
+          {projectCountLabel(data.total, locale)}
+        </Badge>
+      </div>
+
+      <form
+        action={localizedPath("/projects", locale)}
+        method="get"
+        className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center"
+      >
+        <label className="flex-1">
+          <span className="sr-only">{t("projects.searchLabel")}</span>
+          <input
+            name="q"
+            defaultValue={query}
+            placeholder={t("projects.searchPlaceholder")}
+            className="h-10 w-full rounded-md border border-border bg-bg px-3 text-sm text-foreground outline-none transition-colors placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/30"
+          />
+        </label>
+        <button
+          type="submit"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border bg-surface-2 px-4 text-sm text-foreground transition-colors hover:bg-elevated"
+        >
+          <Icon name="search" className="h-4 w-4" />
+          {t("projects.search")}
+        </button>
+      </form>
+
+      {data.total === 0 ? (
+        <div className="mt-6">
+          <EmptyState
+            icon={<Icon name="search" className="h-5 w-5" />}
+            title={query ? t("projects.emptyTitle") : t("projects.emptyAllTitle")}
+            description={
+              query ? t("projects.emptyDescription") : t("projects.emptyAllDescription")
+            }
+          />
+        </div>
+      ) : outOfBounds ? (
+        <div className="mt-6">
+          <ErrorState
+            title={t("projects.outOfBoundsDescription", { total: String(data.total) })}
+            description={t("projects.errorDescription")}
+            actionLabel={t("projects.lastPage")}
+            actionHref={href(0)}
+            locale={locale}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data.projects.map((project) => (
+              <ProjectCard key={project.id} locale={locale} project={project} />
+            ))}
+          </div>
+
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+            <p className="text-small text-muted">
+              {modelRangeLabel(offset, limit, data.total, locale)}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasPrevious ? (
+                <Link
+                  href={href(offset - limit)}
+                  className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-elevated"
+                >
+                  {t("common.back")}
+                </Link>
+              ) : null}
+              {hasNext ? (
+                <Link
+                  href={href(offset + limit)}
+                  className="rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-foreground transition-colors hover:bg-elevated"
+                >
+                  {t("projects.lastPage")}
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

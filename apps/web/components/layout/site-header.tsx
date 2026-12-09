@@ -11,6 +11,7 @@ import { getT, type MessageKey } from "../../lib/i18n/dictionaries";
 import { localizedPath, localeFromPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
 import { LanguageSwitcher } from "./language-switcher";
+import { SessionActions } from "./session-actions";
 
 const futureItems: Array<{ key: string; labelKey: MessageKey }> = [
   { key: "collections", labelKey: "nav.collections" },
@@ -107,6 +108,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
         </nav>
 
         <div className="flex items-center gap-2">
+          <SessionActions locale={locale} />
           <LanguageSwitcher locale={locale} />
           <div className="hidden lg:block">
             <ButtonLink href={exploreHref} variant="primary" size="sm">
