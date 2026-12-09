@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.slugs import unique_slug
 from app.core.ids import next_id
-from app.db.models import Author, Project, User
+from app.db.models import Author, Project, ProjectAsset, User
 from app.schemas.content import (
     CreatorCreateRequest,
     CreatorPublic,
@@ -28,6 +28,7 @@ from app.schemas.content import (
     ProjectUpdateRequest,
 )
 from app.services.auth import utcnow
+from app.services.storage import get_asset_storage
 
 
 class ContentConflict(Exception):
@@ -235,6 +236,11 @@ def unpublish_project(db: Session, project: Project) -> Project:
 
 
 def delete_project(db: Session, project: Project) -> None:
+    asset_keys = list(
+        db.scalars(
+            select(ProjectAsset.storage_key).where(ProjectAsset.project_id == project.id)
+        )
+    )
     try:
         db.delete(project)
         db.commit()
@@ -243,6 +249,16 @@ def delete_project(db: Session, project: Project) -> None:
         raise ContentConflict(
             "Project has derived projects and cannot be deleted"
         ) from exc
+    # The database rows are gone.  Remove blobs after commit; a crash between
+    # commit and cleanup leaves an orphan blob, never a dangling database row.
+    storage = get_asset_storage()
+    for key in asset_keys:
+        try:
+            storage.delete(key)
+        except Exception:
+            # Keep the project deletion successful; the orphan is invisible
+            # to the API and is swept by an operational job later.
+            continue
 
 
 def _public_project_statement(

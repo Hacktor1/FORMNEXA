@@ -8,10 +8,11 @@ never silently accepted in production.
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _PLACEHOLDER_SECRETS = {
@@ -81,6 +82,23 @@ class Settings(BaseSettings):
 
     # Public origin used in e-mail links.  Production must use https.
     app_public_url: str = "http://localhost:3000"
+
+    # Project asset storage (metadata in PostgreSQL, bytes outside it).
+    # The root must be outside the public web root.  Defaults are intentionally
+    # configurable: FORMNEXA_ASSET_STORAGE_ROOT, FORMNEXA_ASSET_MAX_FILE_BYTES
+    # and FORMNEXA_ASSET_MAX_ACCOUNT_BYTES.
+    asset_storage_root: Path = Field(
+        default=Path("storage/assets"),
+        validation_alias="FORMNEXA_ASSET_STORAGE_ROOT",
+    )
+    asset_max_file_bytes: int = Field(
+        default=50 * 1024 * 1024,
+        validation_alias="FORMNEXA_ASSET_MAX_FILE_BYTES",
+    )
+    asset_max_account_bytes: int = Field(
+        default=1024 * 1024 * 1024,
+        validation_alias="FORMNEXA_ASSET_MAX_ACCOUNT_BYTES",
+    )
 
     # E-mail delivery.  "none" is a safe default but registration/reset
     # then fail with 503 instead of pretending a message was sent.
@@ -159,6 +177,21 @@ class Settings(BaseSettings):
                 "EMAIL_MODE must be one of: none, console_file, smtp"
             )
         return value
+
+    @field_validator("asset_max_file_bytes", "asset_max_account_bytes")
+    @classmethod
+    def _validate_asset_limits(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("asset upload limits must be positive integers")
+        return value
+
+    @field_validator("asset_storage_root")
+    @classmethod
+    def _validate_asset_storage_root(cls, value: Path) -> Path:
+        root = value.expanduser()
+        if not str(root).strip() or root == Path("/"):
+            raise ValueError("ASSET_STORAGE_ROOT must be a non-root directory")
+        return root
 
     @field_validator("smtp_port")
     @classmethod

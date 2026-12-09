@@ -17,7 +17,8 @@ const en = {
 
   "footer.description":
     "A modern platform for discovering 3D models today and a growing DIY project ecosystem for the future.",
-  "footer.phase": "The 3D model library is live; the project ecosystem is in preparation.",
+  "footer.phase":
+    "The 3D model library is live; the project ecosystem is in preparation.",
   "footer.product": "Product",
   "footer.prepared": "In preparation",
   "footer.copyright": "© 2026 FORMNEXA — for makers",
@@ -25,7 +26,8 @@ const en = {
 
   "home.eyebrow": "3D models today, a connected DIY ecosystem next",
   "home.title": "Discover models that work.",
-  "home.lead": "FORMNEXA starts with a searchable 3D model library and grows into a connected DIY project ecosystem — models, documents, firmware, components and more. Browse what exists today.",
+  "home.lead":
+    "FORMNEXA starts with a searchable 3D model library and grows into a connected DIY project ecosystem — models, documents, firmware, components and more. Browse what exists today.",
   "home.searchPlaceholder": "Search a model, category, or author…",
   "home.searchLabel": "Search models",
   "home.examplePrefix": "e.g.",
@@ -35,10 +37,12 @@ const en = {
   "home.showing": "Showing",
   "home.featuredLabel": "Featured model",
   "home.emptyErrorTitle": "Models are unavailable right now",
-  "home.emptyErrorDescription": "The models could not be loaded. Open the library for more options.",
+  "home.emptyErrorDescription":
+    "The models could not be loaded. Open the library for more options.",
   "home.emptyOpenLibrary": "Open library",
   "home.noModelsTitle": "No models yet",
-  "home.noModelsDescription": "Once the first model is added to the library, its preview will appear here.",
+  "home.noModelsDescription":
+    "Once the first model is added to the library, its preview will appear here.",
   "home.noModelsAction": "Browse library",
   "home.categoriesEyebrow": "Categories",
   "home.categoriesTitle": "Browse by field",
@@ -47,10 +51,12 @@ const en = {
   "home.libraryTitle": "Featured models",
   "home.libraryAction": "Browse library",
   "home.errorTitle": "Couldn't load models",
-  "home.errorDescription": "Check API availability and try again. Categories and navigation remain available.",
+  "home.errorDescription":
+    "Check API availability and try again. Categories and navigation remain available.",
   "home.errorAction": "Open library",
   "home.noMoreTitle": "No more models yet",
-  "home.noMoreDescription": "More models will appear here as they are added to the library.",
+  "home.noMoreDescription":
+    "More models will appear here as they are added to the library.",
   "home.noMoreAction": "Browse library",
 
   "feature.searchTitle": "Fast search",
@@ -73,13 +79,16 @@ const en = {
   "explore.searchLabel": "Search models",
   "explore.all": "All",
   "explore.errorTitle": "Couldn't load library",
-  "explore.errorDescription": "Check API availability and try again. Search and categories remain available.",
+  "explore.errorDescription":
+    "Check API availability and try again. Search and categories remain available.",
   "explore.outOfBoundsTitle": "Page not found",
-  "explore.outOfBoundsDescription": "The library contains {total}. Try another page or search again.",
+  "explore.outOfBoundsDescription":
+    "The library contains {total}. Try another page or search again.",
   "explore.lastPage": "Go to last page",
   "explore.retry": "Try again",
   "explore.emptyTitle": "No models match your search",
-  "explore.emptyDescriptionFiltered": "Try a broader search or a different category.",
+  "explore.emptyDescriptionFiltered":
+    "Try a broader search or a different category.",
   "explore.emptyDescriptionEmpty": "The library is empty for now.",
   "explore.browseAll": "Browse the whole library",
 
@@ -99,10 +108,12 @@ const en = {
 
   "model.back": "Back to library",
   "model.errorTitle": "Couldn't load model",
-  "model.errorDescription": "Check API availability and try again. If the model exists, try again in a moment.",
+  "model.errorDescription":
+    "Check API availability and try again. If the model exists, try again in a moment.",
   "model.retry": "Try again",
   "model.notFoundTitle": "Model not found",
-  "model.notFoundDescription": "The link may be invalid or the model may have been removed. Try searching the library.",
+  "model.notFoundDescription":
+    "The link may be invalid or the model may have been removed. Try searching the library.",
   "model.notFoundAction": "Browse the library",
   "model.licenseMissing": "License not specified",
   "model.authorMissing": "Author not provided",
@@ -119,7 +130,8 @@ const en = {
   "model.filesTitle": "Files and formats",
   "model.filesEmpty": "No files are available yet.",
   "model.files3d": "3D file",
-  "model.preview3dNote": "A direct link to the 3D file will be added in a later stage; until then, only file metadata is shown.",
+  "model.preview3dNote":
+    "A direct link to the 3D file will be added in a later stage; until then, only file metadata is shown.",
   "model.licenseTitle": "License",
   "model.commercialUse": "Commercial use",
   "model.modification": "Modification",
@@ -130,7 +142,8 @@ const en = {
   "model.noLicense": "No license has been determined for this model.",
 
   "viewer.loading": "Loading 3D preview…",
-  "viewer.notAvailable": "3D preview will be available when a GLB/GLTF file is added{format}.",
+  "viewer.notAvailable":
+    "3D preview will be available when a GLB/GLTF file is added{format}.",
   "viewer.notOpen": "3D preview is not open yet.",
   "viewer.openButton": "Open 3D preview",
   "viewer.error": "The 3D preview could not be loaded.",
@@ -148,7 +161,8 @@ const en = {
   "meta.exploreDescription":
     "Search 3D models by title, description, or slug and filter by category.",
   "meta.modelTitle": "Model detail",
-  "meta.modelDescription": "View model details, files, and license information.",
+  "meta.modelDescription":
+    "View model details, files, and license information.",
   "auth.eyebrow": "Secure access",
   "auth.loginTitle": "Sign in to your account",
   "auth.registerTitle": "Create your account",
@@ -191,7 +205,8 @@ const en = {
     "We couldn't create your account. Check the details and try again.",
   "auth.emailInUse": "That email is already registered.",
   "auth.rateLimited": "Too many attempts. Try again later.",
-  "auth.networkError": "Something went wrong. Check your connection and try again.",
+  "auth.networkError":
+    "Something went wrong. Check your connection and try again.",
   "auth.missingToken": "This link is missing a token.",
   "auth.invalidToken": "This link is invalid or has expired.",
   "auth.resetSuccess": "Password updated",
@@ -203,7 +218,8 @@ const en = {
   "auth.passwordTooShort": "Use at least 12 characters.",
   "auth.passwordMismatch": "Passwords do not match.",
   "auth.genericError": "Something went wrong.",
-  "auth.emailUnavailable": "Email delivery is temporarily unavailable. Try again later.",
+  "auth.emailUnavailable":
+    "Email delivery is temporarily unavailable. Try again later.",
   "auth.verificationRequired":
     "Your e-mail isn't verified yet. Check your inbox for the verification link, or resend it.",
   "auth.verificationResend": "Resend verification e-mail",
@@ -238,7 +254,8 @@ const en = {
 
   "creator.title": "Creator profile",
   "creator.notFoundTitle": "Creator not found",
-  "creator.notFoundDescription": "This public creator profile does not exist or has been removed.",
+  "creator.notFoundDescription":
+    "This public creator profile does not exist or has been removed.",
   "creator.biographyMissing": "No biography yet.",
   "creator.website": "Website",
   "creator.created": "Member since",
@@ -247,32 +264,38 @@ const en = {
   "creator.publicProfile": "Public profile",
   "creator.displayName": "Display name",
   "creator.slug": "Public slug",
-  "creator.slugHint": "Use 3-120 letters, digits or single hyphens. Leave empty to generate one from your name.",
+  "creator.slugHint":
+    "Use 3-120 letters, digits or single hyphens. Leave empty to generate one from your name.",
   "creator.biographyLabel": "Biography",
   "creator.biographyHint": "A short public introduction for your work.",
   "creator.profileImageLabel": "Profile image URL",
-  "creator.profileImageHint": "Public image link. Leave empty if you do not have one yet.",
+  "creator.profileImageHint":
+    "Public image link. Leave empty if you do not have one yet.",
   "creator.websiteLabel": "Website",
   "creator.save": "Save profile",
   "creator.createProfile": "Create profile",
   "creator.saving": "Saving…",
   "creator.saved": "Profile saved.",
-  "creator.error": "Couldn't save the profile. Check the details and try again.",
+  "creator.error":
+    "Couldn't save the profile. Check the details and try again.",
   "creator.loginRequired": "Sign in to manage your creator profile.",
   "creator.createFirst": "Create your creator profile",
-  "creator.createFirstDescription": "A public creator profile connects your account to the projects you publish.",
+  "creator.createFirstDescription":
+    "A public creator profile connects your account to the projects you publish.",
   "creator.createFirstAction": "Create profile",
 
   "project.new": "New project",
   "project.edit": "Edit project",
   "project.title": "Title",
   "project.slug": "Public slug",
-  "project.slugHint": "Leave empty to generate a slug from the title. The slug cannot be changed after creation.",
+  "project.slugHint":
+    "Leave empty to generate a slug from the title. The slug cannot be changed after creation.",
   "project.summary": "Short summary",
   "project.summaryHint": "One or two sentences shown in listings.",
   "project.description": "Description",
   "project.visibility": "Visibility",
-  "project.visibilityHint": "Private projects are only visible to you. Unlisted projects are reachable by direct link. Public projects appear in discovery.",
+  "project.visibilityHint":
+    "Private projects are only visible to you. Unlisted projects are reachable by direct link. Public projects appear in discovery.",
   "project.status": "Status",
   "project.draft": "Draft",
   "project.published": "Published",
@@ -290,12 +313,14 @@ const en = {
   "project.publishSuccess": "Project published.",
   "project.unpublishSuccess": "Project unpublished.",
   "project.emptyTitle": "No projects yet",
-  "project.emptyDescription": "Create your first project. It starts as a private draft.",
+  "project.emptyDescription":
+    "Create your first project. It starts as a private draft.",
   "project.emptyAction": "Create project",
   "project.workspaceTitle": "My workspace",
   "workspace.subtitle": "Your creator profile and projects in one place.",
   "workspace.noCreatorTitle": "Create your creator profile",
-  "workspace.noCreatorDescription": "Projects need a public creator profile. Create one to get started.",
+  "workspace.noCreatorDescription":
+    "Projects need a public creator profile. Create one to get started.",
   "workspace.noCreatorAction": "Create profile",
   "workspace.editProfile": "Edit profile",
   "workspace.newProject": "New project",
@@ -316,16 +341,20 @@ const en = {
   "projectForm.save": "Save changes",
   "projectForm.creating": "Creating…",
   "projectForm.saving": "Saving…",
-  "projectForm.error": "Couldn't save the project. Check the details and try again.",
+  "projectForm.error":
+    "Couldn't save the project. Check the details and try again.",
   "projectForm.loginError": "Your session expired. Sign in again.",
   "projectForm.titlePlaceholder": "e.g. Desk organizer",
   "projectForm.summaryPlaceholder": "A short summary for listings",
-  "projectForm.descriptionPlaceholder": "Describe the project, its parts and how to build it.",
-  "projectForm.creatorMissing": "Create a creator profile before creating a project.",
+  "projectForm.descriptionPlaceholder":
+    "Describe the project, its parts and how to build it.",
+  "projectForm.creatorMissing":
+    "Create a creator profile before creating a project.",
   "projectForm.creatorMissingAction": "Create profile",
 
   "projectDetail.notFoundTitle": "Project not found",
-  "projectDetail.notFoundDescription": "This project may be private, unpublished or no longer available.",
+  "projectDetail.notFoundDescription":
+    "This project may be private, unpublished or no longer available.",
   "projectDetail.backToProjects": "All projects",
   "projectDetail.creator": "Creator",
   "projectDetail.summary": "Summary",
@@ -337,7 +366,8 @@ const en = {
 
   "projects.title": "Projects",
   "projects.subtitle": "Discover public projects from the FORMNEXA community.",
-  "projects.searchPlaceholder": "Search projects by title, description or creator…",
+  "projects.searchPlaceholder":
+    "Search projects by title, description or creator…",
   "projects.searchLabel": "Search projects",
   "projects.creatorLabel": "Creator",
   "projects.search": "Search",
@@ -348,8 +378,44 @@ const en = {
   "projects.emptyAllDescription": "Published projects will appear here.",
   "projects.unavailable": "Projects unavailable",
   "projects.errorDescription": "Check API availability and try again.",
-  "projects.outOfBoundsDescription": "This page does not exist. The list contains {total}.",
+  "projects.outOfBoundsDescription":
+    "This page does not exist. The list contains {total}.",
   "projects.lastPage": "Go to last page",
+  "projectAssets.title": "Project assets",
+  "projectAssets.subtitle": "Upload 3D models and images for this project.",
+  "projectAssets.count": "{count} assets",
+  "projectAssets.fileLabel": "File",
+  "projectAssets.accepted":
+    "Accepted: STL, 3MF, GLB, JPEG, PNG or WebP. Maximum 50 MB.",
+  "projectAssets.displayNameLabel": "Display name",
+  "projectAssets.displayNamePlaceholder": "Optional friendly name",
+  "projectAssets.descriptionLabel": "Description",
+  "projectAssets.descriptionPlaceholder": "Optional description",
+  "projectAssets.uploadButton": "Upload",
+  "projectAssets.uploading": "Uploading…",
+  "projectAssets.privateNote":
+    "Private to your project until you publish it and set visibility to public.",
+  "projectAssets.emptyTitle": "No assets yet",
+  "projectAssets.emptyDescription": "Upload your first model or image.",
+  "projectAssets.image": "Image",
+  "projectAssets.model": "3D model",
+  "projectAssets.noPreview": "No preview available",
+  "projectAssets.size": "Size",
+  "projectAssets.updated": "Updated",
+  "projectAssets.download": "Download",
+  "projectAssets.preview": "Preview",
+  "projectAssets.deleteConfirm": "Delete this asset? This cannot be undone.",
+  "projectAssets.delete": "Delete",
+  "projectAssets.deleting": "Deleting…",
+  "projectAssets.uploadSuccess": "Asset uploaded.",
+  "projectAssets.deleteSuccess": "Asset deleted.",
+  "projectAssets.deleteError": "Couldn't delete the asset.",
+  "projectAssets.edit": "Edit",
+  "projectAssets.save": "Save",
+  "projectAssets.saving": "Saving…",
+  "projectAssets.updateSuccess": "Asset updated.",
+  "projectAssets.updateError": "Couldn't update the asset.",
+  "projectAssets.uploadError": "Couldn't upload the asset.",
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -372,7 +438,8 @@ const cs: Messages = {
 
   "footer.description":
     "Moderní platforma pro objevování 3D modelů dnes a pro rostoucí ekosystém DIY projektů v budoucnu.",
-  "footer.phase": "Knihovna 3D modelů je živá; ekosystém projektů se připravuje.",
+  "footer.phase":
+    "Knihovna 3D modelů je živá; ekosystém projektů se připravuje.",
   "footer.product": "Produkt",
   "footer.prepared": "V přípravě",
   "footer.copyright": "© 2026 FORMNEXA — pro tvůrce",
@@ -380,7 +447,8 @@ const cs: Messages = {
 
   "home.eyebrow": "Dnes 3D modely, zítra propojený ekosystém DIY",
   "home.title": "Objevujte modely, které dělají práci.",
-  "home.lead": "FORMNEXA začíná prohledatelnou knihovnou 3D modelů a roste do propojeného ekosystému DIY projektů — modely, dokumenty, firmware, komponenty a další. Prohlédněte si, co dnes existuje.",
+  "home.lead":
+    "FORMNEXA začíná prohledatelnou knihovnou 3D modelů a roste do propojeného ekosystému DIY projektů — modely, dokumenty, firmware, komponenty a další. Prohlédněte si, co dnes existuje.",
   "home.searchPlaceholder": "Hledejte model, kategorii nebo autor…",
   "home.searchLabel": "Hledat modely",
   "home.examplePrefix": "Např.:",
@@ -390,10 +458,12 @@ const cs: Messages = {
   "home.showing": "Zobrazeno",
   "home.featuredLabel": "Vybraný model",
   "home.emptyErrorTitle": "Zatím se nepodařilo načíst modely",
-  "home.emptyErrorDescription": "Modely se zatím nepodařilo načíst. Otevřete knihovnu pro další možnosti.",
+  "home.emptyErrorDescription":
+    "Modely se zatím nepodařilo načíst. Otevřete knihovnu pro další možnosti.",
   "home.emptyOpenLibrary": "Otevřít knihovnu",
   "home.noModelsTitle": "Zatím zde nejsou žádné modely",
-  "home.noModelsDescription": "Až se do knihovny přidá první model, objeví se zde jeho náhled.",
+  "home.noModelsDescription":
+    "Až se do knihovny přidá první model, objeví se zde jeho náhled.",
   "home.noModelsAction": "Prohlédnout knihovnu",
   "home.categoriesEyebrow": "Kategorie",
   "home.categoriesTitle": "Procházejte podle oboru",
@@ -402,10 +472,12 @@ const cs: Messages = {
   "home.libraryTitle": "Vybrané modely",
   "home.libraryAction": "Prohledat knihovnu",
   "home.errorTitle": "Nepodařilo se načíst modely",
-  "home.errorDescription": "Zkontrolujte dostupnost API a zkuste to znovu. Kategorie a navigace zůstávají k dispozici.",
+  "home.errorDescription":
+    "Zkontrolujte dostupnost API a zkuste to znovu. Kategorie a navigace zůstávají k dispozici.",
   "home.errorAction": "Otevřít knihovnu",
   "home.noMoreTitle": "Zatím zde nejsou další modely",
-  "home.noMoreDescription": "Až do knihovny přijdou další modely, objeví se zde.",
+  "home.noMoreDescription":
+    "Až do knihovny přijdou další modely, objeví se zde.",
   "home.noMoreAction": "Prohledat knihovnu",
 
   "feature.searchTitle": "Rychlé hledání",
@@ -413,7 +485,8 @@ const cs: Messages = {
   "feature.categoriesTitle": "Kategorie a filtry",
   "feature.categoriesText": "Procházejte kategorie a upřesněte výsledky.",
   "feature.metadataTitle": "Jednoznačná metadata",
-  "feature.metadataText": "Autor, licence a licenční podmínky u každého modelu.",
+  "feature.metadataText":
+    "Autor, licence a licenční podmínky u každého modelu.",
   "feature.apiTitle": "Otevřená API",
   "feature.apiText": "Stačí /api/models; /healthz hlásí stav služby.",
 
@@ -428,13 +501,16 @@ const cs: Messages = {
   "explore.searchLabel": "Hledat model",
   "explore.all": "Všechny",
   "explore.errorTitle": "Nepodařilo se načíst knihovnu",
-  "explore.errorDescription": "Zkontrolujte dostupnost API a zkuste to znovu. Vyhledávání a kategorie zůstávají k dispozici.",
+  "explore.errorDescription":
+    "Zkontrolujte dostupnost API a zkuste to znovu. Vyhledávání a kategorie zůstávají k dispozici.",
   "explore.outOfBoundsTitle": "Strana neexistuje",
-  "explore.outOfBoundsDescription": "Knihovna obsahuje {total}. Zkuste jinou stránku nebo prohledejte znovu.",
+  "explore.outOfBoundsDescription":
+    "Knihovna obsahuje {total}. Zkuste jinou stránku nebo prohledejte znovu.",
   "explore.lastPage": "Přejít na poslední stranu",
   "explore.retry": "Zkusit znovu",
   "explore.emptyTitle": "Žádné modely neodpovídají hledání",
-  "explore.emptyDescriptionFiltered": "Zkuste obecnější hledání nebo jinou kategorii.",
+  "explore.emptyDescriptionFiltered":
+    "Zkuste obecnější hledání nebo jinou kategorii.",
   "explore.emptyDescriptionEmpty": "Knihovna je zatím prázdná.",
   "explore.browseAll": "Prohledat celou knihovnu",
 
@@ -454,10 +530,12 @@ const cs: Messages = {
 
   "model.back": "Zpět do knihovny",
   "model.errorTitle": "Nepodařilo se načíst model",
-  "model.errorDescription": "Zkontrolujte dostupnost API a zkuste to znovu. Pokud model existuje, zkuste po chvíli otevřít stránku znovu.",
+  "model.errorDescription":
+    "Zkontrolujte dostupnost API a zkuste to znovu. Pokud model existuje, zkuste po chvíli otevřít stránku znovu.",
   "model.retry": "Zkusit znovu",
   "model.notFoundTitle": "Model nenalezen",
-  "model.notFoundDescription": "Odkaz mohl být neplatný nebo model byl odstraněn. Zkuste prohledat knihovnu.",
+  "model.notFoundDescription":
+    "Odkaz mohl být neplatný nebo model byl odstraněn. Zkuste prohledat knihovnu.",
   "model.notFoundAction": "Prohledat knihovnu",
   "model.licenseMissing": "Licence není uvedena",
   "model.authorMissing": "Autor není uveden",
@@ -474,7 +552,8 @@ const cs: Messages = {
   "model.filesTitle": "Soubory a formáty",
   "model.filesEmpty": "Zatím není k dispozici žádný soubor.",
   "model.files3d": "3D soubor",
-  "model.preview3dNote": "Veřejný odkaz na 3D soubor bude doplněn v následující etapě; do té doby slouží pouze metadata souborů.",
+  "model.preview3dNote":
+    "Veřejný odkaz na 3D soubor bude doplněn v následující etapě; do té doby slouží pouze metadata souborů.",
   "model.licenseTitle": "Licence",
   "model.commercialUse": "Komerční využití",
   "model.modification": "Změna",
@@ -485,7 +564,8 @@ const cs: Messages = {
   "model.noLicense": "Pro tento model zatím není určena licence.",
 
   "viewer.loading": "Načítá 3D náhled…",
-  "viewer.notAvailable": "3D náhled bude dostupný, když bude k modelu doplněn GLB/GLTF soubor{format}.",
+  "viewer.notAvailable":
+    "3D náhled bude dostupný, když bude k modelu doplněn GLB/GLTF soubor{format}.",
   "viewer.notOpen": "3D náhled zatím není otevřený.",
   "viewer.openButton": "Otevřít 3D náhled",
   "viewer.error": "3D náhled se nepodařilo načíst.",
@@ -519,7 +599,8 @@ const cs: Messages = {
   "auth.resetSubmit": "Nastavit nové heslo",
   "auth.verifySubmit": "Ověřit e-mail",
   "auth.verifying": "Ověřuji…",
-  "auth.sessionHint": "Relace se ukládají na serveru a vypínají se automaticky.",
+  "auth.sessionHint":
+    "Relace se ukládají na serveru a vypínají se automaticky.",
   "auth.noAccount": "Nemáte účet?",
   "auth.haveAccount": "Máte účet?",
   "auth.loginLink": "Přihlásit se",
@@ -537,19 +618,22 @@ const cs: Messages = {
     "Účtu se nepodařilo vytvořit. Zkontrolujte údaje a zkuste to znovu.",
   "auth.emailInUse": "Tento e-mail je již zaregistrovaný.",
   "auth.rateLimited": "Příliš mnoho pokusů. Zkuste to znovu později.",
-  "auth.networkError": "Něco se pokazilo. Zkontrolujte připojení a zkuste to znovu.",
+  "auth.networkError":
+    "Něco se pokazilo. Zkontrolujte připojení a zkuste to znovu.",
   "auth.missingToken": "Odkaz neobsahuje token.",
   "auth.invalidToken": "Odkaz je neplatný nebo vypršel.",
   "auth.resetSuccess": "Heslo bylo změněno",
   "auth.resetSuccessText": "Teď se můžete přihlásit novým heslem.",
   "auth.verified": "E-mail ověřen",
-  "auth.verifiedText": "Vaše e-mailová adresa byla potvrzena. Teď se můžete přihlásit.",
+  "auth.verifiedText":
+    "Vaše e-mailová adresa byla potvrzena. Teď se můžete přihlásit.",
   "auth.required": "Toto pole je povinné",
   "auth.emailInvalid": "Zadejte platnou e-mailovou adresu.",
   "auth.passwordTooShort": "Zadejte alespoň 12 znaků.",
   "auth.passwordMismatch": "Hesla se neshodují.",
   "auth.genericError": "Něco se pokazilo.",
-  "auth.emailUnavailable": "Odeslání e-mailu je momentálně nedostupné. Zkuste to později.",
+  "auth.emailUnavailable":
+    "Odeslání e-mailu je momentálně nedostupné. Zkuste to později.",
   "auth.verificationRequired":
     "Vaše e-mailová adresa ještě není ověřená. Zkontrolujte e-mail nebo znovu pošlete ověřovací odkaz.",
   "auth.verificationResend": "Znovu odeslat ověřovací e-mail",
@@ -562,7 +646,8 @@ const cs: Messages = {
   "meta.exploreDescription":
     "Prohledávejte 3D modely podle názvu, popisu nebo slugu a filtrujte je podle kategorie.",
   "meta.modelTitle": "Detail modelu",
-  "meta.modelDescription": "Zobrazte detaily modelu, soubory a licenční informace.",
+  "meta.modelDescription":
+    "Zobrazte detaily modelu, soubory a licenční informace.",
   "meta.notFoundTitle": "Strana nebyla nalezena",
   "meta.notFoundDescription": "Strana, kterou hledáte, neexistuje.",
 
@@ -592,7 +677,8 @@ const cs: Messages = {
 
   "creator.title": "Profil tvůrce",
   "creator.notFoundTitle": "Tvůrce nenalezen",
-  "creator.notFoundDescription": "Tento veřejný profil tvůrce neexistuje nebo byl odstraněn.",
+  "creator.notFoundDescription":
+    "Tento veřejný profil tvůrce neexistuje nebo byl odstraněn.",
   "creator.biographyMissing": "Zatím není žádný životopis.",
   "creator.website": "Webové stránky",
   "creator.created": "Člen od",
@@ -601,32 +687,38 @@ const cs: Messages = {
   "creator.publicProfile": "Veřejný profil",
   "creator.displayName": "Zobrazené jméno",
   "creator.slug": "Veřejný slug",
-  "creator.slugHint": "Použijte 3-120 písmen, číslic nebo jednoduché pomlček. Nechte prázdné pro vygenerování z jména.",
+  "creator.slugHint":
+    "Použijte 3-120 písmen, číslic nebo jednoduché pomlček. Nechte prázdné pro vygenerování z jména.",
   "creator.biographyLabel": "Životopis",
   "creator.biographyHint": "Krátký veřejný úvod k vaší práci.",
   "creator.profileImageLabel": "URL profilového obrázku",
-  "creator.profileImageHint": "Veřejný odkaz na obrázek. Nechte prázdné, dokud ho nemáte.",
+  "creator.profileImageHint":
+    "Veřejný odkaz na obrázek. Nechte prázdné, dokud ho nemáte.",
   "creator.websiteLabel": "Webová stránka",
   "creator.save": "Uložit profil",
   "creator.createProfile": "Vytvořit profil",
   "creator.saving": "Ukládám…",
   "creator.saved": "Profil byl uložen.",
-  "creator.error": "Profil se nepodařilo uložit. Zkontrolujte údaje a zkuste znovu.",
+  "creator.error":
+    "Profil se nepodařilo uložit. Zkontrolujte údaje a zkuste znovu.",
   "creator.loginRequired": "Přihlaste se pro správu profilu tvůrce.",
   "creator.createFirst": "Vytvořte svůj profil tvůrce",
-  "creator.createFirstDescription": "Veřejný profil tvůrce propojí váš účet s projekty, které zveřejníte.",
+  "creator.createFirstDescription":
+    "Veřejný profil tvůrce propojí váš účet s projekty, které zveřejníte.",
   "creator.createFirstAction": "Vytvořit profil",
 
   "project.new": "Nový projekt",
   "project.edit": "Upravit projekt",
   "project.title": "Název",
   "project.slug": "Veřejný slug",
-  "project.slugHint": "Nechte prázdné pro vygenerování slugu z názvu. Slug se po vytvoření nemění.",
+  "project.slugHint":
+    "Nechte prázdné pro vygenerování slugu z názvu. Slug se po vytvoření nemění.",
   "project.summary": "Krátký popis",
   "project.summaryHint": "Jedno až dvě věty viditelné v přehledu.",
   "project.description": "Popis",
   "project.visibility": "Viditelnost",
-  "project.visibilityHint": "Soukromé projekty vidíte jen vy. Projekty bez zveřejnění jsou dostupné přes přímý odkaz. Veřejné projekty se objevují v prohlížení.",
+  "project.visibilityHint":
+    "Soukromé projekty vidíte jen vy. Projekty bez zveřejnění jsou dostupné přes přímý odkaz. Veřejné projekty se objevují v prohlížení.",
   "project.status": "Stav",
   "project.draft": "Koncept",
   "project.published": "Zveřejněno",
@@ -644,13 +736,15 @@ const cs: Messages = {
   "project.publishSuccess": "Projekt byl zveřejněn.",
   "project.unpublishSuccess": "Zveřejnění projektu bylo zrušeno.",
   "project.emptyTitle": "Zatím žádné projekty",
-  "project.emptyDescription": "Vytvořte první projekt. Začne jako soukromý koncept.",
+  "project.emptyDescription":
+    "Vytvořte první projekt. Začne jako soukromý koncept.",
   "project.emptyAction": "Vytvořit projekt",
   "project.workspaceTitle": "Můj pracovní prostor",
 
   "workspace.subtitle": "Váš profil tvůrce a projekty na jednom místě.",
   "workspace.noCreatorTitle": "Vytvořte svůj profil tvůrce",
-  "workspace.noCreatorDescription": "Projekty potřebují veřejný profil tvůrce. Vytvořte ho, abyste mohli začít.",
+  "workspace.noCreatorDescription":
+    "Projekty potřebují veřejný profil tvůrce. Vytvořte ho, abyste mohli začít.",
   "workspace.noCreatorAction": "Vytvořit profil",
   "workspace.editProfile": "Upravit profil",
   "workspace.newProject": "Nový projekt",
@@ -671,16 +765,20 @@ const cs: Messages = {
   "projectForm.save": "Uložit změny",
   "projectForm.creating": "Vytvářím…",
   "projectForm.saving": "Ukládám…",
-  "projectForm.error": "Projekt se nepodařilo uložit. Zkontrolujte údaje a zkuste znovu.",
+  "projectForm.error":
+    "Projekt se nepodařilo uložit. Zkontrolujte údaje a zkuste znovu.",
   "projectForm.loginError": "Relace vypršela. Přihlaste se znovu.",
   "projectForm.titlePlaceholder": "např. Organizér na stůl",
   "projectForm.summaryPlaceholder": "Krátký popis pro přehled",
-  "projectForm.descriptionPlaceholder": "Popište projekt, jeho části a postup výroby.",
-  "projectForm.creatorMissing": "Vytvořte profil tvůrce před vytvořením projektu.",
+  "projectForm.descriptionPlaceholder":
+    "Popište projekt, jeho části a postup výroby.",
+  "projectForm.creatorMissing":
+    "Vytvořte profil tvůrce před vytvořením projektu.",
   "projectForm.creatorMissingAction": "Vytvořit profil",
 
   "projectDetail.notFoundTitle": "Projekt nenalezen",
-  "projectDetail.notFoundDescription": "Tento projekt může být soukromý, nezveřejněný nebo už nedostupný.",
+  "projectDetail.notFoundDescription":
+    "Tento projekt může být soukromý, nezveřejněný nebo už nedostupný.",
   "projectDetail.backToProjects": "Všechny projekty",
   "projectDetail.creator": "Tvůrce",
   "projectDetail.summary": "Souhrn",
@@ -692,7 +790,8 @@ const cs: Messages = {
 
   "projects.title": "Projekty",
   "projects.subtitle": "Objevte veřejné projekty komunity FORMNEXA.",
-  "projects.searchPlaceholder": "Hledejte projekty podle názvu, popisu nebo tvůrce…",
+  "projects.searchPlaceholder":
+    "Hledejte projekty podle názvu, popisu nebo tvůrce…",
   "projects.searchLabel": "Hledat projekty",
   "projects.creatorLabel": "Tvůrce",
   "projects.search": "Hledat",
@@ -703,8 +802,45 @@ const cs: Messages = {
   "projects.emptyAllDescription": "Zveřejněné projekty zde budou objevovat.",
   "projects.unavailable": "Projekty nedostupné",
   "projects.errorDescription": "Zkontrolujte dostupnost API a zkuste znovu.",
-  "projects.outOfBoundsDescription": "Tato strana neexistuje. Seznam obsahuje {total}.",
+  "projects.outOfBoundsDescription":
+    "Tato strana neexistuje. Seznam obsahuje {total}.",
   "projects.lastPage": "Přejít na poslední stranu",
+  "projectAssets.title": "Projektní soubory",
+  "projectAssets.subtitle":
+    "Nahrajte 3D modely nebo obrázky pro tento projekt.",
+  "projectAssets.count": "{count} souborů",
+  "projectAssets.fileLabel": "Soubor",
+  "projectAssets.accepted":
+    "Přijímané formáty: STL, 3MF, GLB, JPEG, PNG nebo WebP. Maximálně 50 MB.",
+  "projectAssets.displayNameLabel": "Název na obrazovce",
+  "projectAssets.displayNamePlaceholder": "Volitelný přátelský název",
+  "projectAssets.descriptionLabel": "Popis",
+  "projectAssets.descriptionPlaceholder": "Volitelný popis",
+  "projectAssets.uploadButton": "Nahrát",
+  "projectAssets.uploading": "Nahrávám…",
+  "projectAssets.privateNote":
+    "Součást projektu dokud ho nezveřejníte a nenastavíte viditelnost na public.",
+  "projectAssets.emptyTitle": "Zatím žádné soubory",
+  "projectAssets.emptyDescription": "Nahraďte svůj první model nebo obrázek.",
+  "projectAssets.image": "Obrázek",
+  "projectAssets.model": "3D model",
+  "projectAssets.noPreview": "Náhled není dostupný",
+  "projectAssets.size": "Velikost",
+  "projectAssets.updated": "Aktualizováno",
+  "projectAssets.download": "Stáhnout",
+  "projectAssets.preview": "Náhled",
+  "projectAssets.deleteConfirm": "Smazat tento soubor? Toto nelze vrátit zpět.",
+  "projectAssets.delete": "Smazat",
+  "projectAssets.deleting": "Mazání…",
+  "projectAssets.uploadSuccess": "Soubor byl nahrán.",
+  "projectAssets.deleteSuccess": "Soubor byl smazán.",
+  "projectAssets.deleteError": "Soubor se nepodařilo smazat.",
+  "projectAssets.edit": "Upravit",
+  "projectAssets.save": "Uložit",
+  "projectAssets.saving": "Ukládám…",
+  "projectAssets.updateSuccess": "Soubor byl aktualizován.",
+  "projectAssets.updateError": "Soubor se nepodařilo aktualizovat.",
+  "projectAssets.uploadError": "Soubor se nepodařilo nahrát.",
 };
 
 export const dictionaries = { en, cs } satisfies Record<Locale, Messages>;
@@ -717,7 +853,10 @@ export type Translate = (
 export function getT(locale: Locale): Translate {
   const messages = dictionaries[locale];
 
-  return function translate(key: MessageKey, params?: Record<string, string | number>) {
+  return function translate(
+    key: MessageKey,
+    params?: Record<string, string | number>,
+  ) {
     const value = messages[key];
 
     if (typeof value !== "string") {

@@ -43,7 +43,7 @@ jobs:
 
 
   postgres:
-    name: PostgreSQL 17 migrations
+    name: PostgreSQL 17
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -76,9 +76,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r ../../requirements.lock.txt
 
+      - name: Run full backend suite on PostgreSQL 17
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://formnexa:***@localhost:5432/formnexa
+        run: python -m pytest -q -m "not postgres"
+
       - name: Run PostgreSQL 17 migration tests
         env:
-          TEST_DATABASE_URL: postgresql+psycopg://formnexa:ci1234567890abcdef@localhost:5432/formnexa
+          TEST_DATABASE_URL: postgresql+psycopg://formnexa:***@localhost:5432/formnexa
         run: python -m pytest -q -m postgres
 
   frontend:

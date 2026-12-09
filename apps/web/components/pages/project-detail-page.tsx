@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ApiError } from "../../lib/api";
+import { ApiError, type ProjectAsset } from "../../lib/api";
 import { Badge } from "../ui/badge";
 import { Icon } from "../ui/icon";
 import { ProjectActions } from "../projects/project-actions";
+import { ProjectAssetGrid } from "../projects/project-asset-grid";
 import { getT } from "../../lib/i18n/dictionaries";
 import { localizedPath } from "../../lib/i18n/routing";
 import { formatDate } from "../../lib/i18n/format";
@@ -11,6 +12,7 @@ import type { Locale } from "../../lib/i18n/types";
 import {
   fetchOwnedProject,
   fetchPublicProject,
+  fetchPublicProjectAssets,
   getServerSession,
 } from "../../lib/server-api";
 
@@ -42,6 +44,13 @@ export async function ProjectDetailPage({
     } catch {
       isOwner = false;
     }
+  }
+
+  let assets: ProjectAsset[] = [];
+  try {
+    assets = (await fetchPublicProjectAssets(slug)).assets;
+  } catch {
+    assets = [];
   }
 
   return (
@@ -120,9 +129,22 @@ export async function ProjectDetailPage({
           </div>
         ) : null}
 
+        {assets.length > 0 ? (
+          <section className="mt-8 border-t border-border pt-6">
+            <h2 className="text-h3">{t("projectAssets.title")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {t("projectAssets.count", { count: String(assets.length) })}
+            </p>
+            <div className="mt-4">
+              <ProjectAssetGrid locale={locale} assets={assets} />
+            </div>
+          </section>
+        ) : null}
+
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-muted">
           <span>
-            {t("projectDetail.updated")}: {formatDate(project.updated_at, locale)}
+            {t("projectDetail.updated")}:{" "}
+            {formatDate(project.updated_at, locale)}
           </span>
         </div>
 

@@ -7,6 +7,7 @@ export type IconName =
   | "check"
   | "code"
   | "cube"
+  | "download"
   | "external"
   | "filter"
   | "folder"
@@ -18,6 +19,7 @@ export type IconName =
   | "search"
   | "tag"
   | "trash"
+  | "upload"
   | "user"
   | "x";
 
@@ -54,6 +56,20 @@ const paths: Record<IconName, ReactNode> = {
       <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
       <path d="m4 7.5 8 4.5 8-4.5" />
       <path d="M12 12v9" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 17v2h16v-2" />
+    </>
+  ),
+  upload: (
+    <>
+      <path d="M12 15V3" />
+      <path d="m7 7 5-5 5 5" />
+      <path d="M4 17v3h16v-3" />
     </>
   ),
   external: (

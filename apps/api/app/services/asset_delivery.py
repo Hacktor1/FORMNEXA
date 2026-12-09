@@ -1,0 +1,59 @@
+"""Streaming delivery helpers for project assets.
+
+Responses never expose the storage key or absolute path.  Downloads use
+``attachment``; previews use ``inline`` with an explicit, validated MIME type.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from urllib.parse import quote
+
+from fastapi.responses import StreamingResponse
+
+from app.db.models import ProjectAsset
+from app.services.storage import get_asset_storage
+
+PREVIEW_FORMATS = {"glb", "jpg", "png", "webp"}
+
+
+def asset_headers(asset: ProjectAsset, *, inline: bool) -> dict[str, str]:
+    disposition = "inline" if inline else "attachment"
+    ascii_name = asset.original_filename.encode("ascii", "ignore").decode("ascii")
+    if not ascii_name:
+        ascii_name = "asset"
+    utf8_name = quote(asset.original_filename, safe="")
+    return {
+        "Content-Disposition": (
+            f"{disposition}; filename=\"{ascii_name}\"; "
+            f"filename*=UTF-8''{utf8_name}"
+        ),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cross-Origin-Resource-Policy": "same-origin",
+    }
+
+
+def _iter_file(fileobj) -> Iterator[bytes]:
+    try:
+        while True:
+            chunk = fileobj.read(64 * 1024)
+            if not chunk:
+                break
+            yield chunk
+    finally:
+        fileobj.close()
+
+
+def stream_asset(asset: ProjectAsset, *, inline: bool) -> StreamingResponse:
+    storage = get_asset_storage()
+    if not storage.exists(asset.storage_key):
+        raise FileNotFoundError(asset.storage_key)
+    headers = asset_headers(asset, inline=inline)
+    return StreamingResponse(
+        _iter_file(storage.open(asset.storage_key)),
+        media_type=asset.mime_type,
+        headers=headers,
+    )

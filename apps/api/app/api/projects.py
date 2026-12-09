@@ -7,23 +7,56 @@ draft projects are never exposed.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_session, require_csrf_session
+from app.core.config import settings
 from app.db.models import AuthSession
 from app.db.session import get_db
+from app.schemas.asset import (
+    AssetAdmin,
+    AssetAdminList,
+    AssetPublicList,
+    AssetUpdateRequest,
+)
 from app.schemas.content import (
     ProjectCreateRequest,
     ProjectDetail,
     ProjectListResponse,
     ProjectUpdateRequest,
 )
+from app.services.asset_delivery import PREVIEW_FORMATS, stream_asset
+from app.services.asset_service import (
+    admin_asset_response,
+    create_asset,
+    delete_asset,
+    get_owned_asset,
+    get_owned_project,
+    get_public_project_assets,
+    list_owned_assets,
+    public_asset_response,
+    update_asset,
+)
+from app.services.asset_validation import (
+    AssetQuotaError,
+    AssetStorageError,
+    AssetValidationError,
+)
 from app.services.content import (
     ContentConflict,
     create_project,
     delete_project,
-    get_owned_project,
     get_public_project,
     list_owned_projects,
     list_public_projects,
@@ -80,6 +113,150 @@ def read_my_project(
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     return project_detail(project)
+
+
+@router.get("/me/{slug}/assets", response_model=AssetAdminList)
+def list_my_project_assets(
+    slug: str,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    assets = list_owned_assets(db, project)
+    return AssetAdminList(assets=[admin_asset_response(asset, project) for asset in assets])
+
+
+@router.post(
+    "/me/{slug}/assets",
+    response_model=AssetAdmin,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_my_project_asset(
+    slug: str,
+    file: UploadFile = File(...),
+    display_name: str | None = Form(default=None),
+    description: str | None = Form(default=None),
+    sort_order: int | None = Form(default=None, ge=0, le=1_000_000),
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    try:
+        data = await file.read(settings.asset_max_file_bytes + 1)
+        asset = create_asset(
+            db,
+            project,
+            data=data,
+            filename=file.filename or "",
+            display_name=display_name,
+            description=description,
+            sort_order=sort_order,
+        )
+    except AssetValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except AssetQuotaError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except AssetStorageError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    finally:
+        await file.close()
+    return admin_asset_response(asset, project)
+
+
+@router.get("/me/{slug}/assets/{asset_id}", response_model=AssetAdmin)
+def read_my_project_asset(
+    slug: str,
+    asset_id: int,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    asset = get_owned_asset(db, project, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    return admin_asset_response(asset, project)
+
+
+@router.patch("/me/{slug}/assets/{asset_id}", response_model=AssetAdmin)
+def update_my_project_asset(
+    slug: str,
+    asset_id: int,
+    payload: AssetUpdateRequest,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    asset = get_owned_asset(db, project, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    return admin_asset_response(update_asset(db, asset, payload), project)
+
+
+@router.delete("/me/{slug}/assets/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_project_asset(
+    slug: str,
+    asset_id: int,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    asset = get_owned_asset(db, project, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    delete_asset(db, asset)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/{slug}/assets/{asset_id}/download")
+def download_my_project_asset(
+    slug: str,
+    asset_id: int,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    asset = get_owned_asset(db, project, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    try:
+        return stream_asset(asset, inline=False)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found") from exc
+
+
+@router.get("/me/{slug}/assets/{asset_id}/preview")
+def preview_my_project_asset(
+    slug: str,
+    asset_id: int,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    asset = get_owned_asset(db, project, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
+    if asset.format not in PREVIEW_FORMATS:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Preview not available"
+        )
+    try:
+        return stream_asset(asset, inline=True)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found") from exc
 
 
 @router.patch("/me/{slug}", response_model=ProjectDetail)
@@ -170,3 +347,15 @@ def read_public_project(
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     return project_detail(project)
+
+
+@router.get("/{slug}/assets", response_model=AssetPublicList)
+def read_public_project_assets(
+    slug: str,
+    db: Session = Depends(get_db),
+):
+    result = get_public_project_assets(db, slug)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    project, assets = result
+    return AssetPublicList(assets=[public_asset_response(asset) for asset in assets])

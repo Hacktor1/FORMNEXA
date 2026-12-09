@@ -104,6 +104,31 @@ export type ProjectListResponse = {
   projects: ProjectSummary[];
 };
 
+export type AssetType = "3d_model" | "image";
+export type AssetFormat = "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
+
+export type ProjectAsset = {
+  id: number;
+  filename: string;
+  display_name: string | null;
+  description: string | null;
+  asset_type: AssetType;
+  format: AssetFormat;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  sort_order: number;
+  created_at: string;
+  download_url: string;
+  preview_url: string | null;
+  project_slug: string;
+  is_public?: boolean;
+};
+
+export type ProjectAssetList = {
+  assets: ProjectAsset[];
+};
+
 export type MeSession = {
   authenticated: boolean;
   user?: {
@@ -218,8 +243,12 @@ export async function fetchModel(slug: string): Promise<ModelDetail> {
   return apiRequest<ModelDetail>(`/api/models/${encodeURIComponent(slug)}`);
 }
 
-export async function fetchCreatorProfile(slug: string): Promise<CreatorProfile> {
-  return apiRequest<CreatorProfile>(`/api/creators/${encodeURIComponent(slug)}`);
+export async function fetchCreatorProfile(
+  slug: string,
+): Promise<CreatorProfile> {
+  return apiRequest<CreatorProfile>(
+    `/api/creators/${encodeURIComponent(slug)}`,
+  );
 }
 
 export async function fetchPublicProject(slug: string): Promise<ProjectDetail> {

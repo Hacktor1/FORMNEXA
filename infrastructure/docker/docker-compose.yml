@@ -30,9 +30,14 @@ services:
       # The password must be URL-safe (no @ : / # ?) or provide DATABASE_URL directly.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-formnexa}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-formnexa}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      # Project asset bytes live outside the web root and survive container
+      # recreation. Metadata stays in PostgreSQL.
+      FORMNEXA_ASSET_STORAGE_ROOT: /app/storage/assets
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - formnexa_assets:/app/storage/assets
     depends_on:
       postgres:
         condition: service_healthy
@@ -45,3 +50,4 @@ services:
 
 volumes:
   formnexa_pg_data:
+  formnexa_assets:

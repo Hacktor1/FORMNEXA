@@ -1,10 +1,14 @@
 import { notFound, redirect } from "next/navigation";
-import { ApiError, type ProjectDetail } from "../../lib/api";
+import { ApiError, type ProjectAsset, type ProjectDetail } from "../../lib/api";
 import { ProjectForm } from "../projects/project-form";
+import { ProjectAssetManager } from "../projects/project-asset-manager";
 import { getT } from "../../lib/i18n/dictionaries";
 import { localizedPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
-import { fetchOwnedProject } from "../../lib/server-api";
+import {
+  fetchOwnedProject,
+  fetchOwnedProjectAssets,
+} from "../../lib/server-api";
 import { requireSession } from "../../lib/workspace-auth";
 
 export async function ProjectEditPage({
@@ -27,6 +31,16 @@ export async function ProjectEditPage({
     notFound();
   }
 
+  let assets: ProjectAsset[] = [];
+  try {
+    assets = (await fetchOwnedProjectAssets(slug)).assets;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      notFound();
+    }
+    throw error;
+  }
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-6">
@@ -35,6 +49,11 @@ export async function ProjectEditPage({
         <p className="text-small mt-1 text-muted">{project.title}</p>
       </div>
       <ProjectForm locale={locale} project={project} />
+      <ProjectAssetManager
+        locale={locale}
+        slug={project.slug}
+        initialAssets={assets}
+      />
     </div>
   );
 }

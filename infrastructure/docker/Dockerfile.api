@@ -17,6 +17,7 @@ RUN pip install --upgrade pip \
     && pip install -r /app/requirements.lock.txt
 
 COPY apps/api/ /app/
+RUN mkdir -p /app/storage/assets && chown -R appuser:appuser /app
 
 COPY infrastructure/docker/entrypoint.sh /usr/local/bin/formnexa-entrypoint
 RUN chmod +x /usr/local/bin/formnexa-entrypoint \

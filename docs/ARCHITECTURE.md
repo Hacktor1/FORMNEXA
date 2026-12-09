@@ -94,16 +94,17 @@ The catalog API is read-only: no write/upload/content-ownership endpoints. There
 
 ### 2.5 Current data model
 
-Seven catalog tables plus four authentication tables: `authors`, `categories`, `licenses`, `models`, `model_files`, `collections`, `collection_models`, `users`, `sessions`, `auth_tokens`, `auth_audit_events`. The full current schema, constraints, indexes, seed and migration are in [`DATABASE.md`](DATABASE.md).
+Seven catalog tables plus one project-asset table and four authentication tables: `authors`, `categories`, `licenses`, `models`, `model_files`, `collections`, `collection_models`, `project_assets`, `users`, `sessions`, `auth_tokens`, `auth_audit_events`. The full current schema, constraints, indexes, seed and migration are in [`DATABASE.md`](DATABASE.md).
 
 Key facts:
 
 - `models` is one row per published/catalog item. It has one `author_id`, one `category_id` (nullable), one `license_id` (nullable), a `thumbnail`, a `preview_file`, a `visibility` string (default `public`) and timestamps.
 - `model_files` is a one-to-many child of `models` (`ON DELETE CASCADE`), with `filename`, `format`, `size`, `storage_path` and `checksum`. It is empty in the seed.
+- `project_assets` is metadata-only: one row per uploaded file attached to a project, with ownership through the project, a random two-level storage key, SHA-256, validated format/size/type and timestamps. File bytes live outside PostgreSQL in the configurable asset storage root. It is the first PHASE 1.5.2 schema addition and is empty until users upload.
 - `collections` is a model-only many-to-many collection (`collection_models` with `position`); it has no owner, visibility, description of creator ownership or UI/API. It is empty in the seed.
-- There is no `Project`, `ProjectAsset`, `ProjectVersion`, `Component`, `BuildGuide`, `Discussion` or `ProductionSpecification` table.
+- There is no `ProjectVersion`, `Component`, `BuildGuide`, `Discussion` or `ProductionSpecification` table; `projects` is a first-class owner/scoped entity with a first asset child table but no version/component/guide/discussion/production children.
 - `authors` are seed entities with display name/description/profile image; the separate `users` table holds authentication records (hashed password, unique e-mail, audit-linked account). There is no ownership link between them, so an `author_id` cannot yet be attributed to a logged-in user.
-- Migration `0001_init` creates the seven catalog tables, indexes, foreign keys and the seed and has a `downgrade`; migration `0002_auth` creates the four authentication tables, `0003_sessions` renames the public session table to `sessions`, and both have `downgrade` steps. `alembic upgrade head` is `0003_sessions`.
+- Migration `0001_init` creates the seven catalog tables, indexes, foreign keys and the seed and has a `downgrade`; `0002_auth` creates the four authentication tables, `0003_sessions` renames the public session table to `sessions`, and `0004_creators_projects` adds creator/project ownership; `0005_project_assets` adds `project_assets` and its `id_sequences` row. All have `downgrade` steps. `alembic upgrade head` is `0005_project_assets`.
 - Seed: 5 authors, 6 categories, 5 licenses, 4 models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`); `model_files`, `collections` and `collection_models` are 0.
 - SQLite is used locally; PostgreSQL 17 in Docker. The migration uses Python-generated timestamps and explicit IDs for dialect compatibility.
 
@@ -112,22 +113,23 @@ Key facts:
 - `/` is a server component with a native GET search form, a hero, featured models, category cards and feature cards. It shows real data only; no fake counts.
 - `/explore` is dynamic, reads `q`/`category`/`page`, calls the API with `limit=12`, renders a responsive card grid, pagination, empty/out-of-range/error states and preserves filters in the URL.
 - `/models/[slug]` is a server component: media, the 3D block, title/description/category/author/license, a files table, license terms, metadata and a back link. It has a loading skeleton and shared not-found UI.
-- `components/viewers/model-3d-block.tsx` / `model-3d-preview.tsx` use `@google/model-viewer` dynamically (`ssr:false`) when a URL exists; the demo has no real GLB/GLTF file, so the viewer is a prepared slot, not a working preview.
+- `/projects/[slug]` is a server component that now also lists publicly accessible assets (`ProjectAssetGrid`) and exposes download/preview links. `/workspace/projects/[slug]/edit` is the owner asset manager (`ProjectAssetManager`): upload with metadata, edit display name/description, delete, and live GLB/image previews. Uploads and deletes go through `lib/client-api.ts` and the same-origin `/api/[...path]` proxy; metadata/ownership/CSRF remain backend-enforced.
+- `components/viewers/model-3d-block.tsx` / `model-3d-preview.tsx` use `@google/model-viewer` dynamically (`ssr:false`) when a URL exists. GLB assets upload and preview through that existing viewer; STL/3MF/3MF-adjacent files show a neutral placeholder because no converter/processor exists yet.
 - `proxy.ts` publishes the active locale to the RSC tree and pre-checks `/models/:slug` against the API, rewriting missing models to `/404` with status 404; API failures pass through so the page can show its own error state.
 - The UI is English by default with Czech at `/cs`. `lib/i18n` holds per-locale catalogs, path helpers, `Intl` date/number/file-size formatting, Czech CLDR pluralization, and metadata helpers. The layout reads `x-formnexa-locale` to set `<html lang>`; every page exports `pageMetadata(locale, path, ...)` with canonical and hreflang alternates. The language switcher preserves the current path and query. Only UI copy is localized; model metadata/content stays in its source language.
 - The design system (`docs/DESIGN_SYSTEM.md`) defines the dark technical theme, type scale, spacing, components and states. The design system is not replaced in this work.
 
 ### 2.7 CI and verification
 
-`.github/workflows/ci.yml` has four jobs: backend (SQLite tests), an independent PostgreSQL 17 migration job, frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
+`.github/workflows/ci.yml` has four jobs: backend (SQLite tests), PostgreSQL 17 (full suite with `TEST_DATABASE_URL` plus migration tests), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **146 passed, 1 skipped** (147 collected) on SQLite; the PostgreSQL migration test passes separately in its own CI job with a fresh PostgreSQL 17 database; frontend **42 passed** in 11 files. The current change set will be verified by the CI run recorded in `REPORT.md`.
+At the time of writing: backend **162 passed, 1 skipped** (163 collected) on SQLite; the full suite also runs in the PostgreSQL 17 job with `TEST_DATABASE_URL` set; frontend **44 passed** in 12 files. The current change set is verified by the GitHub Actions run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 
 - Authentication exists, but accounts are not yet attached to content-wide roles or collaborative permissions: one account owns at most one creator profile, and no collaborators/teams are supported.
-- Real 3D files: `model_files` is empty and `preview3d.url` is `null`; the 3D viewer is a prepared slot. Uploads are not implemented.
-- Project versions, components/BOM, build guides, discussions or production specifications are not implemented; `projects` is a first-class owner/scoped entity but has no version/asset children.
+- Real catalog files: `model_files` is still empty and `preview3d.url` is `null`; the library 3D viewer remains a prepared slot. Project uploads are implemented for STL, 3MF, GLB, JPEG, PNG and WebP, and GLB previews use the existing viewer, but there is still no catalog/model upload, thumbnail generation, 3D conversion or virus scanning.
+- Project versions, components/BOM, build guides, discussions or production specifications are not implemented; `projects` is a first-class owner/scoped entity with a first `project_assets` child table, but has no version/component/guide/discussion/production children.
 - `collections` exists in the schema but is model-only, unowned, empty and not exposed by the API/UI.
 - Search covers slug/title/description and category only; no full-text ranking, filters for license/file type/creator, recommendations or facets. Project search reuses `q` plus an optional creator filter.
 - UI copy is localized for English and Czech, but model and project content is not translated. There is no content-management/translation workflow yet.
@@ -152,11 +154,32 @@ At the time of writing: backend **146 passed, 1 skipped** (147 collected) on SQL
 
 **Frontend implemented:** `/creator/[slug]` public profile, `/creator/edit` profile editing, `/workspace` my projects, `/workspace/projects/new`, `/workspace/projects/[slug]/edit`, `/projects` public discovery, `/projects/[slug]` public detail, and their `/cs` mirrors. Server components read session data through `lib/server-api.ts`; interactive forms/actions use `lib/client-api.ts` and the same-origin `/api/[...path]` proxy. Creator/project user-generated text is data, not translated; only interface copy is EN/CS. Empty states, draft/private/unlisted/public badges and publish/unpublish/delete actions are wired.
 
-**Tests/verification:** backend includes ownership (foreign account gets 404 on edit/delete), cross-account `/projects/me` isolation, unauthenticated access, private draft isolation, unlisted hidden-from-listing-but-direct-access, publish/unpublish transitions, slug uniqueness, public-list filtering and migration upgrade/downgrade. The full suite is green locally and in the GitHub Actions run recorded in `REPORT.md`; frontend build/typecheck/lint/tests pass. Uploads, full Creator Studio, fork endpoints, collaborators/teams and any marketplace/manufacturing work remain outside this phase.
+**Tests/verification:** backend includes ownership (foreign account gets 404 on edit/delete), cross-account `/projects/me` isolation, unauthenticated access, private draft isolation, unlisted hidden-from-listing-but-direct-access, publish/unpublish transitions, slug uniqueness, public-list filtering and migration upgrade/downgrade. The full suite is green locally and in the GitHub Actions run recorded in `REPORT.md`; frontend build/typecheck/lint/tests pass. Uploads, full Creator Studio, fork endpoints, collaborators/teams and any marketplace/manufacturing work remain outside PHASE 1.5.1 and were implemented (or are scoped) in PHASE 1.5.2.
 
 ---
 
-## 3. Target architecture (proposed, not implemented)
+### 2.10 PHASE 1.5.2 — project asset upload and delivery (implemented)
+
+**Scope:** metadata-only project assets (`ProjectAsset`) attached to an existing project, with local filesystem storage outside the web root. Supported types: STL (ASCII/binary), 3MF, GLB, JPEG, PNG and WebP. SVG, executables, archives other than 3MF, other extensions and arbitrary Content-Type values are rejected. 3MF is inspected as a ZIP (PK signature, content types, no traversal, a `.model` member) but is not extracted. No ZIP/3MF extraction, PCB/firmware editing, marketplace, payments or collaborators are included.
+
+**API implemented (base `/api`):**
+
+- `GET /projects/me/{slug}/assets` — owner list; returns only metadata plus safe `download_url` and optional `preview_url`.
+- `POST /projects/me/{slug}/assets` — owner upload with `X-CSRF-Token`; multipart `file` plus optional `display_name`, `description`, `sort_order`; returns the created asset.
+- `PATCH /projects/me/{slug}/assets/{id}` — owner metadata update (`display_name`, `description`, `sort_order`).
+- `DELETE /projects/me/{slug}/assets/{id}` — owner delete; removes the blob after commit.
+- `GET /projects/{slug}/assets` — public list for a published public/unlisted project; includes only assets whose current project status/visibility allows delivery.
+- `GET /assets/{id}/download` and `GET /assets/{id}/preview` — public direct delivery; re-checks the project and asset on every request and returns 404 for private/draft/unpublished/unlisted-without-direct-project access. Unlisted assets are reachable only through their direct project URL, never public discovery.
+
+**Storage:** `LocalAssetStorage` validates keys, resolves paths inside the configured root, writes temporary files and atomically renames them, then fsyncs. Keys are random two-level paths, never derived from client filenames or paths. Uploads are capped at `FORMNEXA_ASSET_MAX_FILE_BYTES` (default 50 MiB); an account total is capped by `FORMNEXA_ASSET_MAX_ACCOUNT_BYTES` (default 1 GiB). Configuration also has `FORMNEXA_ASSET_STORAGE_ROOT` (default `storage/assets`). Files are outside PostgreSQL and outside the web root.
+
+**Validation/security:** extension allowlist plus magic-byte sniffing (JPEG/PNG/WebP), ASCII/binary STL triangle sanity, GLB JSON/accessor chunk validation, and 3MF ZIP inspection. Declared MIME types are not trusted. The database stores filename, display name, description, format/type, MIME, size, SHA-256, storage key and sort order — never file bytes. Public DTOs expose only display/download/preview URLs, not storage keys or filesystem paths. Every mutation requires authentication and CSRF; ownership is enforced server-side and cross-account access returns 404. Deleting an asset/project removes its blob (best-effort after commit; an orphaned blob is never served). The migration `0005_project_assets` creates the table with a unique storage key, length/size/checksum constraints, indexes and an `id_sequences` row.
+
+**Frontend:** `/workspace/projects/[slug]/edit` includes `ProjectAssetManager` (upload with metadata, edit display name/description, delete, live GLB/image preview); `/projects/[slug]` includes `ProjectAssetGrid` for publicly accessible assets. English/Czech catalogs cover the new UI and keep identical key sets. `lib/client-api.ts` and `lib/server-api.ts` gained typed asset helpers.
+
+**Tests/verification:** `tests/test_project_assets.py` has 16 tests covering valid formats/checksums/duplicates, rejection of wrong extension/content/SVG/executable/gzip, empty/oversized files, auth/CSRF, cross-account 404s, private/draft isolation, unlisted semantics, GLB preview versus STL 404, storage cleanup on asset/project delete, account quota, metadata ordering, path traversal/3MF-entry rejection, metadata-only database assertions and the Alembic roundtrip. The full backend suite is green locally (162 passed, 1 skipped of 163); PostgreSQL 17 runs the full suite through `TEST_DATABASE_URL`; frontend lint/typecheck/build/tests pass.
+
+## 3. Target architecture (remaining sections proposed)
 
 ### 3.1 Design principles
 
@@ -178,7 +201,7 @@ The target can be a **modular monolith** with these internal modules. The bounda
 - **Identity & access** (authentication implemented): e-mail/password accounts, hashed opaque sessions/tokens, CSRF, rate limits and audit; roles, creator profiles, permissions and authorization remain to be designed.
 - **Catalog & discovery** (current foundation, expanded): projects, assets, categories/tags, search, filters, recommendations, public visibility.
 - **Project lifecycle** (proposed): drafts, review, publishing, archiving, versions, rollbacks, permissions.
-- **Asset & media processing** (future): uploads, virus scanning, thumbnails, 3D validation/conversion, file serving, quotas.
+- **Asset & media processing** (partially implemented): project uploads with format validation, quotas and local storage; virus scanning, thumbnails, 3D conversion and streaming processing remain future work.
 - **Components & BOM** (future): component catalog, project component links, structured BOM, datasheets, lifecycle/substitutes.
 - **Learning & community** (future): build guides/tutorials, discussions/Q&A, feedback, collections/bookmarks, remixes/lineage, moderation.
 - **Creator workspace** (future): drafts, published items, asset/version management, analytics, collaboration.
@@ -196,7 +219,7 @@ The following is a proposed conceptual model. It is not the current schema. “C
 | **Creator** | Public identity of a person or organization that owns/publishes work. May be linked to an account later. | 1—N Projects; 1—N uploaded assets/versions; optional 1—1 account. | Partial: `authors` is a seed author label, not an account/profile. |
 | **Project** | The central entity: a complete DIY build or discoverable item, from one printed part to a full electronic/mechanical system. | 1—N Versions; 1—N Assets; 1—N Components links; 1—N Guides; 1—N Discussions; 1—N Production specs (future); N—1 Creator; N—1 default License; N—1 Category. | Partial: `models` is project-like but one asset per row and lacks versions/optional sections. |
 | **ProjectVersion** | An immutable release snapshot: version number/label, status, changelog, release date, parent/child, and the asset manifest it describes. | N—1 Project; 1—N asset manifest entries; 1—N guides/discussions/production specs tied to it. | None. |
-| **ProjectAsset** | A typed technical or media asset inside a project: 3D model, CAD, PCB, firmware, source, document, datasheet, BOM, build guide, image, video, etc. | N—1 Project; N—1 AssetType; 1—N AssetFiles; optional N—1 License override; optional current version; optional remix origin. | Partial: `models` + `model_files` cover a single model/file case, not typed assets or versions. |
+| **ProjectAsset** | A typed technical or media asset inside a project: 3D model, CAD, PCB, firmware, source, document, datasheet, BOM, build guide, image, video, etc. | N—1 Project; N—1 AssetType; 1—N AssetFiles; optional N—1 License override; optional current version; optional remix origin. | Implemented for 3D models and images: metadata-only rows, SHA-256, format/size/type validation and local storage. No AssetType registry, per-file purpose/scan status, versions or license overrides yet. |
 | **AssetType** | Registry of asset kinds: code, display names, accepted formats/MIME, required/optional metadata schema, preview/manufacturable flags. | 1—N ProjectAssets. | None. |
 | **AssetFile** | Binary attachment metadata: asset, purpose (primary/preview/source/build/datasheet), filename, MIME, size, SHA-256, storage key, scan status, visibility. | N—1 ProjectAsset; optional N—1 License. | Partial: `model_files` has filename/format/size/storage_path/checksum but no asset type/purpose/scan status. |
 | **Component** | Catalog entry for a physical/electronic part: manufacturer, part number, description, specs, datasheet link, lifecycle, media. | 1—N ProjectComponent links; optional N—N datasheets/assets. | None. |
@@ -325,7 +348,7 @@ The modular monolith can expose internal module interfaces (function/service cal
 ### 3.9 Data storage, search and processing
 
 - **Metadata:** PostgreSQL is the system of record for relational data (projects, assets, versions, components, users, etc.). SQLite is a local development fallback.
-- **Binary files:** object storage (or a controlled filesystem in single-node deployments) for uploaded binaries, separate from the database. Store a storage key/checksum in the database; expose signed URLs or a proxy. Never expose raw server paths. Quotas, retention and deletion policies apply.
+- **Binary files:** object storage (or a controlled filesystem in single-node deployments) for uploaded binaries, separate from the database. PHASE 1.5.2 uses a controlled local filesystem outside the web root for `project_assets`; the `AssetStorage` boundary leaves room for an S3-compatible backend later. Store a storage key/checksum in the database; expose a proxy/safe URL. Never expose raw server paths. Quotas, retention and deletion policies apply.
 - **Search:** start with database search/filtering and add a dedicated index (Meilisearch is already present as config but is not wired) when the catalog/complexity justifies it. Keep the index rebuildable from source data; do not make the index the source of truth. Pagination can use offset for small catalogs and keyset/cursor for large or frequently changing ones.
 - **Processing worker:** thumbnails, image optimization, 3D validation/conversion, virus scanning, search indexing, exports. Jobs need idempotency, retries, timeouts and a dead-letter/observability story. Do not run heavy work synchronously in the request path.
 - **Caching:** CDN for public static/media; short-TTL caching for API responses where appropriate; invalidate on publish/version changes. Do not cache private/draft content incorrectly.
@@ -355,7 +378,8 @@ The modular monolith can expose internal module interfaces (function/service cal
 |---|---|---|
 | `authors` (seed labels) | `creators` (+ accounts/roles later) | Profile/ownership model; accounts are a separate identity concern. |
 | `models` (one row per catalog item) | `projects` (root, optional sections) | Project can contain many asset types; sections optional. |
-| `model_files` (files per model) | `project_assets` + `asset_files` | Typed assets with purpose, type, scan status; multiple files per asset. |
+| `projects` (owner/draft/publish, no assets) | `projects` + `project_assets` | PHASE 1.5.2 adds owner-scoped upload/metadata/delete, public delivery with status/visibility re-checks and safe download/preview URLs. |
+| `model_files` (files per model) | `project_assets` + `asset_files` | Limited `project_assets` implemented (metadata, SHA-256, one local file, owner/public visibility rules); `asset_files` with purpose/scan status and versions remains future. |
 | `collections` (model-only join) | `collections` of projects (extend; owner/visibility) | Repurpose/extend; not the same as a project. |
 | `licenses` (basic flags) | Richer license model (compatibility, marketplace/remix rules) | Additive license metadata; preserve seed rows. |
 | `categories` (hierarchical seed) | Category/tag taxonomy | Keep/extend; add tags and richer facets. |
@@ -365,13 +389,13 @@ The modular monolith can expose internal module interfaces (function/service cal
 | No discussions | `discussions` | Comments/Q&A/feedback with moderation. |
 | No production specs | `production_specifications` (optional, separate) | Manufacturing extension, not core. |
 | No user accounts (catalog only) | `users` + `sessions`/`auth_tokens` (PHASE 1.4) and creator/project ownership (PHASE 1.5.1) | E-mail/password authentication, hashed opaque tokens, CSRF, rate limits; minimal owner-scoped creator/project writes; no roles, collaborators or full authorization. |
-| Read-only API | Authorized write/publish/upload APIs | Auth, validation, idempotency, file serving. |
+| Read-only API | Authorized write/publish/upload APIs | PHASE 1.5.1 added owner-scoped writes; PHASE 1.5.2 adds authenticated/CSRF-protected uploads, metadata updates/deletes and public asset delivery with ownership/visibility checks. Idempotency, malware scanning and signed URLs remain future work. |
 | English-only UI (before PHASE 1.3) | English default + Czech, i18n architecture | Locale routing/catalogs; content vs UI language. |
 | 4 seed models | Backfilled seed + real creator content | Data migration/import in a later phase; not now. |
 
 ### 3.13 Evolution path (proposed, not now)
 
-1. **Documentation/design only** (this pass): capture the target, current facts, gaps and decisions. No schema or code changes.
+1. **PHASE 1.4–1.5.2 (implemented):** authentication, creator/project ownership, and metadata-only project asset upload/delivery. Later steps build on those contracts without rewriting them.
 2. **Introduce the project model additively** when a real publishing/asset use case appears: new tables/entities alongside the current ones, with the current API still working. Backfill the 4 seed models as minimal projects (one 3D asset each) if the platform needs to migrate demo data.
 3. **Dual-read/dual-write or feature flags** during the transition where needed; expose new endpoints alongside old ones; deprecate old fields rather than breaking clients immediately.
 4. **Real user data:** if/when user accounts/uploads exist, a migration plan must include backup, validation, export/import, rollback/roll-forward, downtime or dual-write, and a clear owner. The current data is only seed/demo data, so the first mapping is simple; do not assume later user data is equally simple.
@@ -385,8 +409,8 @@ The exact migration strategy is an open design decision (see section 7), not a r
 - No separate service per asset type, no blockchain, no generic AI platform.
 - No full CAD/EDA suite now; PCB Studio is a later, much larger product.
 - No payments, marketplace or manufacturing integrations now.
-- No content ownership/authorization, uploads/profiles/Creator Studio/3D editor/AI. Authentication is implemented (PHASE 1.4), a minimal owner-scoped creator/project layer exists (PHASE 1.5.1), but the project model and its writes are not.
-- No project/schema changes beyond the PHASE 1.4 authentication tables and the PHASE 1.5.1 `0004_creators_projects` schema; ownership, publishing, file-storage models and full authorization remain future work.
+- No content ownership/authorization, full Creator Studio/3D editor/AI. Authentication is implemented (PHASE 1.4), minimal owner-scoped creator/project writes exist (PHASE 1.5.1), and metadata-only project asset upload/delivery is implemented (PHASE 1.5.2); project versions, components/BOM, guides, discussions, production specs, full authorization, collaborators/teams and marketplace/manufacturing remain future work.
+- No project/schema changes beyond PHASE 1.4 authentication, PHASE 1.5.1 `0004_creators_projects` and PHASE 1.5.2 `0005_project_assets`; full authorization, collaborators/teams and additional project children remain future work.
 - No “build it for every future country/language/currency” speculative infrastructure; build the i18n seams that are cheap and defer the rest.
 
 ### 3.15 Open questions

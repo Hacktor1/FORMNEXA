@@ -220,6 +220,78 @@ class Project(Base):
         remote_side=[id],
         foreign_keys=[upstream_project_id],
     )
+    assets = relationship(
+        "ProjectAsset",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ProjectAsset.sort_order, ProjectAsset.id",
+    )
+
+
+class ProjectAsset(Base):
+    """A file attached to a project.
+
+    Content lives in the configured storage backend (local filesystem today,
+    S3-compatible interface later); PostgreSQL only stores metadata, the random
+    internal key, the validated MIME type and the SHA-256 checksum.
+    """
+
+    __tablename__ = "project_assets"
+    __table_args__ = (
+        CheckConstraint(
+            "length(original_filename) > 0",
+            name="ck_project_assets_original_filename_not_blank",
+        ),
+        CheckConstraint("size_bytes > 0", name="ck_project_assets_size_positive"),
+        CheckConstraint(
+            "length(sha256) = 64", name="ck_project_assets_sha256_length"
+        ),
+        CheckConstraint(
+            "asset_type IN ('3d_model', 'image')",
+            name="ck_project_assets_asset_type_valid",
+        ),
+        CheckConstraint(
+            "format IN ('stl', '3mf', 'glb', 'jpg', 'png', 'webp')",
+            name="ck_project_assets_format_valid",
+        ),
+        Index(
+            "ix_project_assets_project_sort",
+            "project_id",
+            "sort_order",
+            "id",
+        ),
+        Index("ix_project_assets_storage_key", "storage_key", unique=True),
+    )
+
+    id = Column(BigInteger, primary_key=True)
+    project_id = Column(
+        BigInteger,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    original_filename = Column(String(255), nullable=False)
+    # Internal, random storage key.  Never exposed in API responses.
+    storage_key = Column(String(512), nullable=False, unique=True)
+    asset_type = Column(String(40), nullable=False)
+    # Canonical format, independent of the original extension (e.g. .jpeg -> jpg).
+    format = Column(String(20), nullable=False)
+    mime_type = Column(String(127), nullable=False)
+    size_bytes = Column(BigInteger, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    display_name = Column(String(220))
+    description = Column(Text)
+    sort_order = Column(Integer, nullable=False, default=0)
+    created_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    project = relationship("Project", back_populates="assets")
 
 
 class Collection(Base):

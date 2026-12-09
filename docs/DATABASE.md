@@ -120,6 +120,27 @@ Empty in the seed. No owner/creator, visibility, item ordering beyond the join t
 
 `ix_projects_status_visibility` supports the public predicate. A new project is `draft`/`private` by default; the API rejects `visibility` in the create body and requires explicit publish/unpublish endpoints. Deleting an owner cascades projects; deleting a creator blocks deletion while projects reference it (`RESTRICT`). `upstream_project_id` keeps a project from being deleted once it is an upstream.
 
+#### `project_assets`
+
+| Column | Type | Constraints / notes |
+|---|---|---|
+| `id` | BigInteger | Primary key; assigned from the `project_assets` sequence (`id_sequences`). |
+| `project_id` | BigInteger | Not null; FK `projects.id` `ON DELETE CASCADE`; indexed. |
+| `original_filename` | String(255) | Not null; check non-blank. |
+| `storage_key` | String(512) | Not null; unique index. Random two-level key; never exposed through the API. |
+| `asset_type` | String(40) | Not null; check `IN ('3d_model','image')`. |
+| `format` | String(20) | Not null; check `IN ('stl','3mf','glb','jpg','png','webp')`. |
+| `mime_type` | String(127) | Not null; detected/validated MIME, not a client-supplied header. |
+| `size_bytes` | BigInteger | Not null; check `> 0`. |
+| `sha256` | String(64) | Not null; check length 64; lowercase hex digest of the stored bytes. |
+| `display_name` | String(220) | Nullable; owner-editable label. |
+| `description` | Text | Nullable; owner-editable text. |
+| `sort_order` | Integer | Not null; default 0; ordering with `id` for determinism. |
+| `created_at` | DateTime(timezone=True) | Nullable; Python default. |
+| `updated_at` | DateTime(timezone=True) | Nullable; Python default/onupdate. |
+
+`ix_project_assets_project_sort` covers `(project_id, sort_order, id)`. The table stores metadata only; bytes live in the configured asset storage root outside PostgreSQL and outside the web root. Deleting a project cascades its assets; deleting an asset removes its blob after the DB transaction commits (best-effort; an orphan is never served). `0005_project_assets` inserts the sequence row and supports downgrade.
+
 #### `collection_models`
 
 | Column | Type | Constraints / notes |
@@ -137,7 +158,7 @@ Empty in the seed. Many-to-many between collections and models.
 | `name` | VARCHAR(64) | Primary key; logical identity (`authors`, `projects`). |
 | `value` | BIGINT | Not null; next explicit id for that entity. |
 
-Created by `0004_creators_projects` and seeded with the current max ids (`authors` starts at 5; `projects` starts at 0). The service allocates `max(value) + 1` and commits it with the insert, so SQLite and PostgreSQL share one allocation strategy without an auto-increment BIGINT. Legacy authors keep ids 1–5.
+Created by `0004_creators_projects` and seeded with the current max ids (`authors` starts at 5; `projects` starts at 0). `0005_project_assets` adds `project_assets=0`. The service allocates `max(value) + 1` and commits it with the insert, so SQLite and PostgreSQL share one allocation strategy without an auto-increment BIGINT. Legacy authors keep ids 1–5.
 
 ### 1.2 Relationships (current)
 
@@ -146,6 +167,7 @@ Created by `0004_creators_projects` and seeded with the current max ids (`author
 - **Author — Project:** one-to-many (`projects.creator_author_id` → `authors.id`, `ON DELETE RESTRICT`).
 - **User — Project:** one-to-many (`projects.owner_user_id` → `users.id`, `ON DELETE CASCADE`).
 - **Project — Project:** nullable self-reference (`projects.upstream_project_id` → `projects.id`, `ON DELETE RESTRICT`) reserved for future forks.
+- **Project — ProjectAsset:** one-to-many (`project_assets.project_id` → `projects.id`, `ON DELETE CASCADE`). Metadata only; bytes are in storage.
 - **Category — Model:** one-to-many (`models.category_id` → `categories.id`).
 - **License — Model:** one-to-many (`models.license_id` → `licenses.id`).
 - **Model — ModelFile:** one-to-many (`model_files.model_id` → `models.id`, `ON DELETE CASCADE`).
@@ -164,6 +186,7 @@ All foreign keys are defined and enforced by the database (SQLite foreign keys a
 | `models` | `id`, `slug` (`ix_models_slug`, unique), `title` (`ix_models_title`), `visibility`, `category_id`, `author_id`, `license_id`. |
 | `model_files` | `id`, `model_id`, `checksum`, `format`. |
 | `projects` | `id`, `slug` (`ix_projects_slug`, unique), `owner_user_id`, `creator_author_id`, `upstream_project_id`, `status`, `visibility`, plus `ix_projects_status_visibility` (`status`, `visibility`). |
+| `project_assets` | `id`, `project_id`, `storage_key` (unique), `asset_type`, `format`, `sha256`, plus `ix_project_assets_project_sort` (`project_id`, `sort_order`, `id`). |
 | `collections` | `id`, `title` (`ix_collections_title`). |
 | `collection_models` | `collection_id`, `model_id` (composite primary key), plus `ix_collection_models_collection_id` and `ix_collection_models_model_id`. |
 | `id_sequences` | `name` (primary key), `value`. |
@@ -174,7 +197,7 @@ All foreign keys are defined and enforced by the database (SQLite foreign keys a
 - **6 categories:** Electronics, Mechanical Engineering, Workshop, Home & Living, Robotics, Tools.
 - **5 licenses:** CC BY 4.0, CC BY-SA 4.0, CC BY-NC 4.0, CC0 1.0, Custom.
 - **4 models:** `starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`.
-- `model_files`, `collections`, `collection_models`, `projects` and `users` are empty in the seed. `id_sequences` contains `authors=5` and `projects=0`.
+- `model_files`, `collections`, `collection_models`, `project_assets`, `projects` and `users` are empty in the seed. `id_sequences` contains `authors=5`, `projects=0` and `project_assets=0`.
 
 The migration uses explicit IDs and checks natural keys before inserting seed rows; a model with an unresolved category/author/license raises a `RuntimeError` instead of silently skipping that model. It uses Python-generated timestamps (not SQL `now()`), which keeps SQLite and PostgreSQL compatible.
 
@@ -183,6 +206,8 @@ The migration uses explicit IDs and checks natural keys before inserting seed ro
 `app/db/alembic/versions/0001_init.py` — revision `0001_init`, no `down_revision`, creates the seven tables, indexes, constraints and the seed, with a `downgrade` that drops the tables in reverse dependency order.
 
 `0002_auth` adds `users`, `auth_tokens` and the renamed `sessions`/`auth_audit_events`; `0003_sessions` exposes the public `sessions` table. `0004_creators_projects` adds the nullable `authors.slug`/`website`/`user_id` columns (unique indexes), the `projects` table with status/visibility/title checks and self-FK, and the `id_sequences` table with `authors=5`/`projects=0` rows. It is backward-compatible for existing legacy rows because every new column is nullable and every constraint only applies to populated rows.
+
+`0005_project_assets` creates `project_assets` with the FK CASCADE, non-empty filename/size/64-char SHA-256 and allowed asset_type/format checks, the unique storage key, `ix_project_assets_project_sort` and the `project_assets=0` sequence row. Its downgrade drops the table and the sequence row. The migration is exercised by the Alembic roundtrip test on SQLite and PostgreSQL.
 
 Run with:
 
@@ -206,7 +231,9 @@ The Docker image runs `alembic upgrade head` before uvicorn when `RUN_MIGRATIONS
 - `GET /api/models` returns `total` (number of matches) and `count` (rows in the page), plus `limit` and `offset`; `limit` is 1–500 (default 100) and `offset` is ≥ 0. Ordering is deterministic by model id ascending. Only `visibility = 'public'` rows are returned.
 - `GET /api/models/{slug}` returns file metadata only: `filename`, `format`, `size`, `created_at`. `model_files.storage_path` and `checksum` are internal and are not serialized, so no server path leaks through the API.
 - `models.preview_file` may point at a 3D asset, but there is no public file-serving route yet. `preview3d.url` is therefore `null` in the API and the UI shows a placeholder; no guessed URL is produced.
-- The catalog is migration `0001_init`; authentication adds `0002_auth`, session exposure adds `0003_sessions`, and `0004_creators_projects` adds the creator link, `projects` and `id_sequences`. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
+- `GET /api/projects/me/{slug}/assets` returns owner metadata; `POST` requires CSRF and validates content; `PATCH`/`DELETE` require owner. `GET /api/projects/{slug}/assets` and `GET /api/assets/{id}/download|preview` are public but re-check the project's current status/visibility and return 404 when delivery is not allowed. Responses never include `storage_key` or filesystem paths.
+- Project asset bytes are not in PostgreSQL. `project_assets` stores metadata plus a random storage key; the file lives under `FORMNEXA_ASSET_STORAGE_ROOT` (default `storage/assets`, outside the web root). `FORMNEXA_ASSET_MAX_FILE_BYTES` (default 50 MiB) and `FORMNEXA_ASSET_MAX_ACCOUNT_BYTES` (default 1 GiB) enforce per-file and per-account limits. Owner deletes and project deletes clean up blobs after commit; failed uploads leave no row/blob.
+- The catalog is migration `0001_init`; authentication adds `0002_auth`, session exposure adds `0003_sessions`, `0004_creators_projects` adds the creator link, `projects` and `id_sequences`, and `0005_project_assets` adds `project_assets` and its sequence row. Future changes should add additive migrations and be tested against both SQLite and PostgreSQL.
 - `GET /api/projects` (public) applies `status = 'published'` plus `visibility IN ('public','unlisted')`; private/draft rows are excluded from listing. `GET /api/projects/{slug}` returns a published `public` or `unlisted` project (unlisted is deliberately direct-URL reachable) and returns 404 for private/draft. Owner routes such as `GET /api/projects/me/{slug}` return any project owned by the session user, including drafts/private. Owner filtering is by `owner_user_id` from the session, never a client id.
 
 ### 1.7 Authentication schema (implemented, migration `0002_auth`)
@@ -224,18 +251,22 @@ The auth foundation is deliberately separate from the catalog. It stores credent
 
 ### 1.8 Current verification
 
-- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `users` 0, `projects` 0, `id_sequences` 2 (`authors=5`, `projects=0`).
+- SQLite fresh upgrade: `authors` 5, `categories` 6, `licenses` 5, `models` 4, `model_files` 0, `collections` 0, `collection_models` 0, `project_assets` 0, `users` 0, `projects` 0, `id_sequences` 3 (`authors=5`, `projects=0`, `project_assets=0`).
 - `downgrade` → 0 tables/data; re-`upgrade` → counts again.
-- PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database (also run against a local `postgres:17-alpine` container).
+- PostgreSQL 17 migration test (`tests/test_migrations.py::test_fresh_postgres_migration`): **1 passed** with a fresh PostgreSQL database; the full suite (including asset tests) now also runs against PostgreSQL 17 in CI.
 - `/api/models` → 200 with the 4 models; `/api/models?limit=2&offset=2` → `count=2`, `total=4`, slugs `smart-lock`, `modular-rack`; unknown slug → 404; `limit=0` → 422.
-- Full backend suite: **146 passed, 1 skipped** (147 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job against PostgreSQL 17. The 48 authentication/session tests, 22 creator/project ownership/isolation tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging, Argon2 lockfile paths, creator/project ownership, cross-account 404s, draft/private isolation, unlisted direct access, publish/unpublish and slug uniqueness.
-- Frontend: **42 passed** in 11 test files (vitest).
+- Full backend suite: **162 passed, 1 skipped** (163 collected) on SQLite. The skipped test is the PostgreSQL marker; it passes separately in its own CI job with a fresh PostgreSQL 17 database. The 48 authentication/session tests, 22 creator/project ownership/isolation tests, 16 asset tests, 3 startup-configuration tests and 5 dependency-pin regressions cover registration, login, independent sessions, revocation, CSRF, single-use tokens, expiry, reset revocation, production email startup, audit logging, Argon2 lockfile paths, creator/project ownership, cross-account 404s, draft/private isolation, unlisted direct access, publish/unpublish and slug uniqueness, plus upload validation, quotas, visibility and storage cleanup.
+- Frontend: **44 passed** in 12 test files (vitest).
 
-### 1.9 PHASE 1.5.1 creator/project schema (implemented)
+### 1.9 PHASE 1.5.1 creator/project schema and PHASE 1.5.2 project assets (implemented)
 
-`0004_creators_projects` is the head migration. It extends `authors` with `slug` (unique, nullable), `website` and `user_id` (unique, nullable, FK `users.id` ON DELETE CASCADE); it creates `projects` with `owner_user_id` (FK users CASCADE), `creator_author_id` (FK authors RESTRICT), status/visibility/title checks and a nullable `upstream_project_id` self-FK (RESTRICT), plus `ix_projects_status_visibility`. It creates `id_sequences` and seeds `authors=5`, `projects=0`. `0004` is reversible: the downgrade drops `projects`/`id_sequences` and rebuilds `authors` with `batch_alter_table` so SQLite can drop the columns that participate in the authors FK.
+`0004_creators_projects` adds the nullable `authors.slug`/`website`/`user_id` columns (unique, nullable, FK `users.id` ON DELETE CASCADE); it creates `projects` with `owner_user_id` (FK users CASCADE), `creator_author_id` (FK authors RESTRICT), status/visibility/title checks and a nullable `upstream_project_id` self-FK (RESTRICT), plus `ix_projects_status_visibility`. It creates `id_sequences` and seeds `authors=5`, `projects=0`. `0004` is reversible: the downgrade drops `projects`/`id_sequences` and rebuilds `authors` with `batch_alter_table` so SQLite can drop the columns that participate in the authors FK.
+
+`0005_project_assets` is the current head. It creates `project_assets` with the project CASCADE FK, non-empty filename/size/64-char SHA-256 and allowed asset_type/format checks, unique `storage_key`, `ix_project_assets_project_sort`, and the `project_assets=0` sequence row. Its downgrade drops the table and sequence row. The asset row stores metadata only; the file bytes live outside PostgreSQL and outside the web root.
 
 The schema deliberately reserves fork lineage through `upstream_project_id` but exposes no fork endpoint, attribution logic or child-project creation. There is no `creators` table: the public identity is `authors` extended with the account link, which preserves legacy authors and existing `models.author_id` references. `projects.owner_user_id` is the private owner; `creator_author_id` is the public profile. Public DTOs do not select `users.email`, `users.password_hash` or session fields.
+
+PHASE 1.5.2 adds the owner asset API (`/projects/me/{slug}/assets` list/PATCH/DELETE and `POST` upload) plus public delivery (`/projects/{slug}/assets`, `/assets/{id}/download|preview`) with server-side ownership, CSRF, format/magic-byte validation, quotas and project status/visibility re-checks. It also adds the workspace asset manager and public asset gallery in the frontend.
 
 ---
 
@@ -243,9 +274,9 @@ The schema deliberately reserves fork lineage through `upstream_project_id` but 
 
 The current schema is a good model catalog, but it cannot represent the expanded vision:
 
-- **One project with multiple asset types.** `models` is one row per item; a project with a PCB, firmware, enclosure, BOM and guide would need many rows and an external way to group them.
+- **One project with multiple asset types.** `project_assets` allows multiple files per project, but it is a flat metadata/file table with no asset type registry, grouping, versions, per-file purpose or type-specific metadata; a PCB, firmware, BOM and guide cannot yet be represented as distinct typed assets.
 - **Project versions/release snapshots.** There is no version, release date, changelog, parent version or immutable manifest.
-- **Typed assets.** There is no asset type, asset purpose (primary/preview/source/build/datasheet), scan status or type-specific metadata. `model_files` is a flat file list.
+- **Typed assets and asset files.** There is basic `asset_type`/`format` on each file, but no asset type registry, per-file purpose (primary/preview/source/build/datasheet), scan status, JSON metadata or type-specific schema. `model_files` remains a flat file list for catalog models.
 - **Components/BOM.** There is no component catalog, project component link, quantity, role or substitute concept. A BOM can only be a file, if it existed at all.
 - **Build guides/steps.** There is no guide, step, tool/time/skill/safety metadata or version linkage.
 - **Discussions.** There is no comment/question/answer/thread/moderation model.
@@ -255,7 +286,7 @@ The current schema is a good model catalog, but it cannot represent the expanded
 - **Tags.** Only hierarchical categories exist; there is no tag taxonomy.
 - **Owned, visible collections.** `collections` has no owner/visibility and is not exposed by the API/UI. It is not yet the target “collection of projects” entity.
 - **Localization/content translation.** There are no locale fields, message catalogs or content-translation structures.
-- **File serving/signing.** There is no public file route, signed URL or access-control model; `preview3d.url` is intentionally `null`.
+- **File serving/signing.** Project assets have a safe public/owner download-preview route that re-checks project status/visibility, and private files are never exposed through a static directory. Catalog model files and signed URLs/access-control models for them are still absent; `preview3d.url` is intentionally `null`.
 
 This is the gap the target model in section 3 is designed to close — incrementally, without pretending the current tables are already that model.
 
@@ -263,7 +294,7 @@ This is the gap the target model in section 3 is designed to close — increment
 
 ## 3. Proposed target model (not implemented)
 
-> **No new table in this section exists in the current database.** The auth tables in section 1.7 are implemented and intentionally outside this project-centric proposal. `licenses` is an extension of an existing table and `categories` is an extension of an existing table; every other proposed entity is absent. The column lists are illustrative design proposals, not a migration or DDL. Final constraints, indexes and compatibility rules are open questions. Nothing here should be implemented until the roadmap stage that requires it is underway.
+> **Status note:** the `project_assets` entity in section 3.2 has a limited implemented form (section 1.1/1.9): metadata-only rows with `original_filename`, `storage_key`, `asset_type`, `format`, `mime_type`, `size_bytes`, `sha256`, `display_name`, `description`, `sort_order` and timestamps. The proposed columns below (`asset_type_id`, `license_id`, `metadata`, `current_version_id`, `status`) and `asset_types`/`asset_files` are not implemented. The auth tables in section 1.7 are implemented and intentionally outside this project-centric proposal. `licenses` is an extension of an existing table and `categories` is an extension of an existing table; every other proposed entity is absent. The column lists are illustrative design proposals, not a migration or DDL. Final constraints, indexes and compatibility rules are open questions. Nothing else here should be implemented until the roadmap stage that requires it is underway.
 
 ### 3.1 Core project entities
 
@@ -334,6 +365,8 @@ A released version is an immutable snapshot concept. The project continues to ev
 | `created_at`, `updated_at` | Timestamps. |
 
 This is the key extension from `models`: many typed assets per project, each with its own files and optional license. A 3D-only project has one `project_assets` row of type `3d_model`; a full project has many.
+
+**Implemented limited form (PHASE 1.5.2):** `ProjectAsset` is metadata-only and attaches one validated file per row to a project. It has `original_filename`, random `storage_key`, `asset_type` (`3d_model`/`image`), canonical `format`, validated `mime_type`, `size_bytes`, `sha256`, `display_name`, `description`, `sort_order` and timestamps. It has no `asset_type_id`, per-file purpose/scan status, JSON metadata, license override, version link or status; a project can have multiple assets, but each row is one file.
 
 #### `asset_types`
 

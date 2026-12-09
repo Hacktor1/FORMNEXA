@@ -1,4 +1,4 @@
-# Security — FORMNEXA (PHASE 1.5.1 — Accounts, Creator Identity & Project Ownership)
+# Security — FORMNEXA (PHASE 1.5.2 — Accounts, Creator Identity, Project Ownership & Project Assets)
 
 Scope: the FastAPI API, the Next.js web app, the Docker image and the
 configuration. This page describes the **verified baseline**, including the
@@ -133,6 +133,19 @@ PHASE 1.5.1 adds a narrow ownership layer; it is not a role/permission system.
 - **Frontend guards are UX only.** `/workspace` and `/creator/edit` redirect anonymous users, and private pages use dynamic/no-store rendering; the backend still enforces every check. Client mutations call the same-origin `/api/[...path]` proxy with CSRF.
 - **Tests cover the attack matrix:** unauthenticated 401; foreign account PATCH/DELETE 404; foreign account `/projects/me` empty; private draft absent from public list and 404 on public detail; unlisted absent from listing but 200 direct; publish/unpublish transitions; duplicate slug/creator 409; forged owner/status/visibility 422; public DTO key isolation. The suite is green locally and in CI.
 
+### Project assets: ownership, visibility and delivery
+
+PHASE 1.5.2 adds a metadata-only `project_assets` table and a filesystem storage layer. The security model is the same owner-scoped pattern, extended to files:
+
+- **Owner-only mutations.** Upload, metadata PATCH and DELETE are served only by `/projects/me/{slug}/assets*` and are scoped by `projects.owner_user_id = session.user.id` in the same query. A foreign or nonexistent project returns **404**, not 403, so existence is not leaked. There is no owner/project/asset id accepted from the body.
+- **CSRF on every asset mutation.** `POST`, `PATCH` and `DELETE` require `X-CSRF-Token`; missing or wrong tokens return 403 without resource details. Uploads are multipart form data, but the CSRF header is still mandatory.
+- **Public delivery re-checks the project on every request.** `GET /api/projects/{slug}/assets` and `GET /api/assets/{id}/download|preview` are not cached by authorization: each request loads the project and requires `status='published' AND visibility IN ('public','unlisted')`. A private, draft, unpublished or unlisted-project-after-unpublish asset returns 404. Publish alone does not make assets public; `visibility='public'` is required for discovery, while `unlisted` is direct-URL-only.
+- **No paths or storage keys in public responses.** Public/owner DTOs expose only `id`, `filename`, `display_name`, `description`, `asset_type`, `format`, `mime_type`, `size_bytes`, `sha256`, `sort_order`, timestamps and signed-looking relative URLs (`download_url`, `preview_url`). `storage_key` and filesystem paths never appear. A test asserts the public key set.
+- **Content is validated, not headers.** Extension allowlist (`.stl`, `.3mf`, `.glb`, `.jpg`, `.jpeg`, `.png`, `.webp`) plus magic-byte sniffing; declared `Content-Type` is not trusted. 3MF is inspected as a ZIP (PK signature, content-types, no traversal, contains a `.model`) without extraction. GLB JSON chunk is decoded with padding tolerance; STL is ASCII or binary with a triangle-count sanity check. SVG, executables, archives other than 3MF and mismatched extensions/content are rejected with 422.
+- **Safe download behavior.** Files are served by the API, not a static directory, with `Content-Disposition: attachment` (download) or inline preview for images/GLB, `X-Content-Type-Options: nosniff`, and no user-controlled path. Private assets are never reachable through a public static route.
+- **Quotas and cleanup.** Per-file (50 MiB) and per-account (1 GiB) limits are enforced before writing. A failed validation or quota rejection leaves no row and no blob. Deleting an asset or project removes the blob after the DB transaction commits (best-effort; an orphan is never served).
+- **Tests cover** the full attack matrix: unauthenticated/wrong CSRF 403, foreign account 404, draft/private/unpublished 404, unlisted direct-only, MIME/extension spoofing, SVG/exe/.gz rejection, path traversal and 3MF entry traversal, oversized/empty files, quota overflow, checksum correctness, metadata-only storage (no bytes in PostgreSQL), and storage cleanup after asset/project delete.
+
 ## Deployment and e-mail configuration
 
 Deployment is intentionally boring: one API image, one PostgreSQL 17
@@ -246,7 +259,14 @@ allow-list; there is no separate permissive middleware path.
 | Auth CSRF on content writes | Mutation without `X-CSRF-Token` | 403 |
 | Non-root container | `podman run --rm --entrypoint id formnexa-api:local` | `uid=1000(appuser)` |
 | API migrations/health/catalog | `podman run` with PostgreSQL 17, `RUN_MIGRATIONS=true`, `EMAIL_MODE=smtp` | healthy; `/healthz` 200 (`database: reachable`); `/api/models` returns 4 models; startup migrations complete |
-| Missing/invalid migration target | Container run with an unreachable database | Fails fast, no serving |
+|| Missing/invalid migration target | Container run with an unreachable database | Fails fast, no serving |
+|| Asset auth/CSRF | Upload/PATCH/DELETE without session or with wrong CSRF | 403; valid owner request succeeds |
+|| Cross-account asset access | Second account PATCH/DELETE/list on owner project | 404 with no asset data |
+|| Private/draft/unpublished isolation | Public asset list/download for those projects | 404; published unlisted direct-only, absent from listing |
+|| MIME/extension spoofing | Content-Type or extension mismatched with magic bytes | 422; SVG/exe/.gz rejected |
+|| Path/3MF traversal | Filename or ZIP entry containing `..`/absolute paths | Rejected; no file written outside storage root |
+|| Checksum/metadata-only storage | Inspect DB after upload | SHA-256 present; no file bytes in any column; `storage_key` never in API JSON |
+|| Quotas/cleanup | Oversized file, per-account cap, delete asset/project | 422/409 as applicable; storage root empty after deletes |
 
 The repeatable checks are in `apps/api/tests/test_security.py` and the GitHub
 Actions workflow. The final command/output record is in [`REPORT.md`](../REPORT.md).
@@ -257,6 +277,15 @@ separate PostgreSQL 17 CI job for the migration marker; and a production
 `NullEmailSender` registration rollback test that asserts `503` with no user
 or token left behind. The workflow no longer hides the PostgreSQL marker
 behind the SQLite backend job.
+
+PHASE 1.5.2 adds 16 asset regression tests (16/16) and updates the backend
+suite to **162 passed, 1 skipped** of 163 collected on SQLite, with the full
+suite (minus the PostgreSQL migration marker) also running against PostgreSQL
+17 in CI. The frontend adds an asset-manager smoke test, bringing the suite
+to **44 passed in 12 files**, with typecheck, lint and the production build
+green. The PostgreSQL job runs the full suite with `TEST_DATABASE_URL` and a
+separate migration-marker job; the Docker job builds the API image, starts it
+against PostgreSQL 17, waits for `/healthz`, and checks `/api/models`.
 
 ## Docker / deployment
 
@@ -274,17 +303,22 @@ behind the SQLite backend job.
 `POSTGRES_PASSWORD` and `SECRET_KEY` are required by compose (`:?`),
 because an empty value would silently create an insecure configuration.
 
+Project asset bytes use a named volume (`formnexa_assets`) mounted at
+`/app/storage/assets` and configured through `FORMNEXA_ASSET_STORAGE_ROOT`.
+The directory is created and owned by `appuser` in the image, so the volume
+is writable without root. Metadata remains in PostgreSQL; deleting the volume
+orphans blobs that are never served, so treat it as durable storage with a
+backup/retention policy rather than ephemeral cache.
+
 ## Residual risks / before public exposure
 
-- **Authentication exists; ownership is minimal.** `users`/`sessions` and the PHASE 1.5.1 creator/project ownership layer are in place. A user may own at most one creator profile and their own projects; there are no roles, collaborators, teams or shared permissions. The public API exposes only published public/unlisted projects and public creator profiles. Keep this a single-owner catalogue until role/collaborator and moderation design is tested. The API is not yet an upload/file-serving surface; do not expose uploads without adding authorization and file-security controls.
+- **Authentication exists; ownership is minimal.** `users`/`sessions` and the PHASE 1.5.1 creator/project ownership layer are in place. A user may own at most one creator profile and their own projects; there are no roles, collaborators, teams or shared permissions. The public API exposes only published public/unlisted projects and public creator profiles. Keep this a single-owner catalogue until role/collaborator and moderation design is tested. Project asset uploads are owner-only and public delivery is visibility-gated, but there is still no malware scanning, virus definitions, per-asset purpose/scan state or signed-URL access model; add these before public exposure of untrusted files.
 - **Rate limiting is per-process.** The app limiter is in memory; multiple
   workers/replicas each count separately. Add a shared limiter (Redis) or
   edge/WAF throttling before public internet exposure. Request-body size
   limits are also expected at the proxy.
 - **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change, account deletion/export and MFA.
-- **No upload/file serving.** Model files are seeded as metadata only; the
-  API does not serve user uploads. `thumbnail`/`preview_file` are public
-  metadata references, not a file-serving route.
+- **Catalog files and scanning are still absent.** `model_files` is metadata only and the API does not serve catalog binaries; `thumbnail`/`preview_file` are public metadata references, not file-serving routes. Project assets are served through the API with ownership/visibility checks, but there is no malware scanning, thumbnails, 3D conversion or virus scanning.
 - **Migrations on every replica.** The current entrypoint runs
   `alembic upgrade head` on each API replica. For scaling, run migrations
   as a separate one-shot job with a lock, or use a migration service.

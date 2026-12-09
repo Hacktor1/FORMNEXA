@@ -26,7 +26,15 @@ atexit.register(shutil.rmtree, _TMPDIR, True)
 
 os.environ["APP_ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-" + "x" * 40
-os.environ["DATABASE_URL"] = f"sqlite:///{_TMPDIR / 'test.db'}"
+# When CI or a developer provides TEST_DATABASE_URL, use that database for the
+# whole session (including every test module), not just the PostgreSQL-marker
+# test. Otherwise fall back to the throwaway SQLite database below.
+_pg_url = os.getenv("TEST_DATABASE_URL")
+if _pg_url:
+    os.environ["DATABASE_URL"] = _pg_url
+else:
+    os.environ["DATABASE_URL"] = f"sqlite:///{_TMPDIR / 'test.db'}"
+os.environ["FORMNEXA_ASSET_STORAGE_ROOT"] = str(_TMPDIR / "storage")
 os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://127.0.0.1:3000"
 
 from app.db.models import Author, Project, User
@@ -41,6 +49,7 @@ from app.db.models import (
     AuthToken,
     Author,
     Project,
+    ProjectAsset,
     User,
 )
 from app.db.session import SessionLocal
@@ -82,6 +91,7 @@ def _clear_content_data() -> None:
         db.execute(delete(AuthAuditEvent))
         db.execute(delete(AuthSession))
         db.execute(delete(AuthToken))
+        db.execute(delete(ProjectAsset))
         db.execute(delete(Project))
         # Keep legacy seed authors (NULL user_id/slug); remove only creator
         # profiles created by tests.
@@ -92,6 +102,15 @@ def _clear_content_data() -> None:
         )
         db.execute(delete(User))
         db.commit()
+
+
+@pytest.fixture(autouse=True)
+def clean_asset_storage():
+    root = Path(os.environ["FORMNEXA_ASSET_STORAGE_ROOT"])
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True, exist_ok=True)
+    yield
+    shutil.rmtree(root, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

@@ -12,6 +12,7 @@ import {
   ApiError,
   apiRequest,
   type CreatorProfile,
+  type ProjectAssetList,
   type ProjectDetail,
   type ProjectListResponse,
 } from "./api";
@@ -76,7 +77,10 @@ export async function serverApi<T>(
     body: init.body as BodyInit | undefined,
     cookieHeader,
     csrfToken,
-    headers: init.body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers:
+      init.body !== undefined
+        ? { "Content-Type": "application/json" }
+        : undefined,
   });
 }
 
@@ -101,7 +105,17 @@ export async function fetchMyProjects(
 }
 
 export async function fetchOwnedProject(slug: string): Promise<ProjectDetail> {
-  return serverApi<ProjectDetail>(`/api/projects/me/${encodeURIComponent(slug)}`);
+  return serverApi<ProjectDetail>(
+    `/api/projects/me/${encodeURIComponent(slug)}`,
+  );
+}
+
+export async function fetchOwnedProjectAssets(
+  slug: string,
+): Promise<ProjectAssetList> {
+  return serverApi<ProjectAssetList>(
+    `/api/projects/me/${encodeURIComponent(slug)}/assets`,
+  );
 }
 
 export async function fetchPublicProjects(
@@ -122,8 +136,20 @@ export async function fetchPublicProject(slug: string): Promise<ProjectDetail> {
   return apiRequest<ProjectDetail>(`/api/projects/${encodeURIComponent(slug)}`);
 }
 
-export async function fetchCreatorProfile(slug: string): Promise<CreatorProfile> {
-  return apiRequest<CreatorProfile>(`/api/creators/${encodeURIComponent(slug)}`);
+export async function fetchPublicProjectAssets(
+  slug: string,
+): Promise<ProjectAssetList> {
+  return apiRequest<ProjectAssetList>(
+    `/api/projects/${encodeURIComponent(slug)}/assets`,
+  );
+}
+
+export async function fetchCreatorProfile(
+  slug: string,
+): Promise<CreatorProfile> {
+  return apiRequest<CreatorProfile>(
+    `/api/creators/${encodeURIComponent(slug)}`,
+  );
 }
 
 export async function createProject(input: {
@@ -147,10 +173,13 @@ export async function updateProject(
     visibility?: "private" | "unlisted" | "public";
   },
 ): Promise<ProjectDetail> {
-  return serverApi<ProjectDetail>(`/api/projects/me/${encodeURIComponent(slug)}`, {
-    method: "PATCH",
-    body: input,
-  });
+  return serverApi<ProjectDetail>(
+    `/api/projects/me/${encodeURIComponent(slug)}`,
+    {
+      method: "PATCH",
+      body: input,
+    },
+  );
 }
 
 export async function publishProject(slug: string): Promise<ProjectDetail> {

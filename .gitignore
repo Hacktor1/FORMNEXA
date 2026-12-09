@@ -42,6 +42,7 @@ apps/web/node_modules/
 apps/api/app/db/alembic/versions/__pycache__/
 
 # ── API runtime ──
+apps/api/storage/
 apps/api/formnexa-dev.db
 apps/api/.venv/
 apps/api/app/__pycache__/
