@@ -725,7 +725,7 @@ This section is a design proposal only. PHASE 1.4 implemented the authentication
 
 ## PHASE 1.6 — Project Experience & Creator Workspace (implemented)
 
-**Status:** implemented, committed and pushed to `main`; PHASE 1.6 is closed after the independent audit fixes and a green CI run. The phase finished the agreed workspace, project-detail, creator-profile and Explore work on the existing PHASE 1.5.1/1.5.2 data and API contracts. Strict scope limits were respected: no PCB/firmware, BOM/components, marketplace/payments, AI Studio, manufacturing, follow/followers, comments/discussions or versioning/forking.
+**Status:** implemented, committed and pushed to `main`; PHASE 1.6 is closed after the independent audit fixes, the final Creator-profile route guard and a green CI run. The phase finished the agreed workspace, project-detail, creator-profile and Explore work on the existing PHASE 1.5.1/1.5.2 data and API contracts. Strict scope limits were respected: no PCB/firmware, BOM/components, marketplace/payments, AI Studio, manufacturing, follow/followers, comments/discussions or versioning/forking.
 
 ### Implemented functionality
 
@@ -738,7 +738,7 @@ This section is a design proposal only. PHASE 1.4 implemented the authentication
 ### Important changed files
 
 - API: `apps/api/app/api/creators.py`, `projects.py`, `workspace.py` (new), `app/db/models.py`, `schemas/content.py`, `services/content.py`, migration `0006_project_catalog.py`, `tests/test_projects.py`, `tests/content_helpers.py`, `tests/test_migrations.py`, `tests/test_project_assets.py`.
-- Web: `workspace-page.tsx`, new `workspace-projects-page.tsx` and its test, `project-detail-page.tsx`, `creator-profile-page.tsx`, `explore-page.tsx`/test, `projects-page.tsx`/test, `project-form.tsx`, `project-asset-grid.tsx`, `search-bar.tsx`, `lib/explore-href.ts`, `lib/api.ts`, `lib/client-api.ts`, `lib/server-api.ts`, `lib/i18n/dictionaries.ts`, `components/layout/site-header.tsx`, workspace route wrappers, `app/cs/workspace/projects/page.tsx`.
+- Web: `workspace-page.tsx`, new `workspace-projects-page.tsx` and its test, `project-detail-page.tsx`, `creator-profile-page.tsx`, `explore-page.tsx`/test, `projects-page.tsx`/test, `project-form.tsx`, `project-asset-grid.tsx`, `search-bar.tsx`, `lib/explore-href.ts`, `lib/api.ts`, `lib/client-api.ts`, `lib/server-api.ts`, `lib/i18n/dictionaries.ts`, `lib/workspace-auth.ts`, components/layout/site-header.tsx, workspace route wrappers, `app/cs/workspace/projects/page.tsx`, and the new `app/workspace/projects-new-route.test.tsx`.
 - Docs: this report, `README.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`.
 
 ### Database changes
@@ -748,16 +748,17 @@ Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable
 ### Tests and results
 
 - Backend SQLite: **167 passed, 1 skipped** (168 collected), including the new public-creator isolation test and catalog assignment/clearing coverage; skipped test is the PostgreSQL marker.
-- Backend PostgreSQL 17 (local scratch container): full suite **167 passed, 1 deselected**; migration marker **1 passed**.
-- Frontend: **82 passed** in 19 files, including workspace filter/pagination/empty/error, no-creator setup and 401/error states, Explore project view/content types/empty/error, `/projects` content-type filtering, and creator/project isolation.
+- Backend PostgreSQL 17 (local scratch container): full suite **168 passed**; migration marker **1 passed**.
+- Frontend: **88 passed** in 20 files, including workspace filter/pagination/empty/error, no-creator setup and 401/error states, Explore project view/content types/empty/error, `/projects` content-type filtering, creator/project isolation, and the new direct new-project route guard tests.
 - `npx tsc --noEmit`, `eslint . --max-warnings 0` and `next build` clean; production homepage checks pass in CI.
-- CI run `48557446818`: all four jobs successful — Docker (API image), Backend (Python), PostgreSQL 17, Frontend (Next.js). Docker image build/health and `/api/models` data checks, full PostgreSQL suite/migrations and production homepage checks are green.
+- CI run `48564269662`: all four jobs successful — Docker (API image), Backend (Python), PostgreSQL 17, Frontend (Next.js). Docker image build/health and `/api/models` data checks, full PostgreSQL suite/migrations and production homepage checks are green.
 
 ### Commit / CI
 
 - Implementation commits: `785fe00` (API: catalog metadata, workspace summary and tests), `6c61e8b` (web: workspace filters, project detail, creator profiles and Explore discovery) and `b46713b` (workspace/project-detail/creator-profile tests).
-- Audit fixes: `0b6be05` (owner assets via the authenticated owner endpoint on private/draft projects) and `dd9a6286cbcfc43cb3d264ea41d8a0a2d50a3900` (`dd9a628`, workspace creator-setup/error states, asset load-error state and EN/CS regression coverage). `dd9a628` is the final code commit and the CI target.
-- CI run: `48557446818` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48557446818 — conclusion `success`; all four jobs green: PostgreSQL 17 (1m8s), Backend Python (50s), Docker API image (36s), Frontend Next.js (41s). The earlier `48436000662` run covers `0b6be05` and is also green.
+- Audit fixes: `0b6be05` (owner assets via the authenticated owner endpoint on private/draft projects) and `dd9a6286cbcfc43cb3d264ea41d8a0a2d50a3900` (`dd9a628`, workspace creator-setup/error states, asset load-error state and EN/CS regression coverage).
+- Final Creator-profile route guard: `ef76b389a69077a0de3bc97cfbee2324d56c24cb` (`ef76b38`) replaces `requireSession` with `requireCreatorProfile` on both `/workspace/projects/new` and `/cs/workspace/projects/new`; the helper reuses `requireSession` and `fetchMyCreator`, redirects to localized `/creator/edit` when no profile exists, and maps a 401 creator lookup to the localized login with the original path preserved. `dd9a628` was the audit-fix code commit; `ef76b38` is the final guard commit.
+- CI run: `48564269662` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48564269662 — conclusion `success`; all four jobs green: PostgreSQL 17, Backend Python, Frontend Next.js and Docker API image. The earlier `48557446818` run covers `dd9a628` and is also green; the earlier `48436000662` run covers `0b6be05` and is also green.
 
 ### Final audit fixes (closeout)
 
@@ -773,9 +774,14 @@ Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable
 **3. Workspace dashboard error handling**
 - `dd9a628` catches workspace/creator failures during server rendering; 401 maps to the login state and other failures map to a retryable error state. The page no longer throws an unhandled server-render failure, and internal API errors are not exposed to the user.
 
+**4. Direct new-project route Creator-profile guard**
+- `ef76b38` adds a `requireCreatorProfile()` helper and replaces `requireSession` with it in both `/workspace/projects/new` and `/cs/workspace/projects/new`. The helper reuses `requireSession`, then calls the existing `fetchMyCreator()`; a null result redirects to the localized setup page (`/creator/edit` EN or `/cs/creator/edit` CS), while a 401 from that lookup redirects to localized login with the original path preserved. No profile is created automatically, and backend project-creation authorization is unchanged.
+- Coverage: new `apps/web/app/workspace/projects-new-route.test.tsx` with 6 tests — anonymous EN/CS login redirects with the original path, creator-profile EN/CS form rendering, and no-creator EN/CS redirects to `/creator/edit` or `/cs/creator/edit` with no project-creation form rendered. Backend `test_project_requires_a_creator_profile` still asserts 409 for project creation without a profile.
+- Verification: backend SQLite **167 passed, 1 skipped**; PostgreSQL 17 full **168 passed** plus migration marker **1 passed**; frontend **88 passed** in 20 files; `tsc`, ESLint and `next build` clean; local Podman API image build + `/healthz` + `/api/models` (4 models, including `smart-lock`) green; CI run `48564269662` all four jobs green.
+
 ### Remaining limitations
 
 - `/projects` remains project-only while `/explore` offers both views; they are linked, not merged into one route.
 - No unified Create studio, model/library upload, full Creator Studio, recommendations/ratings/follows or content translation.
 - Workspace error/empty states are UI-only; ownership/visibility remains backend-enforced.
-- PostgreSQL 17 suite/migrations and the production build are verified locally and in CI; Docker image build/health is verified in CI (local Docker daemon not used).
+- PostgreSQL 17 suite/migrations and the production build are verified locally and in CI; Docker image build/health is verified in CI and locally with Podman (local Docker daemon not used).
