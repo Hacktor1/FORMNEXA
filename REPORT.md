@@ -725,7 +725,7 @@ This section is a design proposal only. PHASE 1.4 implemented the authentication
 
 ## PHASE 1.6 — Project Experience & Creator Workspace (implemented)
 
-**Status:** committed and pushed to `main`. This phase finished the agreed workspace, project-detail, creator-profile and Explore work on the existing PHASE 1.5.1/1.5.2 data and API contracts. Strict scope limits were respected: no PCB/firmware, BOM/components, marketplace/payments, AI Studio, manufacturing, follow/followers, comments/discussions or versioning/forking.
+**Status:** implemented, committed and pushed to `main`; PHASE 1.6 is closed after the independent audit fixes and a green CI run. The phase finished the agreed workspace, project-detail, creator-profile and Explore work on the existing PHASE 1.5.1/1.5.2 data and API contracts. Strict scope limits were respected: no PCB/firmware, BOM/components, marketplace/payments, AI Studio, manufacturing, follow/followers, comments/discussions or versioning/forking.
 
 ### Implemented functionality
 
@@ -748,18 +748,34 @@ Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable
 ### Tests and results
 
 - Backend SQLite: **167 passed, 1 skipped** (168 collected), including the new public-creator isolation test and catalog assignment/clearing coverage; skipped test is the PostgreSQL marker.
-- Frontend: **71 passed** in 19 files, including workspace filter/pagination/empty/error, Explore project view/content types/empty/error, `/projects` content-type filtering, and creator/project isolation.
-- `npx tsc --noEmit`, `eslint . --max-warnings 0` and `next build` clean.
-- PostgreSQL 17, Docker build/health and CI job results: to be recorded after push.
+- Backend PostgreSQL 17 (local scratch container): full suite **167 passed, 1 deselected**; migration marker **1 passed**.
+- Frontend: **82 passed** in 19 files, including workspace filter/pagination/empty/error, no-creator setup and 401/error states, Explore project view/content types/empty/error, `/projects` content-type filtering, and creator/project isolation.
+- `npx tsc --noEmit`, `eslint . --max-warnings 0` and `next build` clean; production homepage checks pass in CI.
+- CI run `48557446818`: all four jobs successful — Docker (API image), Backend (Python), PostgreSQL 17, Frontend (Next.js). Docker image build/health and `/api/models` data checks, full PostgreSQL suite/migrations and production homepage checks are green.
 
 ### Commit / CI
 
-- Implementation commits: `785fe00` (API: catalog metadata, workspace summary and tests), `6c61e8b` (web: workspace filters, project detail, creator profiles and Explore discovery) and `b46713b` (workspace/project-detail/creator-profile tests). `b46713b` is the feature head; the docs follow-up records CI.
-- CI run: `48432964348` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48432964348 — all four jobs green: PostgreSQL 17 (1m0s), Docker API image (41s), Frontend Next.js (34s), Backend Python (38s).
+- Implementation commits: `785fe00` (API: catalog metadata, workspace summary and tests), `6c61e8b` (web: workspace filters, project detail, creator profiles and Explore discovery) and `b46713b` (workspace/project-detail/creator-profile tests).
+- Audit fixes: `0b6be05` (owner assets via the authenticated owner endpoint on private/draft projects) and `dd9a6286cbcfc43cb3d264ea41d8a0a2d50a3900` (`dd9a628`, workspace creator-setup/error states, asset load-error state and EN/CS regression coverage). `dd9a628` is the final code commit and the CI target.
+- CI run: `48557446818` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48557446818 — conclusion `success`; all four jobs green: PostgreSQL 17 (1m8s), Backend Python (50s), Docker API image (36s), Frontend Next.js (41s). The earlier `48436000662` run covers `0b6be05` and is also green.
+
+### Final audit fixes (closeout)
+
+**1. Private/draft project asset loading**
+- `0b6be05` routes owner views through the existing `fetchOwnedProjectAssets()` and keeps the public endpoint for everyone else; no API authorization or visibility check was weakened.
+- `dd9a628` separates asset load failures from a genuinely empty manifest and renders an EN/CS retryable `ErrorState` instead of an empty gallery.
+- Coverage: owner opens a private draft with uploaded assets and sees previews/downloads/file manifest; public projects still use the public endpoint; owner/public endpoint calls are not mixed; anonymous/foreign API access remains 404/isolated; CS owner manifest and CS asset-error states covered.
+
+**2. Workspace for accounts without a Creator profile**
+- `dd9a628` detects a null `fetchMyCreator()` result, shows a localized first-time Creator setup state with a `/creator/edit` link, and hides New Project/new-project actions until the profile exists. It does not create a profile with fabricated data. With a profile, the existing dashboard and project creation actions are preserved.
+- Coverage: EN/CS no-creator setup, no misleading New Project action, creator profile normal dashboard, 401 login state, workspace 500 error state without internal error leakage.
+
+**3. Workspace dashboard error handling**
+- `dd9a628` catches workspace/creator failures during server rendering; 401 maps to the login state and other failures map to a retryable error state. The page no longer throws an unhandled server-render failure, and internal API errors are not exposed to the user.
 
 ### Remaining limitations
 
 - `/projects` remains project-only while `/explore` offers both views; they are linked, not merged into one route.
 - No unified Create studio, model/library upload, full Creator Studio, recommendations/ratings/follows or content translation.
 - Workspace error/empty states are UI-only; ownership/visibility remains backend-enforced.
-- PostgreSQL 17, Docker and production build are verified by CI, not locally (Docker daemon unavailable in this environment).
+- PostgreSQL 17 suite/migrations and the production build are verified locally and in CI; Docker image build/health is verified in CI (local Docker daemon not used).
