@@ -97,6 +97,8 @@ async function render(
     session?: unknown;
     assets?: ProjectAsset[];
     ownedAssets?: ProjectAsset[];
+    publicAssetsError?: boolean;
+    ownedAssetsError?: boolean;
   } = {},
 ) {
   fetchPublicProject.mockReset();
@@ -120,11 +122,13 @@ async function render(
       csrf_token: undefined,
     },
   );
-  fetchPublicProjectAssets.mockResolvedValue({
-    assets: options.assets ?? [modelAsset, imageAsset],
+  fetchPublicProjectAssets.mockImplementation(async () => {
+    if (options.publicAssetsError) throw new Error("public assets failed");
+    return { assets: options.assets ?? [modelAsset, imageAsset] };
   });
-  fetchOwnedProjectAssets.mockResolvedValue({
-    assets: options.ownedAssets ?? options.assets ?? [modelAsset, imageAsset],
+  fetchOwnedProjectAssets.mockImplementation(async () => {
+    if (options.ownedAssetsError) throw new Error("owned assets failed");
+    return { assets: options.ownedAssets ?? options.assets ?? [modelAsset, imageAsset] };
   });
 
   return renderToStaticMarkup(
@@ -200,6 +204,127 @@ describe("Project detail page", () => {
 
     expect(html).toContain("Owner asset");
     expect(html).not.toContain("Main model");
+    expect(fetchOwnedProjectAssets).toHaveBeenCalledWith("desk-organizer");
+    expect(fetchPublicProjectAssets).not.toHaveBeenCalled();
+  });
+
+  it("shows owner previews and downloads for a private draft", async () => {
+    const html = await render("en", {
+      publicProject: new ApiError(404, "Project not found"),
+      ownedProject: draftProject,
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      ownedAssets: [imageAsset, modelAsset],
+    });
+
+    expect(html).toContain("preview.png");
+    expect(html).toContain("Preview");
+    expect(html).toContain("Download");
+    expect(html).toContain("File manifest");
+  });
+
+  it("uses the public asset endpoint for public projects", async () => {
+    const ownerAsset = {
+      ...modelAsset,
+      id: 99,
+      display_name: "Owner asset",
+    };
+    const html = await render("en", {
+      publicProject: {
+        ...draftProject,
+        status: "published",
+        visibility: "public",
+      },
+      ownedProject: new ApiError(404, "Project not found"),
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      assets: [modelAsset, imageAsset],
+      ownedAssets: [ownerAsset],
+    });
+
+    expect(html).toContain("Main model");
+    expect(html).not.toContain("Owner asset");
+    expect(fetchPublicProjectAssets).toHaveBeenCalledWith("desk-organizer");
+    expect(fetchOwnedProjectAssets).not.toHaveBeenCalled();
+  });
+
+  it("shows an error state instead of an empty list when owner assets fail", async () => {
+    const html = await render("en", {
+      publicProject: new ApiError(404, "Project not found"),
+      ownedProject: draftProject,
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      ownedAssetsError: true,
+    });
+
+    expect(html).toContain("Couldn");
+    expect(html).toContain("load project assets");
+    expect(html).not.toContain("This project has no assets yet.");
+    expect(html).not.toContain("No assets yet");
+  });
+
+  it("shows an error state instead of an empty list when public assets fail", async () => {
+    const html = await render("en", {
+      publicProject: {
+        ...draftProject,
+        status: "published",
+        visibility: "public",
+      },
+      ownedProject: new ApiError(404, "Project not found"),
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      publicAssetsError: true,
+    });
+
+    expect(html).toContain("Couldn");
+    expect(html).toContain("load project assets");
+    expect(html).not.toContain("This project has no assets yet.");
+  });
+
+  it("shows the owner asset manifest in Czech", async () => {
+    const html = await render("cs", {
+      publicProject: new ApiError(404, "Project not found"),
+      ownedProject: draftProject,
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      ownedAssets: [imageAsset],
+    });
+
+    expect(html).toContain("Projektní soubory");
+    expect(html).toContain("Náhled");
+    expect(html).toContain("Stáhnout");
+    expect(html).not.toContain("Main model");
+  });
+
+  it("shows an asset error in Czech", async () => {
+    const html = await render("cs", {
+      publicProject: new ApiError(404, "Project not found"),
+      ownedProject: draftProject,
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      ownedAssetsError: true,
+    });
+
+    expect(html).toContain("Nepodařilo se načíst soubory projektu");
+    expect(html).not.toContain("Tento projekt zatím nemá žádné soubory.");
   });
 
   it("shows the no-license and empty-asset states", async () => {

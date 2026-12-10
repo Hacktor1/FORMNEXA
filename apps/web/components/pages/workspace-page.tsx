@@ -1,20 +1,80 @@
 import Link from "next/link";
 import { Badge } from "../ui/badge";
+import { ButtonLink } from "../ui/button-link";
 import { EmptyState } from "../ui/empty-state";
+import { ErrorState } from "../ui/error-state";
 import { Icon } from "../ui/icon";
 import { ProjectCard } from "../projects/project-card";
 import { getT } from "../../lib/i18n/dictionaries";
 import { localizedPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
+import { ApiError, type CreatorProfile, type WorkspaceResponse } from "../../lib/api";
 import { fetchMyCreator, fetchWorkspace } from "../../lib/server-api";
 
 export async function WorkspacePage({ locale }: { locale: Locale }) {
   const t = getT(locale);
-  const [myCreator, workspace] = await Promise.all([
-    fetchMyCreator(),
-    fetchWorkspace(),
-  ]);
-  const creatorName = myCreator?.display_name ?? t("workspace.noCreator");
+  let myCreator: CreatorProfile | null = null;
+  let workspace: WorkspaceResponse | null = null;
+  let authError = false;
+  let loadError = false;
+
+  try {
+    const [creator, data] = await Promise.all([
+      fetchMyCreator(),
+      fetchWorkspace(),
+    ]);
+    myCreator = creator;
+    workspace = data;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) authError = true;
+    else loadError = true;
+  }
+
+  if (authError) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+        <ErrorState
+          title={t("workspace.loginRequired")}
+          description={t("workspace.errorDescription")}
+          actionLabel={t("workspace.loginAction")}
+          actionHref={localizedPath("/login", locale)}
+        />
+      </div>
+    );
+  }
+
+  if (loadError || !workspace) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+        <ErrorState
+          title={t("workspace.errorTitle")}
+          description={t("workspace.errorDescription")}
+          actionLabel={t("common.retry")}
+          actionHref={localizedPath("/workspace", locale)}
+        />
+      </div>
+    );
+  }
+
+  if (!myCreator) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+        <p className="text-eyebrow">{t("workspace.title")}</p>
+        <EmptyState
+          icon={<Icon name="user" className="h-5 w-5" />}
+          title={t("workspace.noCreatorTitle")}
+          description={t("workspace.noCreatorDescription")}
+          action={
+            <ButtonLink href={localizedPath("/creator/edit", locale)} variant="primary">
+              {t("workspace.noCreatorAction")}
+            </ButtonLink>
+          }
+        />
+      </div>
+    );
+  }
+
+  const creatorName = myCreator.display_name;
   const creatorSlug = myCreator?.slug ?? "";
 
   const counts = workspace.counts;

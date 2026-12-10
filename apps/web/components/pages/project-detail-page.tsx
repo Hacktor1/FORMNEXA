@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ApiError, type ProjectAsset } from "../../lib/api";
 import { Badge } from "../ui/badge";
 import { EmptyState } from "../ui/empty-state";
+import { ErrorState } from "../ui/error-state";
 import { Icon } from "../ui/icon";
 import { ProjectActions } from "../projects/project-actions";
 import { ProjectAssetGrid } from "../projects/project-asset-grid";
@@ -57,12 +58,13 @@ export async function ProjectDetailPage({
   }
 
   let assets: ProjectAsset[] = [];
+  let assetsError = false;
   try {
     assets = isOwner
       ? (await fetchOwnedProjectAssets(slug)).assets
       : (await fetchPublicProjectAssets(slug)).assets;
   } catch {
-    assets = [];
+    assetsError = true;
   }
 
   const sectionLinks = [
@@ -280,7 +282,14 @@ export async function ProjectDetailPage({
           </div>
 
           <div className="mt-4">
-            {assets.length === 0 ? (
+            {assetsError ? (
+              <ErrorState
+                title={t("projectAssets.loadErrorTitle")}
+                description={t("projectAssets.loadErrorDescription")}
+                actionLabel={t("common.retry")}
+                actionHref={localizedPath(`/projects/${slug}`, locale)}
+              />
+            ) : assets.length === 0 ? (
               <EmptyState
                 icon={<Icon name="folder" className="h-5 w-5" />}
                 title={t("projectAssets.emptyTitle")}
