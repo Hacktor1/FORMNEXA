@@ -13,6 +13,7 @@ import { categoryLabel } from "../../lib/categories";
 import type { Locale } from "../../lib/i18n/types";
 import {
   fetchOwnedProject,
+  fetchOwnedProjectAssets,
   fetchPublicProject,
   fetchPublicProjectAssets,
   getServerSession,
@@ -45,10 +46,11 @@ export async function ProjectDetailPage({
   }
 
   let isOwner = false;
+  let ownedProject;
   if (session) {
     try {
-      const mine = await fetchOwnedProject(slug);
-      isOwner = mine.slug === project.slug;
+      ownedProject = await fetchOwnedProject(slug);
+      isOwner = ownedProject.slug === project.slug;
     } catch {
       isOwner = false;
     }
@@ -56,7 +58,9 @@ export async function ProjectDetailPage({
 
   let assets: ProjectAsset[] = [];
   try {
-    assets = (await fetchPublicProjectAssets(slug)).assets;
+    assets = isOwner
+      ? (await fetchOwnedProjectAssets(slug)).assets
+      : (await fetchPublicProjectAssets(slug)).assets;
   } catch {
     assets = [];
   }

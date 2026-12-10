@@ -6,11 +6,13 @@ const {
   fetchPublicProject,
   fetchPublicProjectAssets,
   fetchOwnedProject,
+  fetchOwnedProjectAssets,
   getServerSession,
 } = vi.hoisted(() => ({
   fetchPublicProject: vi.fn(),
   fetchPublicProjectAssets: vi.fn(),
   fetchOwnedProject: vi.fn(),
+  fetchOwnedProjectAssets: vi.fn(),
   getServerSession: vi.fn(),
 }));
 
@@ -18,6 +20,7 @@ vi.mock("../../lib/server-api", () => ({
   fetchPublicProject,
   fetchPublicProjectAssets,
   fetchOwnedProject,
+  fetchOwnedProjectAssets,
   getServerSession,
 }));
 
@@ -93,11 +96,13 @@ async function render(
     ownedProject?: ProjectDetail | Error;
     session?: unknown;
     assets?: ProjectAsset[];
+    ownedAssets?: ProjectAsset[];
   } = {},
 ) {
   fetchPublicProject.mockReset();
   fetchPublicProjectAssets.mockReset();
   fetchOwnedProject.mockReset();
+  fetchOwnedProjectAssets.mockReset();
   getServerSession.mockReset();
 
   fetchPublicProject.mockImplementation(async () => {
@@ -117,6 +122,9 @@ async function render(
   );
   fetchPublicProjectAssets.mockResolvedValue({
     assets: options.assets ?? [modelAsset, imageAsset],
+  });
+  fetchOwnedProjectAssets.mockResolvedValue({
+    assets: options.ownedAssets ?? options.assets ?? [modelAsset, imageAsset],
   });
 
   return renderToStaticMarkup(
@@ -171,6 +179,27 @@ describe("Project detail page", () => {
     expect(html).toContain("Private");
     expect(html).toContain("data-testid=\"project-actions\"");
     expect(html).toContain("draft");
+  });
+
+  it("shows the owner asset manifest when opening a private draft", async () => {
+    const ownedAsset = {
+      ...modelAsset,
+      id: 99,
+      display_name: "Owner asset",
+    };
+    const html = await render("en", {
+      publicProject: new ApiError(404, "Project not found"),
+      ownedProject: draftProject,
+      session: {
+        authenticated: true,
+        user: { id: 1, email: "maker@example.com", display_name: "Maker" },
+        csrf_token: "csrf",
+      },
+      ownedAssets: [ownedAsset],
+    });
+
+    expect(html).toContain("Owner asset");
+    expect(html).not.toContain("Main model");
   });
 
   it("shows the no-license and empty-asset states", async () => {
