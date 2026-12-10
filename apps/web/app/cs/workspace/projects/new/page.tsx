@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ProjectNewPage } from "../../../../../components/pages/project-new-page";
 import { pageMetadata } from "../../../../../lib/i18n/metadata";
-import { requireSession } from "../../../../../lib/workspace-auth";
+import { requireCreatorProfile } from "../../../../../lib/workspace-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,6 @@ export const metadata: Metadata = pageMetadata(
 );
 
 export default async function NewProjectRoute() {
-  await requireSession("cs", "/workspace/projects/new");
+  await requireCreatorProfile("cs", "/workspace/projects/new");
   return <ProjectNewPage locale="cs" />;
 }
