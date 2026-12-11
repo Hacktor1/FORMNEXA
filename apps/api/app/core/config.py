@@ -99,6 +99,12 @@ class Settings(BaseSettings):
         default=1024 * 1024 * 1024,
         validation_alias="FORMNEXA_ASSET_MAX_ACCOUNT_BYTES",
     )
+    # PHASE 1.8B model file limits.  Model bytes count against the same account
+    # quota as project assets, but each model upload has its own hard cap.
+    model_max_file_bytes: int = Field(
+        default=50 * 1024 * 1024,
+        validation_alias="FORMNEXA_MODEL_MAX_FILE_BYTES",
+    )
 
     # E-mail delivery.  "none" is a safe default but registration/reset
     # then fail with 503 instead of pretending a message was sent.
@@ -178,11 +184,15 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator("asset_max_file_bytes", "asset_max_account_bytes")
+    @field_validator(
+        "asset_max_file_bytes",
+        "asset_max_account_bytes",
+        "model_max_file_bytes",
+    )
     @classmethod
     def _validate_asset_limits(cls, value: int) -> int:
         if value < 1:
-            raise ValueError("asset upload limits must be positive integers")
+            raise ValueError("upload limits must be positive integers")
         return value
 
     @field_validator("asset_storage_root")

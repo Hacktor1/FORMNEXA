@@ -178,6 +178,7 @@ class ModelFile(Base):
             name="ck_model_files_purpose_valid",
         ),
         Index("ix_model_files_purpose_current", "model_id", "purpose", "is_current"),
+        Index("uq_model_files_storage_key", "storage_key", unique=True),
     )
 
     id = Column(BigInteger, primary_key=True)
@@ -187,6 +188,9 @@ class ModelFile(Base):
     filename = Column(String(255), nullable=False)  # public filename only
     format = Column(String(20), nullable=False)  # glb | gltf | stl | 3mf | obj | step
     size = Column(BigInteger, nullable=False)
+    # storage_key is the server-generated opaque key.  Legacy rows from
+    # PHASE 1.8A still use storage_path; new uploads always use storage_key.
+    storage_key = Column(String(512), nullable=True, index=True)
     # storage_path is intentionally NOT exposed via the API
     storage_path = Column(String(512))
     checksum = Column(String(128), nullable=False)  # sha-256 hash
@@ -443,6 +447,29 @@ class User(Base):
         "Model",
         back_populates="owner",
         cascade="all, delete-orphan",
+    )
+
+
+class StorageQuotaLock(Base):
+    """Per-user row used to serialize storage-quota decisions.
+
+    A row upsert takes a write lock on PostgreSQL and a database write lock on
+    SQLite, so concurrent uploads cannot both pass the same quota check before
+    either inserts its file.  The transaction commits or rolls back with the
+    upload that holds the lock.
+    """
+
+    __tablename__ = "quota_locks"
+
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        onupdate=lambda: datetime.now(timezone.utc),
     )
 
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 import zlib
 import xml.etree.ElementTree as ET
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 MAX_3MF_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_3MF_MODEL_XML_BYTES = 16 * 1024 * 1024
 MAX_STL_TRIPLES = 1_000_000
 
 
@@ -69,6 +71,15 @@ _EXTENSIONS: dict[str, tuple[str, str, str]] = {
     ".webp": ("image", "webp", "image/webp"),
 }
 
+# PHASE 1.8B deliberately accepts only real 3D model formats.  Images are
+# project assets, not model files; adding them here would let a preview image
+# masquerade as a primary model.
+_MODEL_EXTENSIONS: dict[str, tuple[str, str, str]] = {
+    ".stl": ("3d_model", "stl", "model/stl"),
+    ".3mf": ("3d_model", "3mf", "model/3mf"),
+    ".glb": ("3d_model", "glb", "model/gltf-binary"),
+}
+
 
 def _fail(detail: str) -> None:
     raise AssetValidationError(detail)
@@ -101,9 +112,15 @@ def _validate_ascii_stl(data: bytes) -> bool:
         return False
     if "facet normal" not in lowered or "vertex" not in lowered:
         return False
-    # Every triangle has exactly three vertices.  This catches truncated
-    # ASCII STLs without trying to parse the entire file.
-    if lowered.count("vertex") % 3 != 0:
+
+    # Parse the structural tokens rather than only counting substrings.  A
+    # truncated or synthetic file with the right words must not validate.
+    facets = len(re.findall(r"(?m)^\s*facet\b", lowered))
+    end_facets = len(re.findall(r"(?m)^\s*endfacet\b", lowered))
+    vertices = len(re.findall(r"(?m)^\s*vertex\b", lowered))
+    if facets <= 0 or facets != end_facets:
+        return False
+    if vertices != 3 * facets:
         return False
     return True
 
@@ -145,6 +162,13 @@ def _validate_3mf(data: bytes) -> str:
                 return "3mf"  # unreachable
 
         # Read (and CRC-check) the model document; do not extract it.
+        model_info = next(
+            info for info in archive.infolist()
+            if info.filename == "3D/3dmodel.model"
+        )
+        if model_info.file_size > MAX_3MF_MODEL_XML_BYTES:
+            _fail("3MF model XML exceeds the supported size.")
+            return "3mf"  # unreachable
         model_xml = archive.read("3D/3dmodel.model")
     try:
         root = ET.fromstring(model_xml)
@@ -341,8 +365,9 @@ def _validate_webp(data: bytes) -> str:
     return "webp"
 
 
-def safe_original_filename(raw: str) -> str:
-    """Return a display-safe basename, rejecting traversal/control characters."""
+def _validate_filename(
+    raw: str, allowed: dict[str, tuple[str, str, str]]
+) -> str:
     if not isinstance(raw, str):
         _fail("A filename is required.")
         return ""  # unreachable
@@ -359,13 +384,27 @@ def safe_original_filename(raw: str) -> str:
     if len(name) > 255 or len(name.encode("utf-8")) > 255:
         _fail("Filename is too long.")
         return ""  # unreachable
-    if PurePosixPath(name).suffix.lower() not in _EXTENSIONS:
-        _fail(
-            "Unsupported file type. Allowed extensions: .stl, .3mf, .glb, "
-            ".jpg, .jpeg, .png, .webp."
-        )
+    extension = PurePosixPath(name).suffix.lower()
+    if extension not in allowed:
+        if allowed is _EXTENSIONS:
+            _fail(
+                "Unsupported file type. Allowed extensions: .stl, .3mf, .glb, "
+                ".jpg, .jpeg, .png, .webp."
+            )
+        else:
+            _fail("Unsupported model file type. Allowed extensions: .stl, .3mf, .glb.")
         return ""  # unreachable
     return name
+
+
+def safe_original_filename(raw: str) -> str:
+    """Return a display-safe basename, rejecting traversal/control characters."""
+    return _validate_filename(raw, _EXTENSIONS)
+
+
+def safe_model_filename(raw: str) -> str:
+    """Return a display-safe basename for a real 3D model upload."""
+    return _validate_filename(raw, _MODEL_EXTENSIONS)
 
 
 def validate_asset(filename: str, data: bytes) -> AssetDetection:
@@ -389,3 +428,28 @@ def validate_asset(filename: str, data: bytes) -> AssetDetection:
     if detected != expected_format:
         _fail("File content does not match its extension.")
     return AssetDetection(asset_type=asset_type, format=expected_format, mime_type=mime_type)
+
+
+def validate_model_file(filename: str, data: bytes) -> AssetDetection:
+    """Validate an owner-uploaded 3D model file.
+
+    Only STL, 3MF and GLB are accepted.  The caller passes bytes that were
+    already read from a storage key bounded by ``model_max_file_bytes``; this
+    function never trusts the upload filename, content type or path.
+    """
+    name = safe_model_filename(filename)
+    if not data:
+        _fail("File is empty.")
+        raise AssetValidationError("File is empty.")  # unreachable
+
+    extension = Path(name).suffix.lower()
+    _, expected_format, mime_type = _MODEL_EXTENSIONS[extension]
+    validator = {
+        "stl": _validate_stl,
+        "3mf": _validate_3mf,
+        "glb": _validate_glb,
+    }[expected_format]
+    detected = validator(data)
+    if detected != expected_format:
+        _fail("File content does not match its extension.")
+    return AssetDetection(asset_type="3d_model", format=expected_format, mime_type=mime_type)

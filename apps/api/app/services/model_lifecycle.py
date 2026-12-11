@@ -7,130 +7,31 @@ published state and the public/unlisted visibility predicate.
 """
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.ids import next_id
 from app.core.slugs import unique_slug
-from app.db.models import Category, License, Model, ModelFile, User
-from app.schemas.content import LicenseSummary, Visibility
-from app.schemas.models import (
-    ModelCreateRequest,
-    ModelDetail,
-    ModelFileSummary,
-    ModelPublishRequest,
-    ModelSummary,
-    OwnerModelDetail,
-    PublicModelFile,
+from app.db.models import Category, License, Model, User
+from app.schemas.content import Visibility
+from app.schemas.models import ModelCreateRequest, ModelPublishRequest
+from app.services.model_dto import (
+    PREVIEW_3D_FORMATS,
+    model_summary,
+    owner_model_detail,
+    public_model_detail,
 )
 from app.services.auth import utcnow
 from app.services.content import ContentConflict, ContentValidation, _resolve_catalog, get_creator_for_user
+from app.services.storage import get_asset_storage
+
+logger = logging.getLogger(__name__)
 
 PREVIEW_3D_FORMATS = ("glb", "gltf")
 PUBLISHED_PUBLIC = ("public", "unlisted")
-
-
-def model_summary(model: Model) -> ModelSummary:
-    return ModelSummary(
-        id=model.id,
-        slug=model.slug,
-        title=model.title,
-        description=model.description,
-        category=model.category.slug if model.category else None,
-        author=model.author.display_name if model.author else None,
-        author_slug=model.author.slug if model.author else None,
-        license=(
-            LicenseSummary(
-                name=model.license.name,
-                commercial_use=model.license.commercial_use,
-                modification_allowed=model.license.modification_allowed,
-                attribution_required=model.license.attribution_required,
-                source_url=model.license.source_url,
-            )
-            if model.license
-            else None
-        ),
-        status=model.status,
-        visibility=model.visibility,
-        thumbnail=model.thumbnail,
-        preview_file=model.preview_file,
-        created_at=model.created_at,
-        updated_at=model.updated_at,
-    )
-
-
-def _preview(model: Model) -> tuple[ModelFile | None]:
-    files = list(model.model_files)
-    current_primary = next(
-        (
-            file
-            for file in files
-            if file.purpose == "primary"
-            and file.is_current
-            and file.format in PREVIEW_3D_FORMATS
-        ),
-        None,
-    )
-    if current_primary is not None:
-        return current_primary,
-    fallback = next(
-        (file for file in files if file.format in PREVIEW_3D_FORMATS), None
-    )
-    return fallback,
-
-
-def model_file_summaries(model: Model) -> list[ModelFileSummary]:
-    return [
-        ModelFileSummary(
-            id=file.id,
-            filename=file.filename,
-            format=file.format,
-            mime_type=file.mime_type,
-            size=file.size,
-            purpose=file.purpose,
-            is_current=file.is_current,
-            superseded_at=file.superseded_at,
-            created_at=file.created_at,
-        )
-        for file in sorted(model.model_files, key=lambda item: item.id)
-    ]
-
-
-def public_model_files(model: Model) -> list[PublicModelFile]:
-    return [
-        PublicModelFile(
-            id=file.id,
-            filename=file.filename,
-            format=file.format,
-            size=file.size,
-            created_at=file.created_at,
-        )
-        for file in sorted(model.model_files, key=lambda item: item.id)
-    ]
-
-
-def public_preview3d(model: Model) -> dict:
-    file = _preview(model)[0]
-    return {
-        "supported_formats": list(PREVIEW_3D_FORMATS),
-        "format": file.format if file else None,
-        "url": None,
-    }
-
-
-def owner_model_detail(model: Model) -> OwnerModelDetail:
-    summary = model_summary(model)
-    preview = _preview(model)[0]
-    return OwnerModelDetail(
-        **summary.model_dump(),
-        files=model_file_summaries(model),
-        preview3d={
-            "supported_formats": list(PREVIEW_3D_FORMATS),
-            "format": preview.format if preview else None,
-            "url": None,
-        },
-    )
 
 
 def _owned_statement(slug: str | None = None, user_id: int | None = None):
@@ -279,15 +180,23 @@ def publish_model(
             for file in model.model_files
             if file.purpose == "primary"
             and file.is_current
-            and file.storage_path
+            and file.storage_key
             and (file.size or 0) > 0
-            and file.format in PREVIEW_3D_FORMATS
         ),
         None,
     )
     if current_primary is None:
         raise ContentConflict(
-            "Model cannot be published: a valid primary model file is required"
+            "Model cannot be published: a valid current primary model file is required"
+        )
+    storage = get_asset_storage()
+    if current_primary.format not in {"stl", "3mf", "glb"}:
+        raise ContentConflict(
+            "Model cannot be published: the current primary must be STL, 3MF or GLB"
+        )
+    if not storage.exists(current_primary.storage_key):
+        raise ContentConflict(
+            "Model cannot be published: the stored primary file is missing"
         )
     model.status = "published"
     model.visibility = visibility
@@ -307,8 +216,24 @@ def unpublish_model(db: Session, model: Model) -> Model:
 
 
 def delete_model(db: Session, model: Model) -> None:
+    storage_keys = [
+        file.storage_key for file in model.model_files if file.storage_key
+    ]
     db.delete(model)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Failed to delete model %s; blobs left intact", model.id)
+        raise
+    storage = get_asset_storage()
+    for key in storage_keys:
+        try:
+            storage.delete(key)
+        except Exception:
+            # The database row is gone and public access is revoked.  Log the
+            # opaque key so an orphan cleanup job can recover the blob.
+            logger.exception("Failed to delete model blob %s after DB delete", key)
 
 
 def list_public_models(

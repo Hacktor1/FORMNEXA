@@ -149,16 +149,24 @@ class ModelFileSummary(BaseModel):
     is_current: bool
     superseded_at: datetime | None
     created_at: datetime | None
+    download_url: str | None = None
+    preview_url: str | None = None
 
 
 class PublicModelFile(BaseModel):
-    """Public file metadata contract (unchanged from PHASE 1)."""
+    """Public file metadata contract.
+
+    Storage keys, filesystem paths, checksums, MIME types, purposes and current
+    flags are intentionally absent.  URLs are safe, public-facing references.
+    """
 
     id: int
     filename: str
     format: str
     size: int
     created_at: datetime | None
+    download_url: str | None = None
+    preview_url: str | None = None
 
 
 class ModelSummary(BaseModel):
@@ -176,6 +184,10 @@ class ModelSummary(BaseModel):
     preview_file: str | None
     created_at: datetime | None
     updated_at: datetime | None
+
+
+class ModelFileListResponse(BaseModel):
+    files: list[ModelFileSummary]
 
 
 class Model3DPreview(BaseModel):

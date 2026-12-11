@@ -37,6 +37,8 @@ else:
 os.environ["FORMNEXA_ASSET_STORAGE_ROOT"] = str(_TMPDIR / "storage")
 os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://127.0.0.1:3000"
 
+from sqlalchemy import select
+
 from app.db.models import Author, Project, User
 from app.db.session import SessionLocal
 from app.main import app
@@ -48,6 +50,8 @@ from app.db.models import (
     AuthSession,
     AuthToken,
     Author,
+    Model,
+    ModelFile,
     Project,
     ProjectAsset,
     User,
@@ -93,6 +97,17 @@ def _clear_content_data() -> None:
         db.execute(delete(AuthToken))
         db.execute(delete(ProjectAsset))
         db.execute(delete(Project))
+        # Remove models/files created by tests so per-account quotas and
+        # sequence reuse cannot leak bytes between tests. Legacy NULL-owned
+        # seed models and their curated rows stay.
+        db.execute(
+            delete(ModelFile).where(
+                ModelFile.model_id.in_(
+                    select(Model.id).where(Model.owner_user_id.is_not(None))
+                )
+            )
+        )
+        db.execute(delete(Model).where(Model.owner_user_id.is_not(None)))
         # Keep legacy seed authors (NULL user_id/slug); remove only creator
         # profiles created by tests.
         db.execute(

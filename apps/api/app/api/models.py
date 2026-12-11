@@ -5,7 +5,7 @@ models, detail returns published public/unlisted models, and private/draft
 models are indistinguishable from missing slugs.  Owner routes are scoped to
 the authenticated session and never accept an owner id from the client.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.api.auth import get_current_session, require_csrf_session
@@ -13,12 +13,25 @@ from app.db.models import AuthSession, Model
 from app.db.session import get_db
 from app.schemas.models import (
     ModelCreateRequest,
+    ModelFileSummary,
     ModelListResponse,
     ModelPublishRequest,
     ModelUpdateRequest,
     OwnerModelDetail,
 )
+from app.services.asset_validation import (
+    AssetQuotaError,
+    AssetValidationError,
+)
 from app.services.content import ContentConflict, ContentValidation
+from app.services.model_dto import model_file_summaries, owner_model_detail
+from app.services.model_files import (
+    ModelFileConflict,
+    delete_model_file,
+    file_response,
+    open_model_file,
+    upload_model_file,
+)
 from app.services.model_lifecycle import (
     create_model,
     delete_model,
@@ -27,8 +40,8 @@ from app.services.model_lifecycle import (
     list_owned_models,
     list_public_models,
     model_summary,
-    owner_model_detail,
     publish_model,
+    public_model_detail,
     unpublish_model,
     update_model,
 )
@@ -283,6 +296,136 @@ def delete_my_model(
     return None
 
 
+def _owner_model(db, slug: str, session: AuthSession) -> Model:
+    model = get_owned_model(db, slug, session.user.id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    return model
+
+
+@models_router.post(
+    "/me/{slug}/files",
+    response_model=OwnerModelDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_my_model_file(
+    slug: str,
+    purpose: str = Query(
+        default="primary",
+        pattern="^(primary|source|preview)$",
+        description="File role: primary model, source, or preview",
+    ),
+    file: UploadFile = File(...),
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = _owner_model(db, slug, session)
+    try:
+        uploaded = upload_model_file(db, model, file, purpose)  # type: ignore[arg-type]
+    except AssetValidationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    except AssetQuotaError as exc:
+        raise HTTPException(status_code=403, detail=exc.detail) from exc
+    except ModelFileConflict as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    # Reload after commit so the DTO includes all current/superseded files.
+    owned = _owner_model(db, slug, session)
+    if uploaded.id is None:  # pragma: no cover - database always assigns it
+        raise HTTPException(status_code=500, detail="Model file was not created")
+    return owner_model_detail(owned)
+
+
+@models_router.get(
+    "/me/{slug}/files",
+    response_model=list[ModelFileSummary],
+)
+def list_my_model_files(
+    slug: str,
+    db=Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    model = _owner_model(db, slug, session)
+    return model_file_summaries(model)
+
+
+@models_router.delete(
+    "/me/{slug}/files/{file_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_my_model_file(
+    slug: str,
+    file_id: int,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = _owner_model(db, slug, session)
+    try:
+        delete_model_file(db, model, file_id)
+    except HTTPException:
+        raise
+    return None
+
+
+@models_router.get(
+    "/me/{slug}/files/{file_id}/download",
+)
+def download_my_model_file(
+    slug: str,
+    file_id: int,
+    db=Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    model = _owner_model(db, slug, session)
+    file, stream = open_model_file(db, model, file_id, preview=False)
+    return file_response(file, stream, inline=False)
+
+
+@models_router.get(
+    "/me/{slug}/files/{file_id}/preview",
+)
+def preview_my_model_file(
+    slug: str,
+    file_id: int,
+    db=Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    model = _owner_model(db, slug, session)
+    file, stream = open_model_file(db, model, file_id, preview=True)
+    return file_response(file, stream, inline=True)
+
+
+@models_router.get(
+    "/{slug}/files/{file_id}/download",
+)
+def download_public_model_file(
+    slug: str,
+    file_id: int,
+    db=Depends(get_db),
+):
+    """Download a file from a published model, following the public policy."""
+    model = get_public_model(db, slug)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    file, stream = open_model_file(db, model, file_id, preview=False)
+    return file_response(file, stream, inline=False)
+
+
+@models_router.get(
+    "/{slug}/files/{file_id}/preview",
+)
+def preview_public_model_file(
+    slug: str,
+    file_id: int,
+    db=Depends(get_db),
+):
+    """Preview a GLB file from a published model; other formats are 404."""
+    model = get_public_model(db, slug)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    file, stream = open_model_file(db, model, file_id, preview=True)
+    return file_response(file, stream, inline=True)
+
+
 @models_router.get("/{slug}")
 def get_model(
     slug: str,
@@ -297,4 +440,4 @@ def get_model(
     model = get_public_model(db, slug)
     if model is None:
         raise HTTPException(status_code=404, detail="Model not found")
-    return _serialize_model(model, include_files=True, include_status=True)
+    return public_model_detail(model)

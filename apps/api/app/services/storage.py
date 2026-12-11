@@ -11,19 +11,44 @@ or the asset service.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import tempfile
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Protocol
 
 from app.core.config import settings
 
 
+class StorageLimitExceeded(Exception):
+    """An upload exceeded the configured maximum size."""
+
+    def __init__(self, limit_bytes: int) -> None:
+        super().__init__("Upload exceeds the storage size limit")
+        self.limit_bytes = limit_bytes
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """Result of persisting an uploaded stream."""
+
+    key: str
+    size: int
+    sha256: str
+
+
 class AssetStorage(Protocol):
     def save(self, data: bytes, extension: str) -> tuple[str, int]:
         """Persist bytes and return ``(random_key, size_bytes)``."""
+        raise NotImplementedError
+
+    def save_stream(
+        self, stream: BinaryIO, extension: str, max_bytes: int
+    ) -> StoredFile:
+        """Stream-upload bytes with a hard per-upload size limit."""
         raise NotImplementedError
 
     def open(self, key: str) -> BinaryIO:
@@ -85,6 +110,51 @@ class LocalAssetStorage:
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
         return key, len(data)
+
+    def save_stream(
+        self, stream: BinaryIO, extension: str, max_bytes: int
+    ) -> StoredFile:
+        """Copy ``stream`` to a random key, enforcing the size limit while reading.
+
+        The copy is buffered on disk in a temporary file and atomically renamed
+        only after the complete stream has been read.  If the limit is
+        exceeded, the temporary file is removed and no final key is returned.
+        """
+        if not self._EXTENSION_RE.fullmatch(extension):
+            raise ValueError("Invalid storage extension")
+        directory = self.root / uuid.uuid4().hex[:2]
+        directory.mkdir(parents=True, exist_ok=True)
+        key = f"{directory.name}/{uuid.uuid4().hex}{extension.lower()}"
+        target = self._resolve(key)
+        temp_path: Path | None = None
+        hasher = hashlib.sha256()
+        size = 0
+        try:
+            with tempfile.NamedTemporaryFile(
+                dir=directory, prefix=".tmp-", delete=False
+            ) as temporary:
+                temp_path = Path(temporary.name)
+                while True:
+                    chunk = stream.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise StorageLimitExceeded(max_bytes)
+                    temporary.write(chunk)
+                    hasher.update(chunk)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            os.replace(temp_path, target)
+            temp_path = None
+            return StoredFile(key=key, size=size, sha256=hasher.hexdigest())
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
 
     def open(self, key: str) -> BinaryIO:
         path = self._resolve(key)

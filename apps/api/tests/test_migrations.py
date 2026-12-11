@@ -60,12 +60,10 @@ def test_fresh_sqlite_migration_from_other_working_dir(alembic_runner, tmp_path)
                 ).scalar()
                 == "Proprietary"
             )
-            assert (
-                connection.execute(
-                    text("SELECT version_num FROM alembic_version")
-                ).scalar()
-                == "0007_model_ownership_lifecycle"
-            )
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar()
+            assert version == "0008_model_files_storage"
             for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
                 assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
             assert connection.execute(
@@ -317,7 +315,7 @@ def test_postgres_migration_roundtrip_and_auth_constraints(pg_url, alembic_runne
         assert audit_user["nullable"] is True
 
         with engine.connect() as connection:
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007_model_ownership_lifecycle"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008_model_files_storage"
             for table in ("users", "sessions", "auth_tokens", "auth_audit_events"):
                 assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar() == 0
             assert connection.execute(
@@ -353,7 +351,7 @@ def test_postgres_migration_roundtrip_and_auth_constraints(pg_url, alembic_runne
         re_upgraded = alembic_runner("upgrade", "head", database_url=pg_url, cwd="/tmp")
         assert re_upgraded.returncode == 0, re_upgraded.stderr
         with engine.connect() as connection:
-            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007_model_ownership_lifecycle"
+            assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008_model_files_storage"
             assert connection.execute(text("SELECT count(*) FROM models")).scalar() == 4
 
         with engine.connect() as connection:
