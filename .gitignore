@@ -59,6 +59,8 @@ apps/web/.next/dev
 apps/web/.next/standalone
 apps/web/.next/server/app/index.html
 apps/web/.next/export-marker.json
+apps/web/test-results/
+apps/web/playwright-report/
 
 # ── OS / editors ──
 .DS_Store

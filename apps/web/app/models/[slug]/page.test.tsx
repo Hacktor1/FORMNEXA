@@ -25,6 +25,7 @@ const detail: ModelDetail = {
   description: "Testovací popis",
   category: "robotics",
   author: "Test Autor",
+  author_slug: "test-author",
   license: {
     name: "Test licence",
     commercial_use: true,
@@ -42,7 +43,61 @@ const detail: ModelDetail = {
   status: "published",
 };
 
-async function renderPage(slug = "starter-robot-arm", locale: "en" | "cs" = "en") {
+const previewDetail: ModelDetail = {
+  ...detail,
+  preview_file: "model.glb",
+  preview3d: {
+    supported_formats: ["glb", "gltf"],
+    format: "glb",
+    url: "/api/models/starter-robot-arm/files/1/preview",
+  },
+  files: [
+    {
+      id: 1,
+      filename: "model.glb",
+      format: "glb",
+      size: 2048,
+      created_at: null,
+      download_url: "/api/models/starter-robot-arm/files/1/download",
+      preview_url: "/api/models/starter-robot-arm/files/1/preview",
+    },
+    {
+      id: 2,
+      filename: "model.stl",
+      format: "stl",
+      size: 1024,
+      created_at: null,
+      download_url: "/api/models/starter-robot-arm/files/2/download",
+      preview_url: null,
+    },
+  ],
+};
+
+const stlDetail: ModelDetail = {
+  ...detail,
+  preview_file: null,
+  preview3d: {
+    supported_formats: ["glb", "gltf"],
+    format: null,
+    url: null,
+  },
+  files: [
+    {
+      id: 2,
+      filename: "model.stl",
+      format: "stl",
+      size: 1024,
+      created_at: null,
+      download_url: "/api/models/starter-robot-arm/files/2/download",
+      preview_url: null,
+    },
+  ],
+};
+
+async function renderPage(
+  slug = "starter-robot-arm",
+  locale: "en" | "cs" = "en",
+) {
   const element = await ModelDetailPage({
     locale,
     params: Promise.resolve({ slug }),
@@ -63,6 +118,31 @@ describe("Model detail page", () => {
     expect(html).toContain("Testovací robot");
     expect(html).not.toContain("Couldn't load model");
     expect(html).not.toContain("model-viewer");
+  });
+
+  it("renders the GLB preview, creator link and safe file actions", async () => {
+    mockedFetchModel.mockResolvedValue(previewDetail);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Test Autor");
+    expect(html).toContain("/creator/test-author");
+    expect(html).toContain("/api/models/starter-robot-arm/files/1/download");
+    expect(html).toContain("/api/models/starter-robot-arm/files/2/download");
+    expect(html).toContain("/api/models/starter-robot-arm/files/1/preview");
+    expect(html).not.toContain("Open 3D preview");
+    expect(html).not.toContain("storage_key");
+  });
+
+  it("renders a fallback and download links when no 3D preview exists", async () => {
+    mockedFetchModel.mockResolvedValue(stlDetail);
+
+    const html = await renderPage();
+
+    expect(html).not.toContain("model-viewer");
+    expect(html).not.toContain("Open 3D preview");
+    expect(html).toContain("/api/models/starter-robot-arm/files/2/download");
+    expect(html).toContain("STL");
   });
 
   it("renders Czech labels when the locale is cs", async () => {

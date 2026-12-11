@@ -23,6 +23,7 @@ export type ModelCardData = {
   description: string | null;
   category: string | null;
   author: string | null;
+  author_slug?: string | null;
   license: LicenseInfo | null;
   thumbnail: string | null;
   preview_file: string | null;

@@ -802,6 +802,178 @@ def test_private_draft_and_published_unlisted_file_access(
     assert owner_download.content == _stl_ascii()
 
 
+def test_public_detail_exposes_safe_preview_and_download_urls(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="public-glb-maker",
+        display_name="Public GLB Maker",
+    )
+    _create_model(
+        content_client,
+        account,
+        title="Public GLB",
+        slug="public-glb",
+    )
+    uploaded = _upload(
+        content_client, account, "public-glb", "model.glb", _glb()
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    file_id = uploaded.json()["files"][0]["id"]
+
+    published = content_client.post(
+        "/api/models/me/public-glb/publish",
+        json={"visibility": "public"},
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert published.status_code == 200, published.text
+
+    public = content_client.get("/api/models/public-glb")
+    assert public.status_code == 200, public.text
+    body = public.json()
+    assert body["preview3d"]["url"].endswith(f"/files/{file_id}/preview")
+    assert body["author_slug"] == "public-glb-maker"
+    assert body["files"][0]["download_url"].endswith(f"/files/{file_id}/download")
+    assert body["files"][0]["preview_url"].endswith(f"/files/{file_id}/preview")
+    assert "storage_key" not in json.dumps(body)
+
+    preview = content_client.get(
+        f"/api/models/public-glb/files/{file_id}/preview"
+    )
+    assert preview.status_code == 200
+    assert preview.content == _glb()
+
+    download = content_client.get(
+        f"/api/models/public-glb/files/{file_id}/download"
+    )
+    assert download.status_code == 200
+    assert download.content == _glb()
+
+    listing = content_client.get("/api/models", params={"q": "public-glb"})
+    assert listing.status_code == 200
+    assert listing.json()["models"][0]["author_slug"] == "public-glb-maker"
+
+
+def test_public_model_without_preview_still_downloads(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="public-stl-maker",
+        display_name="Public STL Maker",
+    )
+    _create_model(
+        content_client,
+        account,
+        title="Public STL",
+        slug="public-stl",
+    )
+    uploaded = _upload(
+        content_client, account, "public-stl", "model.stl", _stl_ascii()
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    file_id = uploaded.json()["files"][0]["id"]
+
+    published = content_client.post(
+        "/api/models/me/public-stl/publish",
+        json={"visibility": "public"},
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert published.status_code == 200, published.text
+
+    public = content_client.get("/api/models/public-stl")
+    assert public.status_code == 200, public.text
+    assert public.json()["preview3d"]["url"] is None
+    assert public.json()["preview3d"]["format"] is None
+    assert public.json()["files"][0]["download_url"].endswith(
+        f"/files/{file_id}/download"
+    )
+    assert public.json()["files"][0]["preview_url"] is None
+
+    download = content_client.get(
+        f"/api/models/public-stl/files/{file_id}/download"
+    )
+    assert download.status_code == 200
+    assert download.content == _stl_ascii()
+    preview = content_client.get(
+        f"/api/models/public-stl/files/{file_id}/preview"
+    )
+    assert preview.status_code == 404
+
+
+def test_unpublish_revokes_public_preview_and_download(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="revoke-files-maker",
+        display_name="Revoke Files Maker",
+    )
+    _create_model(
+        content_client,
+        account,
+        title="Revoke Files",
+        slug="revoke-files",
+    )
+    uploaded = _upload(
+        content_client, account, "revoke-files", "model.glb", _glb()
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    file_id = uploaded.json()["files"][0]["id"]
+
+    published = content_client.post(
+        "/api/models/me/revoke-files/publish",
+        json={"visibility": "public"},
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert published.status_code == 200, published.text
+
+    assert (
+        content_client.get(
+            f"/api/models/revoke-files/files/{file_id}/preview"
+        ).status_code
+        == 200
+    )
+    assert (
+        content_client.get(
+            f"/api/models/revoke-files/files/{file_id}/download"
+        ).status_code
+        == 200
+    )
+
+    unpublished = content_client.post(
+        "/api/models/me/revoke-files/unpublish",
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert unpublished.status_code == 200, unpublished.text
+
+    assert content_client.get("/api/models/revoke-files").status_code == 404
+    assert (
+        content_client.get(
+            f"/api/models/revoke-files/files/{file_id}/preview"
+        ).status_code
+        == 404
+    )
+    assert (
+        content_client.get(
+            f"/api/models/revoke-files/files/{file_id}/download"
+        ).status_code
+        == 404
+    )
+    listing = content_client.get("/api/models").json()
+    assert all(model["slug"] != "revoke-files" for model in listing["models"])
+
+    owner_download = content_client.get(
+        f"/api/models/me/revoke-files/files/{file_id}/download"
+    )
+    assert owner_download.status_code == 200
+    assert owner_download.content == _glb()
+
+
 def test_deleting_non_primary_keeps_published_model(
     content_client, content_fake_email
 ):

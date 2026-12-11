@@ -61,6 +61,7 @@ def _serialize_model(
         "description": model.description,
         "category": model.category.slug if model.category else None,
         "author": model.author.display_name if model.author else None,
+        "author_slug": model.author.slug if model.author else None,
         "license": (
             {
                 "name": model.license.name,

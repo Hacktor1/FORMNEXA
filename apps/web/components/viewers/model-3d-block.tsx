@@ -19,6 +19,9 @@ type Model3DBlockProps = {
   format: string | null;
   alt: string;
   locale?: Locale;
+  poster?: string | null;
+  /** Render the viewer immediately instead of behind an "Open" action. */
+  defaultOpen?: boolean;
 };
 
 export function Model3DBlock({
@@ -26,9 +29,11 @@ export function Model3DBlock({
   format,
   alt,
   locale = DEFAULT_LOCALE,
+  poster = null,
+  defaultOpen = false,
 }: Model3DBlockProps) {
   const t = getT(locale);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
 
   if (!url) {
     return (
@@ -46,7 +51,7 @@ export function Model3DBlock({
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-surface-2">
       {open ? (
-        <Model3DPreview src={url} alt={alt} locale={locale} />
+        <Model3DPreview src={url} alt={alt} poster={poster} locale={locale} />
       ) : (
         <div className="grid aspect-square place-items-center p-6 text-center">
           <Icon name="cube" className="h-8 w-8 text-faint" />

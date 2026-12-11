@@ -61,7 +61,10 @@ export async function ModelDetailPage({
             title={t("model.errorTitle")}
             description={t("model.errorDescription")}
             actionLabel={t("model.retry")}
-            actionHref={localizedPath(`/models/${encodeURIComponent(slug)}`, locale)}
+            actionHref={localizedPath(
+              `/models/${encodeURIComponent(slug)}`,
+              locale,
+            )}
           />
         </div>
       </main>
@@ -77,7 +80,16 @@ export async function ModelDetailPage({
       <BackLink locale={locale} />
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
         <div className="flex flex-col gap-6">
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-2">
+          {model.preview3d.url ? (
+            <Model3DBlock
+              url={model.preview3d.url}
+              format={model.preview3d.format}
+              alt={t("modelCard.preview", { title: model.title })}
+              locale={locale}
+              poster={model.thumbnail}
+              defaultOpen
+            />
+          ) : (
             <div className="relative aspect-[4/3]">
               <ModelMedia
                 model={model}
@@ -86,19 +98,15 @@ export async function ModelDetailPage({
                 sizes="(min-width: 1024px) 45vw, 100vw"
               />
             </div>
-          </div>
-          <Model3DBlock
-            url={model.preview3d.url}
-            format={model.preview3d.format}
-            alt={t("modelCard.preview", { title: model.title })}
-            locale={locale}
-          />
+          )}
         </div>
 
         <div className="flex flex-col gap-6">
           <div>
             <div className="flex flex-wrap gap-2">
-              <Badge tone="neutral">{categoryLabel(model.category, locale)}</Badge>
+              <Badge tone="neutral">
+                {categoryLabel(model.category, locale)}
+              </Badge>
               {model.license ? (
                 <Badge tone="accent">{model.license.name}</Badge>
               ) : (
@@ -107,7 +115,23 @@ export async function ModelDetailPage({
             </div>
             <h1 className="text-h1 mt-3">{model.title}</h1>
             <p className="text-small mt-2 text-muted">
-              {model.author ?? t("model.authorMissing")}
+              {model.author ? (
+                model.author_slug ? (
+                  <Link
+                    href={localizedPath(
+                      `/creator/${encodeURIComponent(model.author_slug)}`,
+                      locale,
+                    )}
+                    className="hover:underline"
+                  >
+                    {model.author}
+                  </Link>
+                ) : (
+                  model.author
+                )
+              ) : (
+                t("model.authorMissing")
+              )}
             </p>
             <p className="text-lead mt-4">
               {model.description ?? t("model.descriptionMissing")}
@@ -123,12 +147,30 @@ export async function ModelDetailPage({
             </div>
             <div>
               <dt className="text-faint">{t("model.category")}</dt>
-              <dd className="mt-0.5">{categoryLabel(model.category, locale)}</dd>
+              <dd className="mt-0.5">
+                {categoryLabel(model.category, locale)}
+              </dd>
             </div>
             <div>
               <dt className="text-faint">{t("model.author")}</dt>
               <dd className="mt-0.5">
-                {model.author ?? t("model.authorUnknown")}
+                {model.author ? (
+                  model.author_slug ? (
+                    <Link
+                      href={localizedPath(
+                        `/creator/${encodeURIComponent(model.author_slug)}`,
+                        locale,
+                      )}
+                      className="hover:underline"
+                    >
+                      {model.author}
+                    </Link>
+                  ) : (
+                    model.author
+                  )
+                ) : (
+                  t("model.authorUnknown")
+                )}
               </dd>
             </div>
             <div>
@@ -174,10 +216,33 @@ export async function ModelDetailPage({
                         {formatBytes(file.size, locale)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Badge tone="neutral">{file.format.toUpperCase()}</Badge>
                       {file.format === "glb" || file.format === "gltf" ? (
                         <Badge tone="accent">{t("model.files3d")}</Badge>
+                      ) : null}
+                      {file.download_url ? (
+                        <a
+                          href={file.download_url}
+                          download
+                          className="inline-flex items-center rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
+                        >
+                          {t("model.download")}
+                        </a>
+                      ) : (
+                        <span className="text-xs text-faint">
+                          {t("model.downloadUnavailable")}
+                        </span>
+                      )}
+                      {file.preview_url ? (
+                        <a
+                          href={file.preview_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center rounded-md border border-border px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
+                        >
+                          {t("model.preview")}
+                        </a>
                       ) : null}
                     </div>
                   </li>
@@ -197,23 +262,27 @@ export async function ModelDetailPage({
               <>
                 <dl className="mt-3 grid gap-3 text-small sm:grid-cols-2">
                   <div>
-                    <dt className="text-faint">
-                      {t("model.commercialUse")}
-                    </dt>
+                    <dt className="text-faint">{t("model.commercialUse")}</dt>
                     <dd className="mt-0.5">
-                      {model.license.commercial_use ? t("modelCard.yes") : t("modelCard.no")}
+                      {model.license.commercial_use
+                        ? t("modelCard.yes")
+                        : t("modelCard.no")}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-faint">{t("model.modification")}</dt>
                     <dd className="mt-0.5">
-                      {model.license.modification_allowed ? t("modelCard.yes") : t("modelCard.no")}
+                      {model.license.modification_allowed
+                        ? t("modelCard.yes")
+                        : t("modelCard.no")}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-faint">{t("model.attribution")}</dt>
                     <dd className="mt-0.5">
-                      {model.license.attribution_required ? t("modelCard.yes") : t("modelCard.no")}
+                      {model.license.attribution_required
+                        ? t("modelCard.yes")
+                        : t("modelCard.no")}
                     </dd>
                   </div>
                   <div>
@@ -238,7 +307,9 @@ export async function ModelDetailPage({
                 )}
               </>
             ) : (
-              <p className="text-small mt-2 text-muted">{t("model.noLicense")}</p>
+              <p className="text-small mt-2 text-muted">
+                {t("model.noLicense")}
+              </p>
             )}
           </section>
         </div>

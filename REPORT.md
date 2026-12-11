@@ -807,3 +807,38 @@ Independent review found a real runtime defect: `model_summary()` used `LicenseS
 Fix commit `ea77b544a6e0bb73ce5377c1cc7f545a24a2dfef` (`ea77b54`) imports `LicenseSummary`, assigns the resolved `license`/`category` relationships, and adds regression tests for license create/list/detail and PATCH, category PATCH, owner-list status/visibility filters, unknown category, unpublish on draft (409) and publish on an already-published model (409). Regression proof: removing the import made the license regression test fail with `NameError: name 'LicenseSummary' is not defined` at `model_summary()`.
 
 Verification: SQLite **190 passed, 1 skipped** (191 collected); PostgreSQL 17 **190 passed** (`-m "not postgres"`) plus **1 passed** migration marker (`-m postgres`) = **191 total**; `model_lifecycle.py` coverage **94%** (remaining misses are no-file public file/preview branches and publish success, the latter intentionally untestable without a real upload because 1.8A forbids fake files); frontend **88 passed in 20 files**, lint/typecheck/build clean, production EN/CS homepage checks pass; Docker image rebuilt/run against PostgreSQL 17 with `/healthz` 200 and `/api/models` 200 (4 public models). CI run **`48809797506`** — https://github.com/Hacktor1/FORMNEXA/actions/runs/48809797506 — targets `ea77b54` and is green for all four jobs. API contract and security rules are unchanged.
+
+---
+
+## PHASE 1.8D — Public Model Experience & Library Integration
+
+**Status:** implemented locally; final commit and CI run are recorded after push. PHASE 1.9 has not started.
+
+**Scope:** connect the Creator workflow to the public library so published GLB/GLTF models can be discovered, opened and downloaded by visitors. No model conversion, thumbnails, malware scanning, signed URLs/S3 storage, marketplace, AI or full Creator Studio features are added.
+
+### Implemented
+
+- Public model detail (`/models/[slug]` and `/cs/models/[slug]`) renders a real `@google/model-viewer` instance when `preview3d.url` exists, opens it directly, and falls back to the existing media/thumbnail treatment for STL/3MF without pretending conversion is possible.
+- File table exposes safe download and preview actions when the public URLs exist; author names link to `/creator/{author_slug}` when the author has a slug; EN/CS labels cover download, preview, unavailable preview and the updated preview note.
+- Public list/detail responses include additive `author_slug`; all other public DTO fields and visibility rules remain unchanged. Storage keys, paths, checksums, owner ids, internal file purposes and session data remain excluded.
+- API tests cover public GLB detail, STL-only download, unpublish revocation of public preview/download, owner access after unpublish, unlisted/list behavior and safe public URLs.
+- Browser E2E covers Explore → public detail → Czech detail, plus an optional configured GLB model that asserts the viewer loads, download/creator links exist and no viewer error is shown.
+
+### Verification
+
+- Backend SQLite: **217 passed, 1 skipped** (218 collected; PostgreSQL marker skipped).
+- Frontend unit: **104 passed in 23 files**; typecheck, ESLint and production build clean.
+- Real browser E2E against a production `next start` instance: **2/2 passed** with `E2E_GLB_MODEL=e2e-triangle` and a valid exported triangle GLB. The API `_glb()` fixture is a structural contract fixture, not a browser-presentable scene.
+- Full API suite includes 1.8B lifecycle/upload/visibility coverage plus the new 1.8D public-detail/no-preview/unpublish tests.
+- `local-projects/` is an untracked local user archive and is intentionally not committed.
+
+### Known limitations
+
+- No model conversion: STL/3MF do not get a fake 3D preview.
+- No thumbnail generation, malware scanning, signed URLs, S3/object storage or model versioning.
+- Optional Playwright E2E is not wired into the existing CI workflow; it is run locally against a seeded public model.
+- No production deployment, load test, backup drill or accessibility audit in this pass.
+
+### Commit / CI
+
+Pending final push and GitHub Actions run; this section is updated after the green run.
