@@ -1,25 +1,46 @@
-"""Model listing and detail endpoints (PHASE 1).
+"""Model listing, public detail and owner lifecycle endpoints.
 
-Supports the minimal search/filter surface needed by the frontend:
-free-text search over slug/title/description and filtering by category
-slug.  Listing is paginated with ``limit``/``offset`` and returns the
-total number of matches.  The detail endpoint exposes public metadata and
-model file references (without internal storage paths).
+Public routes remain backwards compatible: listing returns published/public
+models, detail returns published public/unlisted models, and private/draft
+models are indistinguishable from missing slugs.  Owner routes are scoped to
+the authenticated session and never accept an owner id from the client.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 
-from app.db.models import Category, Model
+from app.api.auth import get_current_session, require_csrf_session
+from app.db.models import AuthSession, Model
 from app.db.session import get_db
+from app.schemas.models import (
+    ModelCreateRequest,
+    ModelListResponse,
+    ModelPublishRequest,
+    ModelUpdateRequest,
+    OwnerModelDetail,
+)
+from app.services.content import ContentConflict, ContentValidation
+from app.services.model_lifecycle import (
+    create_model,
+    delete_model,
+    get_owned_model,
+    get_public_model,
+    list_owned_models,
+    list_public_models,
+    model_summary,
+    owner_model_detail,
+    publish_model,
+    unpublish_model,
+    update_model,
+)
 
 models_router = APIRouter(prefix="/models", tags=["models"])
 
 PREVIEW_3D_FORMATS = ("glb", "gltf")
-PUBLIC_VISIBILITY = "public"
 
 
-def _serialize_model(model: Model, include_files: bool = False) -> dict:
+def _serialize_model(
+    model: Model, *, include_files: bool = False, include_status: bool = False
+) -> dict:
     data = {
         "id": model.id,
         "slug": model.slug,
@@ -41,11 +62,24 @@ def _serialize_model(model: Model, include_files: bool = False) -> dict:
         "thumbnail": model.thumbnail,
         "preview_file": model.preview_file,
     }
-
+    if include_status:
+        data["status"] = model.status
     if include_files:
         files = sorted(model.model_files, key=lambda file: file.id)
+        # Prefer the current primary 3D file for the preview slot; legacy
+        # file rows and future superseded files fall back to any 3D file.
         three_d_file = next(
-            (file for file in files if file.format in PREVIEW_3D_FORMATS), None
+            (
+                file
+                for file in files
+                if file.purpose == "primary"
+                and file.is_current
+                and file.format in PREVIEW_3D_FORMATS
+            ),
+            next(
+                (file for file in files if file.format in PREVIEW_3D_FORMATS),
+                None,
+            ),
         )
         data["files"] = [
             {
@@ -71,7 +105,6 @@ def _serialize_model(model: Model, include_files: bool = False) -> dict:
             model.updated_at.isoformat() if model.updated_at else None
         )
         data["visibility"] = model.visibility
-
     return data
 
 
@@ -89,44 +122,16 @@ def list_models(
     ),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    db: Session = Depends(get_db),
+    db=Depends(get_db),
 ):
     """Return one page of public models plus the total number of matches."""
-    stmt = select(Model).where(Model.visibility == PUBLIC_VISIBILITY)
-    if category:
-        stmt = stmt.join(Category, Model.category_id == Category.id).where(
-            Category.slug == category
-        )
-    if q and q.strip():
-        like = f"%{q.strip()}%"
-        stmt = stmt.where(
-            or_(
-                Model.slug.ilike(like),
-                Model.title.ilike(like),
-                Model.description.ilike(like),
-            )
-        )
-
-    total = (
-        db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))
-        .scalar_one()
+    rows, total = list_public_models(
+        db,
+        query=q,
+        category=category,
+        limit=limit,
+        offset=offset,
     )
-
-    rows = (
-        db.execute(
-            stmt.options(
-                selectinload(Model.category),
-                selectinload(Model.author),
-                selectinload(Model.license),
-            )
-            .order_by(Model.id)
-            .limit(limit)
-            .offset(offset)
-        )
-        .scalars()
-        .all()
-    )
-
     return {
         "count": len(rows),
         "total": total,
@@ -138,25 +143,158 @@ def list_models(
     }
 
 
-@models_router.get("/{slug}")
-def get_model(slug: str, db: Session = Depends(get_db)):
-    """Return a single public model by slug, including file metadata.
+# Owner routes must be declared before "/{slug}" so "me" is not treated as a
+# public model slug.  Every mutation is authenticated and CSRF-protected; the
+# user id comes only from the server-side session.
+@models_router.post(
+    "/me",
+    response_model=OwnerModelDetail,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_my_model(
+    payload: ModelCreateRequest,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    try:
+        model = create_model(db, session.user, payload)
+    except ContentValidation as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
+    owned = get_owned_model(db, model.slug, session.user.id)
+    if owned is None:  # pragma: no cover - create just committed the row
+        raise HTTPException(status_code=404, detail="Model not found")
+    return owner_model_detail(owned)
 
-Private models are indistinguishable from missing models: the visibility
-filter is part of the query so the response is always a 404.
-"""
-    model = db.execute(
-        select(Model)
-        .options(
-            selectinload(Model.category),
-            selectinload(Model.author),
-            selectinload(Model.license),
-            selectinload(Model.model_files),
-        )
-        .where(Model.slug == slug, Model.visibility == PUBLIC_VISIBILITY)
-    ).scalar_one_or_none()
 
+@models_router.get("/me", response_model=ModelListResponse)
+def list_my_models(
+    q: str | None = Query(default=None, max_length=200),
+    status: str | None = Query(default=None, pattern="^(draft|published)$"),
+    visibility: str | None = Query(
+        default=None, pattern="^(private|unlisted|public)$"
+    ),
+    category: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db=Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    rows, total = list_owned_models(
+        db,
+        user_id=session.user.id,
+        limit=limit,
+        offset=offset,
+        status=status,
+        visibility=visibility,
+        query=q,
+        category=category,
+    )
+    return ModelListResponse(
+        count=len(rows),
+        total=total,
+        limit=limit,
+        offset=offset,
+        query=q or None,
+        category=category,
+        models=[model_summary(model) for model in rows],
+    )
+
+
+@models_router.get("/me/{slug}", response_model=OwnerModelDetail)
+def get_my_model(
+    slug: str,
+    db=Depends(get_db),
+    session: AuthSession = Depends(get_current_session),
+):
+    model = get_owned_model(db, slug, session.user.id)
     if model is None:
         raise HTTPException(status_code=404, detail="Model not found")
+    return owner_model_detail(model)
 
-    return _serialize_model(model, include_files=True)
+
+@models_router.patch("/me/{slug}", response_model=OwnerModelDetail)
+def update_my_model(
+    slug: str,
+    payload: ModelUpdateRequest,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = get_owned_model(db, slug, session.user.id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    try:
+        updated = update_model(db, model, payload)
+    except ContentValidation as exc:
+        raise HTTPException(status_code=422, detail=exc.detail) from exc
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
+    return owner_model_detail(updated)
+
+
+@models_router.post("/me/{slug}/publish", response_model=OwnerModelDetail)
+def publish_my_model(
+    slug: str,
+    payload: ModelPublishRequest | None = None,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = get_owned_model(db, slug, session.user.id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    visibility = payload.visibility if payload is not None else "public"
+    try:
+        publish_model(db, model, visibility)
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
+    owned = get_owned_model(db, slug, session.user.id)
+    if owned is None:  # pragma: no cover - publish just committed
+        raise HTTPException(status_code=404, detail="Model not found")
+    return owner_model_detail(owned)
+
+
+@models_router.post("/me/{slug}/unpublish", response_model=OwnerModelDetail)
+def unpublish_my_model(
+    slug: str,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = get_owned_model(db, slug, session.user.id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    try:
+        updated = unpublish_model(db, model)
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
+    return owner_model_detail(updated)
+
+
+@models_router.delete("/me/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_my_model(
+    slug: str,
+    db=Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    model = get_owned_model(db, slug, session.user.id)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    delete_model(db, model)
+    return None
+
+
+@models_router.get("/{slug}")
+def get_model(
+    slug: str,
+    db=Depends(get_db),
+):
+    """Return a single public model by slug, including file metadata.
+
+    Draft/private models are indistinguishable from missing models: the status
+    and visibility predicates are part of the query so the response is always
+    a 404.  Published unlisted models are reachable by direct slug.
+    """
+    model = get_public_model(db, slug)
+    if model is None:
+        raise HTTPException(status_code=404, detail="Model not found")
+    return _serialize_model(model, include_files=True, include_status=True)

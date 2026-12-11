@@ -100,7 +100,29 @@ class License(Base):
 
 
 class Model(Base):
+    """A catalog/model entry with a private owner and a draft/published lifecycle.
+
+    Legacy rows keep ``owner_user_id IS NULL`` and are curated public entries.
+    New API-created models are ``draft``/``private`` until an explicit publish
+    transition.  The status/visibility checks and composite index keep the
+    public query cheap and prevent invalid lifecycle states at the database
+    level on both SQLite and PostgreSQL.
+    """
+
     __tablename__ = "models"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'published')",
+            name="ck_models_status_valid",
+        ),
+        CheckConstraint(
+            "visibility IN ('private', 'unlisted', 'public')",
+            name="ck_models_visibility_valid",
+        ),
+        Index("ix_models_owner_user_id", "owner_user_id"),
+        Index("ix_models_status_visibility", "status", "visibility"),
+        Index("ix_models_updated_at", "updated_at"),
+    )
 
     id = Column(BigInteger, primary_key=True)
     slug = Column(String(220), nullable=False, unique=True, index=True)
@@ -109,10 +131,14 @@ class Model(Base):
     category_id = Column(BigInteger, ForeignKey("categories.id"), nullable=True, index=True)
     author_id = Column(BigInteger, ForeignKey("authors.id"), nullable=True, index=True)
     license_id = Column(BigInteger, ForeignKey("licenses.id"), nullable=True, index=True)
+    owner_user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     # public-facing references only (PHASE 3+ holds the actual files)
     thumbnail = Column(String(512))
     preview_file = Column(String(512))  # e.g. "previews/abc123.jpg"
-    visibility = Column(String(20), nullable=False, default="public")
+    status = Column(String(20), nullable=False, default="draft")
+    visibility = Column(String(20), nullable=False, default="private")
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -125,6 +151,9 @@ class Model(Base):
     category = relationship("Category", back_populates="models")
     author = relationship("Author", back_populates="models")
     license = relationship("License", back_populates="models")
+    owner = relationship(
+        "User", back_populates="models", foreign_keys=[owner_user_id]
+    )
     model_files = relationship(
         "ModelFile", back_populates="model", cascade="all, delete-orphan"
     )
@@ -134,7 +163,22 @@ class Model(Base):
 
 
 class ModelFile(Base):
+    """A file attached to a model.
+
+    PHASE 1.8A adds only the lifecycle metadata needed by the upcoming upload
+    phase: MIME type, purpose (preview/primary/thumbnail/source) and the
+    current/superseded flag.  Binary bytes and storage paths remain outside
+    the ORM public surface and are not serialized by the API.
+    """
+
     __tablename__ = "model_files"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('preview', 'primary', 'thumbnail', 'source')",
+            name="ck_model_files_purpose_valid",
+        ),
+        Index("ix_model_files_purpose_current", "model_id", "purpose", "is_current"),
+    )
 
     id = Column(BigInteger, primary_key=True)
     model_id = Column(
@@ -146,6 +190,10 @@ class ModelFile(Base):
     # storage_path is intentionally NOT exposed via the API
     storage_path = Column(String(512))
     checksum = Column(String(128), nullable=False)  # sha-256 hash
+    mime_type = Column(String(127), nullable=True)
+    purpose = Column(String(20), nullable=False, default="primary")
+    is_current = Column(Boolean, nullable=False, default=True)
+    superseded_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -388,6 +436,11 @@ class User(Base):
     )
     projects = relationship(
         "Project",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+    )
+    models = relationship(
+        "Model",
         back_populates="owner",
         cascade="all, delete-orphan",
     )

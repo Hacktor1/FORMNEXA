@@ -1,6 +1,7 @@
 # FORMNEXA — Architecture: current system and target direction
 
-**Status:** current implementation = PHASE 1.6 (Project Experience & Creator Workspace) on top of PHASE 1.5.2 secure project asset upload/delivery, PHASE 1.5.1 creator identity and project ownership, PHASE 1.4 authentication, PHASE 1.3.1 brand/ecosystem copy and PHASE 1.3 localization. Sections 2.1–2.11 are facts about the current code; section 3 is the proposed target and is **not implemented**. The documentation for this phase is code-and-docs, not docs-only.
+**Status:** current implementation = PHASE 1.8A (model ownership & lifecycle API) on top of PHASE 1.6 (Project Experience & Creator Workspace), PHASE 1.5.2 secure project asset upload/delivery, PHASE 1.5.1 creator identity and project ownership, PHASE 1.4 authentication, PHASE 1.3.1 brand/ecosystem copy and PHASE 1.3 localization. Sections 2.1–2.11 are facts about the current code; section 3 is the proposed target and is **not implemented**. The documentation for this phase is code-and-docs, not docs-only.
+
 **Legend:** **Implemented** = present in the current code. **Proposed** = a design concept for the future, not in the database or API. **Vision** = long-term aspiration.
 
 ---
@@ -30,7 +31,7 @@ It deliberately does **not** prescribe a complete migration, a new schema, or a 
 - **Database:** PostgreSQL 17 in Docker; SQLite locally. The API reads `DATABASE_URL` from the environment.
 - **Topology:** one API process (Docker runs 4 uvicorn workers) and the Next.js front end. The web app calls the API server-side with `API_BASE_URL`; the address is not exposed to the browser as `NEXT_PUBLIC_*`. There is no separate auth service, file service, queue, search service or worker in the current build.
 - **Deployment:** single-stage API Docker image, non-root `appuser`, entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then uvicorn. `docker-compose.yml` runs the API and PostgreSQL 17; the web app is run separately (currently local development). Production deployment is not performed in this environment.
-- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`, the PHASE 1.4 `/api/auth/*` account routes, the PHASE 1.5.1 `/api/creators` and `/api/projects` routes (owner-scoped `/me` workflows plus public listing/detail), and the web routes `/`, `/explore`, `/models/[slug]`, `/creator/[slug]`, `/creator/edit`, `/projects`, `/projects/[slug]`, `/workspace`, `/workspace/projects/new`, `/workspace/projects/[slug]/edit` with `/cs` mirrors. Uploads, comments, versions, components/BOM and production specifications remain absent. `users`/sessions/tokens support authentication; creator/project ownership is implemented for the account's own profile/projects, while roles, collaborators and team permissions remain proposed.
+- **Current public surface:** `/healthz`, `GET /api/models`, `GET /api/models/{slug}`, the PHASE 1.4 `/api/auth/*` account routes, the PHASE 1.5.1 `/api/creators` and `/api/projects` routes (owner-scoped `/me` workflows plus public listing/detail), the PHASE 1.8A owner model routes (`/api/models/me` and `/api/models/me/{slug}` with publish/unpublish), and the web routes `/`, `/explore`, `/models/[slug]`, `/creator/[slug]`, `/creator/edit`, `/projects`, `/projects/[slug]`, `/workspace`, `/workspace/projects/new`, `/workspace/projects/[slug]/edit` with `/cs` mirrors. Project asset uploads, comments, versions, components/BOM and production specifications remain absent; model/file uploads and real file serving remain absent in 1.8A. `users`/sessions/tokens support authentication; creator/project/model ownership is implemented for the account's own profile/projects/models, while roles, collaborators and team permissions remain proposed.
 
 ### 2.2 Repository map
 
@@ -41,8 +42,8 @@ formnexa/
 │   │   ├── app/
 │   │   │   ├── api/          # health.py, models.py, auth.py
 │   │   │   ├── core/         # config.py, middleware.py, security.py
-│   │   │   ├── services/     # auth.py, email.py, rate_limit.py
-│   │   │   ├── schemas/      # auth.py
+│   │   │   ├── services/     # auth.py, email.py, rate_limit.py, model_lifecycle.py
+│   │   │   ├── schemas/      # auth.py, models.py
 │   │   │   └── db/           # session.py, models.py, alembic/
 │   │   ├── tests/
 │   │   ├── alembic.ini
@@ -68,19 +69,27 @@ formnexa/
 
 1. The browser requests `/`, `/explore` or `/models/[slug]`.
 2. Next.js server components call the FastAPI API server-side. Search is a native GET form on the homepage and `/explore`, so it works without client-side JavaScript.
-3. `GET /api/models?q=&category=&limit=&offset=` validates input, filters to `visibility = 'public'`, searches slug/title/description and category, counts matches, and returns one page plus `total`. Ordering is by model id ascending. Invalid `limit` (1–500) or negative `offset` returns 422.
-4. `GET /api/models/{slug}` returns one public model with metadata, a `files` array (`id`, `filename`, `format`, `size`, `created_at`) and `preview3d` (`supported_formats`, `format`, `url`). `storage_path` and `checksum` are not serialized. A missing or non-public slug returns 404, so existence is not disclosed.
+3. `GET /api/models?q=&category=&limit=&offset=` validates input, filters to `status = 'published' AND visibility = 'public'`, searches slug/title/description and category, counts matches, and returns one page plus `total`. Ordering is by model id ascending. Invalid `limit` (1–500) or negative `offset` returns 422. `unlisted` models are excluded from this listing/search but remain directly addressable.
+4. `GET /api/models/{slug}` returns one published `public` or `unlisted` model with metadata, a `files` array (`id`, `filename`, `format`, `size`, `created_at`) and `preview3d` (`supported_formats`, `format`, `url`). `storage_path` and `checksum` are not serialized. A missing, draft/private or foreign slug returns 404, so existence is not disclosed. Owner requests go to `/api/models/me` / `/api/models/me/{slug}` and bypass the public visibility gate only when the session owner matches.
 5. `/explore` reads `page` (default 1; invalid values fall back to 1), sends `limit=12` and `offset=(page-1)*12`, computes `pages = ceil(total/limit)`, preserves `q`/`category` in pagination links, and handles an out-of-range page with a link to the last page. `/` uses `limit=12` for the hero/featured preview.
 6. `/models/[slug]` calls the detail endpoint. A 404 calls `notFound()`; other API errors render an error state with a retry link. A middleware pre-check rewrites a missing model to `/404` with HTTP 404 so crawlers get a real status. If the API is unreachable, the middleware passes through and the page shows its error state.
-7. On a fresh container, the entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then starts uvicorn.
+7. Owner model mutations (`POST /api/models/me`, `PATCH`, `DELETE`, publish/unpublish) require a verified session and `X-CSRF-Token`; ownership comes from the session, the SQL predicate includes `owner_user_id`, and new rows start draft/private. Publishing fails closed with 409 without title/description or a current primary 3D file.
+8. On a fresh container, the entrypoint runs `alembic upgrade head` when `RUN_MIGRATIONS=true`, then starts uvicorn.
 
 ### 2.4 Current API
 
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/healthz` | Service/environment status, database reachability, request id, response time. |
-| GET | `/api/models` | `q` (max 200; slug/title/description), `category` (max 120; slug), `limit` (1–500, default 100), `offset` (≥ 0). Returns `count` (rows in this page), `total` (public matches), `limit`, `offset`, `query`, `category`, `models`. Public only. Invalid limit/offset → 422. |
-| GET | `/api/models/{slug}` | Public detail: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`), `created_at`, `updated_at`, `visibility`. `preview3d.url` is `null` until a safe file-serving route exists. 404 for missing/non-public. |
+| GET | `/api/models` | `q` (max 200; slug/title/description), `category` (max 120; slug), `limit` (1–500, default 100), `offset` (≥ 0). Returns `count` (rows in this page), `total` (public matches), `limit`, `offset`, `query`, `category`, `models`. Public only, and only `status='published' AND visibility='public'`; `unlisted` is excluded from listing/search but direct-URL accessible. Invalid limit/offset → 422. |
+| GET | `/api/models/{slug}` | Public detail for a published `public` or `unlisted` model: metadata, `files` metadata, `preview3d` (`supported_formats`, `format`, `url`), `created_at`, `updated_at`, `status`, `visibility`. `preview3d.url` is `null` until a safe file-serving route exists. 404 for missing/draft/private/foreign models. |
+| POST | `/api/models/me` | Create a draft/private model owned by the session user; requires a verified Creator profile and `X-CSRF-Token`. Returns the new owner DTO with 201. |
+| GET | `/api/models/me` | List the session user's models (drafts/private and published/unlisted/public), ordered deterministically. Requires authentication. |
+| GET | `/api/models/me/{slug}` | Read one owned model, including draft/private and published states; foreign/nonexistent → 404. |
+| PATCH | `/api/models/me/{slug}` | Update editable metadata (title/description/category/license) on an owned model; requires CSRF; foreign/nonexistent → 404. |
+| POST | `/api/models/me/{slug}/publish` | Publish an owned draft; requires title/description and a current primary 3D file, otherwise 409; requires CSRF; foreign/nonexistent → 404. |
+| POST | `/api/models/me/{slug}/unpublish` | Return an owned published model to draft/private; requires CSRF; foreign/nonexistent → 404. |
+| DELETE | `/api/models/me/{slug}` | Delete an owned model; requires CSRF; foreign/nonexistent → 404. |
 | POST | `/api/auth/register` | Create account + single-use e-mail verification token; generic response; `503` without a configured sender. |
 | POST | `/api/auth/login` | Verify credentials, create a new independent session, set opaque `HttpOnly` cookie; generic `401` for unknown/wrong password and `403` for an unverified account with no session. |
 | POST | `/api/auth/logout` | Revoke current session, clear cookie; requires `X-CSRF-Token`. |
@@ -90,7 +99,7 @@ formnexa/
 | POST | `/api/auth/password/reset` | Consume reset token, change password, revoke all sessions. |
 | POST | `/api/auth/email/verify` | Consume verification token and mark the account verified. |
 
-The catalog API is read-only: no write/upload/content-ownership endpoints. There are no `storage_path` or `checksum` exposures and no fake file URL. Authentication is a separate surface; its routes and invariants are documented in `docs/SECURITY.md` and `docs/DATABASE.md` §1.7.
+The public catalog API is read-only: owner lifecycle writes are added under `/api/models/me`, but there is still no upload/content-ownership endpoint for real files. There are no `storage_path` or `checksum` exposures and no fake file URL. Authentication is a separate surface; its routes and invariants are documented in `docs/SECURITY.md` and `docs/DATABASE.md` §1.7.
 
 ### 2.5 Current data model
 
@@ -98,13 +107,13 @@ Seven catalog tables plus `projects`, `project_assets` and four authentication t
 
 Key facts:
 
-- `models` is one row per published/catalog item. It has one `author_id`, one `category_id` (nullable), one `license_id` (nullable), a `thumbnail`, a `preview_file`, a `visibility` string (default `public`) and timestamps.
-- `model_files` is a one-to-many child of `models` (`ON DELETE CASCADE`), with `filename`, `format`, `size`, `storage_path` and `checksum`. It is empty in the seed.
+- `models` is one row per catalog item, including owner drafts. It has one `author_id`, one `category_id` (nullable), one `license_id` (nullable), a `thumbnail`, a `preview_file`, a nullable `owner_user_id`, a `status` (`draft`/`published`, default draft for new rows and backfilled published for legacy) and a constrained `visibility` (`private`/`public`/`unlisted`, default private for new rows and backfilled public for legacy). Public seed rows are published/public with NULL ownership; new models start draft/private.
+- `model_files` is a one-to-many child of `models` (`ON DELETE CASCADE`), with `filename`, `format`, `size`, `storage_path`, `checksum`, plus nullable `mime_type`, `purpose` (`preview`/`primary`/`source`/`thumbnail`), `is_current` and `superseded_at` from `0007`. It is empty in the seed and has no upload endpoint in 1.8A.
 - `project_assets` is metadata-only: one row per uploaded file attached to a project, with ownership through the project, a random two-level storage key, SHA-256, validated format/size/type and timestamps. File bytes live outside PostgreSQL in the configurable asset storage root. It is the first PHASE 1.5.2 schema addition and is empty until users upload.
 - `collections` is a model-only many-to-many collection (`collection_models` with `position`); it has no owner, visibility, description of creator ownership or UI/API. It is empty in the seed.
 - There is no `ProjectVersion`, `Component`, `BuildGuide`, `Discussion` or `ProductionSpecification` table; `projects` is a first-class owner/scoped entity with a first asset child table but no version/component/guide/discussion/production children.
 - `authors` are seed entities with display name/description/profile image; the separate `users` table holds authentication records (hashed password, unique e-mail, audit-linked account). Migration `0004` adds nullable unique `authors.user_id` so one account owns at most one creator profile, and `projects.owner_user_id` links the owning account; `models.author_id` still points at a catalog author, which is not necessarily a user.
-- Migration `0001_init` creates the seven catalog tables, indexes, foreign keys and the seed and has a `downgrade`; `0002_auth` creates the four authentication tables, `0003_sessions` renames the public session table to `sessions`, and `0004_creators_projects` adds creator/project ownership; `0005_project_assets` adds `project_assets` and its `id_sequences` row; `0006_project_catalog` adds nullable project `category_id`/`license_id` foreign keys, indexes and an `updated_at` index. All have `downgrade` steps. `alembic upgrade head` is `0006_project_catalog`.
+- Migration `0001_init` creates the seven catalog tables, indexes, foreign keys and the seed and has a `downgrade`; `0002_auth` creates the four authentication tables, `0003_sessions` renames the public session table to `sessions`, `0004_creators_projects` adds creator/project ownership, `0005_project_assets` adds `project_assets` and its `id_sequences` row, `0006_project_catalog` adds nullable project `category_id`/`license_id` foreign keys, indexes and an `updated_at` index, and `0007_model_ownership_lifecycle` adds model ownership/lifecycle columns, checks and indexes, backfills legacy models as published/public with NULL ownership, adds `model_files` MIME/purpose/current/superseded metadata and seeds `models=4`. All have `downgrade` steps. `alembic upgrade head` is `0007_model_ownership_lifecycle`.
 - Seed: 5 authors, 6 categories, 5 licenses, 4 models (`starter-robot-arm`, `desktop-calculator`, `smart-lock`, `modular-rack`); `model_files`, `collections` and `collection_models` are 0.
 - SQLite is used locally; PostgreSQL 17 in Docker. The migration uses Python-generated timestamps and explicit IDs for dialect compatibility.
 
@@ -124,7 +133,7 @@ Key facts:
 
 `.github/workflows/ci.yml` has four jobs: backend (SQLite tests), PostgreSQL 17 (full suite with `TEST_DATABASE_URL` plus migration tests), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **167 passed, 1 skipped** (168 collected) on SQLite; the full suite also runs in the PostgreSQL 17 job with `TEST_DATABASE_URL` set; frontend **71 passed** in 19 files. The current change set is verified by the GitHub Actions run recorded in `REPORT.md`.
+At the time of writing: backend **185 passed, 1 skipped** (186 collected) on SQLite; the full suite also runs in the PostgreSQL 17 job with `TEST_DATABASE_URL` set (local PostgreSQL 17: **186 passed**); frontend **88 passed** in 20 files. The current change set is verified by the GitHub Actions run recorded in `REPORT.md`.
 
 ### 2.8 Current limits
 
@@ -135,7 +144,8 @@ At the time of writing: backend **167 passed, 1 skipped** (168 collected) on SQL
 - Search covers slug/title/description and category for models, and `q`/creator/category/content_type/sort for projects; there is no full-text ranking, license/file-type/creator facet, recommendation or cross-entity search. Project search reuses the public project API with an optional creator filter.
 - UI copy is localized for English and Czech, but model and project content is not translated. There is no content-management/translation workflow yet.
 - The API runs migrations in each replica via the entrypoint; for multiple replicas this should become a one-shot migration job.
-- `models.visibility` remains a free-text string with a default of `public`; the new `projects` table has database check constraints for `status` and `visibility`, and the API only exposes valid project states. The catalog model itself has not been converted to the same constrained enum.
+- `models.visibility` is now constrained by `0007` (`private`/`public`/`unlisted`), as is `status`; new rows default to draft/private and legacy rows are backfilled published/public. The API still filters public listing/search to published/public and allows direct-URL access to published/unlisted, so the catalog enum is consistent with projects.
+- Model ownership is implemented for API drafts/publish/unpublish, but there is no Creator Studio UI, no file upload and no real file serving; model files remain empty until PHASE 1.8B.
 - Meilisearch settings exist in `config.py` but are not wired into the application; search is database-backed.
 - No production deployment, production load testing, monitoring stack or backups were performed.
 
@@ -195,6 +205,18 @@ At the time of writing: backend **167 passed, 1 skipped** (168 collected) on SQL
 **Data/security:** no new tables or API contracts; `0006_project_catalog` adds nullable project category/license foreign keys, indexes and an `updated_at` index. Existing project/asset ownership and visibility rules are unchanged; public creator projects come only from `list_creator_public_projects` and public creator DTOs expose only safe fields. The backend test `test_public_creator_profile_and_project_listing_are_isolated` creates public/unlisted/public-private/draft projects and asserts the public profile key set, no email/user id, total 1 and only the public project in both creator and project listings, with search isolation for private/draft projects and 404 for unknown creators. Tests cover workspace filter persistence/empty/error, Explore project view/content types/empty/error, `/projects` content-type filtering, creator/project isolation, and existing detail/asset visibility.
 
 **Limitations:** `/projects` remains project-only while `/explore` offers both views (the two are linked but not merged into one route); there is still no unified Create studio, model/library upload, full Creator Studio, recommendations/ratings/follows or content translation. Workspace error/empty states are UI-only; ownership remains backend-enforced. PostgreSQL 17, Docker build/health and production build are verified by CI.
+
+### 2.12 PHASE 1.8A — model ownership & lifecycle API (implemented)
+
+**Scope:** turn the metadata-only catalog into an owner-aware model lifecycle without uploads. Migration `0007_model_ownership_lifecycle` is additive and reversible: nullable `models.owner_user_id` (FK users CASCADE), `models.status` (`draft`/`published`) and `models.visibility` (`private`/`public`/`unlisted`) with checks/indexes, `model_files.mime_type`/`purpose`/`is_current`/`superseded_at` with a purpose check and current/superseded consistency check, indexes for owner/status/visibility/purpose, a backfill of all legacy models as published/public with NULL ownership, and a `models=4` sequence row. `model_files` gets no speculative versioning/scan state. Public seed rows remain published/public and untouched; new rows default draft/private.
+
+**API implemented (base `/api`):** `POST /api/models/me`, `GET /api/models/me` (with `q`, `status`, `visibility`, `category`, `limit` and `offset`), `GET/PATCH/DELETE /api/models/me/{slug}`, `POST /api/models/me/{slug}/publish`, `POST /api/models/me/{slug}/unpublish`. Mutations require a verified session and `X-CSRF-Token`; ownership is taken from the session and included in the SQL predicate, so foreign/nonexistent models return 404. A valid Creator profile is required to create. New models are draft/private. Publish requires title/description and a current primary 3D file; otherwise 409. Unpublish returns an owned published model to draft/private. Public listing/search filters `status='published' AND visibility='public'`; public detail accepts published public/unlisted; drafts/private and foreign models return 404. Public DTOs omit owner ids, storage paths and checksums; owner DTOs may include lifecycle/ownership fields needed by the UI.
+
+**Tests:** `tests/test_model_ownership.py` adds 17 tests covering anonymous creation, non-Creator rejection, Creator draft creation/list/read/update, cross-owner read/update/delete 404, forged owner IDs, draft/private leakage through public listing/detail, published/public visibility, unlisted direct access but listing exclusion, unpublish, incomplete publish 409, owner delete, legacy seed immutability/public access, public DTO isolation and owner-list query/category filtering. `test_migrations.py` adds SQLite/PG downgrade/re-upgrade and backfill/current checks; `test_project_assets.py` keeps the legacy asset tests green. Full backend: **185 passed, 1 skipped** (186 collected) on SQLite and **186 passed** on PostgreSQL 17 locally; frontend **88 passed**. The Docker image builds and is healthy against PostgreSQL 17 with 4 public models and `/api/models/me` → 401 anonymously. Full CI run ID/results are recorded in `docs/PHASE_1.8A_REPORT.md` after push.
+
+**Data/security:** ownership is not a client-supplied field; create binds the session user, update/delete/publish use a session-owned predicate, and public DTOs use an explicit allowlist. The owner endpoints are separate from public routes, so a draft cannot be reached by guessing its slug. No upload endpoint or fake primary file exists; publish refuses incomplete models, so the phase prepares 1.8B without faking readiness.
+
+**Limitations:** no Creator Studio UI, model/file upload, thumbnail/3D serving, scanning, signed URLs, or model library versioning; `model_files` remains empty in the seed. Legacy models remain curated NULL-owned public entries and cannot be modified by ordinary users. Roles/collaborators and full authorization remain proposed.
 
 ---
 
@@ -396,9 +418,9 @@ The modular monolith can expose internal module interfaces (function/service cal
 | Current | Target | Change |
 |---|---|---|
 | `authors` (seed labels) | `creators` (+ accounts/roles later) | Profile/ownership model; accounts are a separate identity concern. |
-| `models` (one row per catalog item) | `projects` (root, optional sections) | Project can contain many asset types; sections optional. |
+| `models` (one row per catalog item, now owner-aware drafts) | `projects` (root, optional sections) | Project can contain many asset types; sections optional. PHASE 1.8A adds owner/status/visibility lifecycle without uploads. |
 | `projects` (owner/draft/publish, no assets) | `projects` + `project_assets` | PHASE 1.5.2 adds owner-scoped upload/metadata/delete, public delivery with status/visibility re-checks and safe download/preview URLs. |
-| `model_files` (files per model) | `project_assets` + `asset_files` | Limited `project_assets` implemented (metadata, SHA-256, one local file, owner/public visibility rules); `asset_files` with purpose/scan status and versions remains future. |
+| `model_files` (files per model; now MIME/purpose/current metadata) | `project_assets` + `asset_files` | Limited `project_assets` implemented (metadata, SHA-256, one local file, owner/public visibility rules); `model_files` gains 1.8A metadata but no upload; `asset_files` with purpose/scan status and versions remains future. |
 | `collections` (model-only join) | `collections` of projects (extend; owner/visibility) | Repurpose/extend; not the same as a project. |
 | `licenses` (basic flags) | Richer license model (compatibility, marketplace/remix rules) | Additive license metadata; preserve seed rows. |
 | `categories` (hierarchical seed) | Category/tag taxonomy | Keep/extend; add tags and richer facets. |

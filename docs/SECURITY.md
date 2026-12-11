@@ -310,6 +310,17 @@ is writable without root. Metadata remains in PostgreSQL; deleting the volume
 orphans blobs that are never served, so treat it as durable storage with a
 backup/retention policy rather than ephemeral cache.
 
+## PHASE 1.8A — model ownership & lifecycle authorization
+
+- **Server-side ownership:** the owner id comes only from the authenticated `AuthSession.user.id`. No request schema accepts `owner_user_id`/`owner_id`; create binds the session user, while read/update/delete/publish use a SQL predicate with `Model.owner_user_id == user_id`. Foreign and nonexistent slugs are indistinguishable and return 404.
+- **Visibility predicates:** public list requires `status='published' AND visibility='public'`; public detail accepts `status='published' AND visibility IN ('public','unlisted')`. Draft/private and foreign models never return from public endpoints. Unlisted rows are hidden from listing but reachable by direct slug, matching the existing project policy.
+- **CSRF/session:** all owner mutations require a verified session and `X-CSRF-Token`; reads require a session but not CSRF. New models are created as draft/private and require a Creator profile. `status`/`visibility` are rejected in the create body.
+- **Publish fail-closed:** publish requires title/description plus a current primary GLB/GLTF file with a storage path and non-zero size; otherwise 409. There is no upload endpoint and no fake primary file. Unpublish sets draft/private.
+- **DTO isolation:** public models expose an explicit metadata/file allowlist and omit owner ids, storage paths, checksums, sessions and CSRF tokens. Owner DTOs include lifecycle/ownership fields only on the owner routes.
+- **Migration integrity:** `0007` adds checks for `models.status`/`visibility`, `model_files.purpose`, and current/superseded consistency, indexes, a legacy backfill to published/public with NULL ownership, and draft/private defaults for new rows. SQLite batch rebuild and PostgreSQL downgrade/re-upgrade are covered.
+- **Verification:** SQLite full suite **185 passed, 1 skipped** (186 collected); PostgreSQL 17 full suite **186 passed** plus migration marker **1 passed**; frontend **88 passed** in 20 files; lint/typecheck/build clean; Docker image build and API health/data check against PostgreSQL 17 pass. CI is recorded in [`PHASE_1.8A_REPORT.md`](PHASE_1.8A_REPORT.md) after push.
+- **Residual:** unlisted direct URL is a documented policy, not protection against a leaked link; no uploads, malware scanning, signed URLs/S3, file serving, model versioning, roles/collaborators or full Creator Studio. Legacy NULL-owned seed models remain curated public rows and cannot be modified by ordinary users.
+
 ## Residual risks / before public exposure
 
 - **Authentication exists; ownership is minimal.** `users`/`sessions` and the PHASE 1.5.1 creator/project ownership layer are in place. A user may own at most one creator profile and their own projects; there are no roles, collaborators, teams or shared permissions. The public API exposes only published public/unlisted projects and public creator profiles. Keep this a single-owner catalogue until role/collaborator and moderation design is tested. Project asset uploads are owner-only and public delivery is visibility-gated, but there is still no malware scanning, virus definitions, per-asset purpose/scan state or signed-URL access model; add these before public exposure of untrusted files.
