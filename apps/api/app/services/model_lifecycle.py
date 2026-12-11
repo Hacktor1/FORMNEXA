@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.ids import next_id
 from app.core.slugs import unique_slug
 from app.db.models import Category, License, Model, ModelFile, User
-from app.schemas.content import Visibility
+from app.schemas.content import LicenseSummary, Visibility
 from app.schemas.models import (
     ModelCreateRequest,
     ModelDetail,
@@ -254,9 +254,11 @@ def update_model(
     if "category_id" in changes:
         category, _ = _resolve_catalog(db, changes["category_id"], None)
         model.category_id = category.id if category is not None else None
+        model.category = category
     if "license_id" in changes:
         _, license = _resolve_catalog(db, None, changes["license_id"])
         model.license_id = license.id if license is not None else None
+        model.license = license
     model.updated_at = utcnow()
     db.commit()
     return model

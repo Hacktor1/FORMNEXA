@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -188,7 +189,155 @@ def test_creator_can_create_list_read_and_update_own_model(
     assert patched.json()["visibility"] == "private"
 
 
-def test_owner_list_filters_by_query_and_category(content_client, content_fake_email):
+def _license_catalog(content_client: TestClient) -> dict[str, dict[str, Any]]:
+    response = content_client.get("/api/projects/catalog")
+    assert response.status_code == 200, response.text
+    return {
+        item["name"]: item
+        for item in response.json()["licenses"]
+    }
+
+
+def test_license_is_returned_on_create_list_and_read(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="license-maker",
+        display_name="License Maker",
+    )
+    licenses = _license_catalog(content_client)
+    license_item = licenses["CC BY 4.0"]
+    expected_license = {
+        "name": "CC BY 4.0",
+        "commercial_use": license_item["commercial_use"],
+        "modification_allowed": license_item["modification_allowed"],
+        "attribution_required": license_item["attribution_required"],
+        "source_url": license_item["source_url"],
+    }
+
+    created = _create_model(
+        content_client,
+        account,
+        title="Licensed Model",
+        slug="licensed-model",
+        license_id=license_item["id"],
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["license"] == expected_license
+
+    listed = content_client.get("/api/models/me")
+    assert listed.status_code == 200
+    listed_item = listed.json()["models"][0]
+    assert listed_item["slug"] == "licensed-model"
+    assert listed_item["license"] == expected_license
+
+    own = content_client.get("/api/models/me/licensed-model")
+    assert own.status_code == 200
+    assert own.json()["license"] == expected_license
+
+
+def test_license_can_be_updated_and_reflected_in_list_and_detail(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="license-update-maker",
+        display_name="License Update Maker",
+    )
+    licenses = _license_catalog(content_client)
+    initial_license = licenses["CC BY 4.0"]
+    updated_license = licenses["CC BY-SA 4.0"]
+
+    created = _create_model(
+        content_client,
+        account,
+        title="Licensed Model",
+        slug="licensed-model-update",
+        license_id=initial_license["id"],
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["license"]["name"] == "CC BY 4.0"
+
+    patched = content_client.patch(
+        "/api/models/me/licensed-model-update",
+        json={"license_id": updated_license["id"]},
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["license"]["name"] == "CC BY-SA 4.0"
+    assert patched.json()["license"]["commercial_use"] == updated_license[
+        "commercial_use"
+    ]
+    assert patched.json()["license"]["modification_allowed"] == updated_license[
+        "modification_allowed"
+    ]
+    assert patched.json()["license"]["attribution_required"] == updated_license[
+        "attribution_required"
+    ]
+    assert patched.json()["license"]["source_url"] == updated_license["source_url"]
+
+    own = content_client.get("/api/models/me/licensed-model-update")
+    assert own.status_code == 200
+    assert own.json()["license"]["name"] == "CC BY-SA 4.0"
+
+    listed = content_client.get("/api/models/me")
+    assert listed.status_code == 200
+    listed_item = listed.json()["models"][0]
+    assert listed_item["slug"] == "licensed-model-update"
+    assert listed_item["license"]["name"] == "CC BY-SA 4.0"
+
+
+def test_category_can_be_updated_and_reflected_in_list_and_detail(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="category-update-maker",
+        display_name="Category Update Maker",
+    )
+    catalog = content_client.get("/api/projects/catalog")
+    assert catalog.status_code == 200, catalog.text
+    categories = catalog.json()["categories"]
+    assert len(categories) >= 2
+    initial_category = categories[0]
+    updated_category = categories[1]
+
+    created = _create_model(
+        content_client,
+        account,
+        title="Categorized Model",
+        slug="categorized-model",
+        category_id=initial_category["id"],
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["category"] == initial_category["slug"]
+
+    patched = content_client.patch(
+        "/api/models/me/categorized-model",
+        json={"category_id": updated_category["id"]},
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["category"] == updated_category["slug"]
+
+    own = content_client.get("/api/models/me/categorized-model")
+    assert own.status_code == 200
+    assert own.json()["category"] == updated_category["slug"]
+
+    listed = content_client.get("/api/models/me")
+    assert listed.status_code == 200
+    listed_item = listed.json()["models"][0]
+    assert listed_item["slug"] == "categorized-model"
+    assert listed_item["category"] == updated_category["slug"]
+
+
+def test_owner_list_filters_by_query_and_category(
+    content_client, content_fake_email
+):
     account = _maker(
         content_client,
         content_fake_email,
@@ -231,6 +380,34 @@ def test_owner_list_filters_by_query_and_category(content_client, content_fake_e
         "filtered-widget"
     ]
     assert by_category.json()["category"] == category_slug
+
+    drafts = content_client.get("/api/models/me", params={"status": "draft"})
+    assert drafts.status_code == 200
+    assert {item["slug"] for item in drafts.json()["models"]} == {
+        "filtered-widget",
+        "other-widget",
+    }
+
+    privates = content_client.get("/api/models/me", params={"visibility": "private"})
+    assert privates.status_code == 200
+    assert {item["slug"] for item in privates.json()["models"]} == {
+        "filtered-widget",
+        "other-widget",
+    }
+
+    published = content_client.get("/api/models/me", params={"status": "published"})
+    assert published.status_code == 200
+    assert published.json()["total"] == 0
+
+    public = content_client.get("/api/models/me", params={"visibility": "public"})
+    assert public.status_code == 200
+    assert public.json()["total"] == 0
+
+    missing_category = content_client.get(
+        "/api/models/me", params={"category": "does-not-exist"}
+    )
+    assert missing_category.status_code == 200
+    assert missing_category.json()["total"] == 0
 
 
 def test_duplicate_slug_returns_conflict(content_client, content_fake_email):
@@ -477,6 +654,55 @@ def test_incomplete_model_cannot_be_published(content_client, content_fake_email
     assert own.status_code == 200
     assert own.json()["status"] == "draft"
     assert own.json()["visibility"] == "private"
+
+
+def test_unpublish_rejects_draft_model(content_client, content_fake_email):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="unpublish-draft-maker",
+        display_name="Unpublish Draft Maker",
+    )
+    created = _create_model(
+        content_client,
+        account,
+        title="Draft Model",
+        slug="draft-unpublish",
+    )
+    assert created.status_code == 201, created.text
+
+    response = content_client.post(
+        "/api/models/me/draft-unpublish/unpublish",
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert response.status_code == 409, response.text
+    assert "not published" in response.json()["detail"].lower()
+
+
+def test_publish_rejects_already_published_model(
+    content_client, content_fake_email
+):
+    account = _maker(
+        content_client,
+        content_fake_email,
+        slug="already-published-maker",
+        display_name="Already Published Maker",
+    )
+    created = _create_model(
+        content_client,
+        account,
+        title="Already Published",
+        slug="already-published",
+    )
+    assert created.status_code == 201, created.text
+    _set_state("already-published", status="published", visibility="public")
+
+    response = content_client.post(
+        "/api/models/me/already-published/publish",
+        headers=content_headers(account["csrf_token"]),
+    )
+    assert response.status_code == 409, response.text
+    assert "already published" in response.json()["detail"].lower()
 
 
 def test_owner_can_delete_own_model(content_client, content_fake_email):
