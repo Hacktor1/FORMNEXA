@@ -799,3 +799,11 @@ Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable
 **CI:** run `48796314814` is green for Backend, PostgreSQL 17, Frontend and Docker. Known limitations: no uploads/file serving/thumbnails/scanning/signed URLs; legacy NULL-owned seeds are curated and non-editable; unlisted direct URL is policy, not leak protection; no roles/collaborators/versioning/Creator Studio; no production deployment/load/backup drill or browser E2E.
 
 Full report: [`docs/PHASE_1.8A_REPORT.md`](docs/PHASE_1.8A_REPORT.md).
+
+### Post-implementation review fix (ea77b54)
+
+Independent review found a real runtime defect: `model_summary()` used `LicenseSummary` without importing it from `app.schemas.content`, so any owner model with a license failed with `NameError` on owner create/read/list. It also found that `update_model()` updated `license_id`/`category_id` but not the SQLAlchemy relationship attributes; with `expire_on_commit=False`, PATCH returned stale license/category values.
+
+Fix commit `ea77b544a6e0bb73ce5377c1cc7f545a24a2dfef` (`ea77b54`) imports `LicenseSummary`, assigns the resolved `license`/`category` relationships, and adds regression tests for license create/list/detail and PATCH, category PATCH, owner-list status/visibility filters, unknown category, unpublish on draft (409) and publish on an already-published model (409). Regression proof: removing the import made the license regression test fail with `NameError: name 'LicenseSummary' is not defined` at `model_summary()`.
+
+Verification: SQLite **190 passed, 1 skipped** (191 collected); PostgreSQL 17 **190 passed** (`-m "not postgres"`) plus **1 passed** migration marker (`-m postgres`) = **191 total**; `model_lifecycle.py` coverage **94%** (remaining misses are no-file public file/preview branches and publish success, the latter intentionally untestable without a real upload because 1.8A forbids fake files); frontend **88 passed in 20 files**, lint/typecheck/build clean, production EN/CS homepage checks pass; Docker image rebuilt/run against PostgreSQL 17 with `/healthz` 200 and `/api/models` 200 (4 public models). CI run **`48809797506`** — https://github.com/Hacktor1/FORMNEXA/actions/runs/48809797506 — targets `ea77b54` and is green for all four jobs. API contract and security rules are unchanged.

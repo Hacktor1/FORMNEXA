@@ -133,3 +133,31 @@ The CI log also shows a non-fatal GitHub-hosted Node.js 20 deprecation annotatio
 ## Next
 
 PHASE 1.8B can start only after this phase is accepted. The natural next step is a real model upload/storage pipeline with content validation, file serving/signed URLs, thumbnail/preview generation and scan metadata, then a Creator Studio model list/editor.
+
+---
+
+## Post-implementation review fix — ea77b54
+
+An independent review after the 1.8A implementation found a real runtime defect: `model_summary()` constructed `LicenseSummary` without importing it from `app.schemas.content`. Any owner model with a license therefore failed with `NameError` on `POST /api/models/me`, `GET /api/models/me` and `GET /api/models/me/{slug}`. The review also found a related defect in `update_model()`: it updated `license_id`/`category_id` but did not assign the corresponding SQLAlchemy relationship attributes. Because the session uses `expire_on_commit=False`, a PATCH returned the pre-update license/category instead of the new values.
+
+Fix commit `ea77b544a6e0bb73ce5377c1cc7f545a24a2dfef` (`ea77b54`):
+
+- imports `LicenseSummary` from `app.schemas.content`;
+- assigns `model.license = license` and `model.category = category` after resolving the catalog rows, so PATCH responses and subsequent reads use the new relationships;
+- adds regression tests for create/list/detail with a license, PATCH license followed by list/detail, and PATCH category followed by list/detail;
+- adds coverage for owner-list `status`/`visibility` filters and unknown category (empty result), unpublish on a draft (409), and publish on an already-published model (409).
+
+Regression proof: with the import temporarily removed, `test_license_is_returned_on_create_list_and_read` failed with `NameError: name 'LicenseSummary' is not defined` at `model_summary()`; after restoring the fix it passes.
+
+Verification for the fix:
+
+- SQLite: **190 passed, 1 skipped** (191 collected); the skipped test is the PostgreSQL marker.
+- PostgreSQL 17: **190 passed** with `-m "not postgres"` plus **1 passed** migration marker (`-m postgres`), i.e. **191 total**.
+- `model_lifecycle.py` coverage: **94%** (132 statements, 8 missed). Lines 101 and 114-115 are the no-file public file/preview branches; lines 292-296 are publish success, which intentionally cannot be exercised without a real primary file because 1.8A has no upload endpoint and forbids creating fake files.
+- Frontend: **88 passed in 20 files**; `npm run lint`, `npm run typecheck` and `npm run build` clean; production EN/CS homepage checks pass.
+- Docker API image rebuilt with Podman from `infrastructure/docker/Dockerfile.api`, started against PostgreSQL 17 with migrations: `/healthz` 200, `/api/models` 200 with the same four public models.
+- API contract, ownership rules and security posture are unchanged. No public endpoint returns draft/private; owner ids and storage paths remain hidden from public DTOs.
+
+CI run **`48809797506`** — https://github.com/Hacktor1/FORMNEXA/actions/runs/48809797506 — targets `ea77b544a6e0bb73ce5377c1cc7f545a24a2dfef` and is green for all four jobs: Backend (Python), PostgreSQL 17, Frontend (Next.js) and Docker (API image).
+
+Known limitations from 1.8A remain: no uploads/file serving/thumbnails/scanning/signed URLs; legacy NULL-owned seeds are curated and non-editable; unlisted direct URL is policy, not leak protection; no roles/collaborators/versioning/Creator Studio; no production deployment/load/backup drill or browser E2E.
