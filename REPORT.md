@@ -785,3 +785,17 @@ Only additive `0006_project_catalog` (down from `0005_project_assets`): nullable
 - No unified Create studio, model/library upload, full Creator Studio, recommendations/ratings/follows or content translation.
 - Workspace error/empty states are UI-only; ownership/visibility remains backend-enforced.
 - PostgreSQL 17 suite/migrations and the production build are verified locally and in CI; Docker image build/health is verified in CI and locally with Podman (local Docker daemon not used).
+
+---
+
+## PHASE 1.8A — Model Ownership & Lifecycle API (implemented)
+
+**Status:** implemented, committed, pushed and verified on GitHub. Implementation commit `69cabbbba10726983ca33efec575c2728a37366d` (`69cabbb`); CI run `48796314814` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48796314814 — all four jobs green.
+
+**Scope:** additive reversible migration `0007_model_ownership_lifecycle` adds nullable `models.owner_user_id` (FK users, ON DELETE CASCADE), constrained `status` (`draft`/`published`) and `visibility` (`private`/`public`/`unlisted`) with indexes, and `model_files.mime_type`/`purpose`/`is_current`/`superseded_at` with purpose and current/superseded checks. Legacy seed models remain published/public with NULL ownership; new models default draft/private. API: owner `POST/GET /api/models/me` (with `q`, `status`, `visibility`, `category`, `limit` and `offset`), `GET/PATCH/DELETE /api/models/me/{slug}`, `POST /api/models/me/{slug}/publish` and `/unpublish`; public `GET /api/models` and `/api/models/{slug}`. Ownership comes only from the session and is part of the SQL predicate; foreign/nonexistent models return 404. Public listing requires published/public; public detail accepts published/public/unlisted; drafts/private and foreign models return 404. Unpublish sets draft/private. Publish requires title/description and a current primary GLB/GLTF file and returns 409 otherwise; there is no upload endpoint and no fake file. Public DTOs omit owner ids, storage paths, checksums, sessions and CSRF.
+
+**Tests:** `tests/test_model_ownership.py` adds 17 tests covering anonymous/non-Creator access, CSRF, cross-owner read/update/delete/publish 404, forged owner/status/visibility 422, draft/private leakage, public/unlisted behavior, unpublish, incomplete publish 409, legacy immutability, DTO isolation and owner-list filters. SQLite full suite **185 passed, 1 skipped** (186 collected); PostgreSQL 17 full suite **186 passed** plus migration marker **1 passed**; frontend **88 passed** in 20 files; lint/typecheck/build clean. Docker image built and run against PostgreSQL 17: `/healthz` OK, `/api/models` returns 4 public models, anonymous `/api/models/me` returns 401.
+
+**CI:** run `48796314814` is green for Backend, PostgreSQL 17, Frontend and Docker. Known limitations: no uploads/file serving/thumbnails/scanning/signed URLs; legacy NULL-owned seeds are curated and non-editable; unlisted direct URL is policy, not leak protection; no roles/collaborators/versioning/Creator Studio; no production deployment/load/backup drill or browser E2E.
+
+Full report: [`docs/PHASE_1.8A_REPORT.md`](docs/PHASE_1.8A_REPORT.md).
