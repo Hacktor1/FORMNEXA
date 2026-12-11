@@ -3,9 +3,10 @@
 **Status:** implemented, committed, pushed and verified on GitHub.
 
 **Implementation commit:** `69cabbbba10726983ca33efec575c2728a37366d` (`69cabbb`)  
+**Report commit:** `87c3ad785eddc897fd4b256907ea8753331d6f9b` (`87c3ad7`)  
 **Branch:** `main`  
-**CI run:** `48796314814` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48796314814  
-**CI result:** success; Backend, PostgreSQL 17, Frontend and Docker jobs all green.  
+**CI runs:** `48796314814` (implementation commit) — https://github.com/Hacktor1/FORMNEXA/actions/runs/48796314814, and `48796622522` (report commit) — https://github.com/Hacktor1/FORMNEXA/actions/runs/48796622522  
+**CI result:** both runs success; Backend, PostgreSQL 17, Frontend and Docker jobs all green.  
 **Verification date:** 2026-12-10/11 (Europe/Prague).
 
 ## Scope
