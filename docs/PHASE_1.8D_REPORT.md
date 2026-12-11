@@ -1,6 +1,6 @@
 # PHASE 1.8D — Public Model Experience & Library Integration
 
-**Status:** implemented locally and ready for CI verification. The phase is not marked complete until the implementation commit is pushed and the GitHub Actions run is green. PHASE 1.9 has not started.
+**Status:** implemented, committed as `ec214d8` and verified by GitHub Actions run `48894743464` (all four jobs green). This report commit records the verification; PHASE 1.9 has not started.
 
 **Scope:** connect the Creator workflow to the public library so published GLB/GLTF models can be discovered, opened, inspected and downloaded by visitors. This phase does not add model conversion, thumbnails, malware scanning, signed URLs/S3 storage, marketplace, AI or full Creator Studio features.
 
@@ -92,3 +92,9 @@ The GLB fixture used a valid exported triangle GLB. The minimal `_glb()` fixture
 3. Add audit events for public download/preview if abuse monitoring is required.
 4. Add accessibility/keyboard audits for the file actions and viewer states.
 5. Revisit API DTO growth: `author_slug` is additive, but a stable public schema/version should be documented before broader consumers.
+
+## Commit / CI
+
+- Implementation commit: `ec214d8a5355fc980cc2345983e49c7392a9032a` (`ec214d8`) on `main`.
+- GitHub Actions run: `48894743464` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48894743464 — conclusion `success`; all four jobs green: Backend (Python), PostgreSQL 17, Frontend (Next.js) and Docker (API image).
+- This report is updated in a follow-up docs commit after the green run; it does not change runtime behavior.

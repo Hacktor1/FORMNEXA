@@ -841,4 +841,6 @@ Verification: SQLite **190 passed, 1 skipped** (191 collected); PostgreSQL 17 **
 
 ### Commit / CI
 
-Pending final push and GitHub Actions run; this section is updated after the green run.
+- Implementation commit: `ec214d8a5355fc980cc2345983e49c7392a9032a` (`ec214d8`) on `main`.
+- GitHub Actions run: `48894743464` — https://github.com/Hacktor1/FORMNEXA/actions/runs/48894743464 — conclusion `success`; all four jobs green: Backend (Python), PostgreSQL 17, Frontend (Next.js) and Docker (API image).
+- This REPORT section is updated in a follow-up docs commit after the green run.
