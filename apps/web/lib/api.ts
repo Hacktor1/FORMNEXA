@@ -28,12 +28,32 @@ export type ModelCardData = {
   preview_file: string | null;
 };
 
+export type ModelStatus = "draft" | "published";
+export type ModelVisibility = "private" | "unlisted" | "public";
+export type ModelPurpose = "primary" | "source" | "preview";
+
 export type ModelFileData = {
   id: number;
   filename: string;
   format: string;
   size: number;
   created_at: string | null;
+  download_url: string | null;
+  preview_url: string | null;
+};
+
+export type ModelFileSummary = {
+  id: number;
+  filename: string;
+  format: string;
+  mime_type: string | null;
+  size: number;
+  purpose: ModelPurpose;
+  is_current: boolean;
+  superseded_at: string | null;
+  created_at: string | null;
+  download_url: string | null;
+  preview_url: string | null;
 };
 
 export type Model3DPreview = {
@@ -43,11 +63,34 @@ export type Model3DPreview = {
 };
 
 export type ModelDetail = ModelCardData & {
+  status: ModelStatus;
+  visibility: ModelVisibility;
   files: ModelFileData[];
   preview3d: Model3DPreview;
   created_at: string | null;
   updated_at: string | null;
-  visibility: string;
+};
+
+export type ModelSummary = ModelCardData & {
+  status: ModelStatus;
+  visibility: ModelVisibility;
+  author_slug: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+export type OwnerModelDetail = Omit<ModelDetail, "files"> & {
+  files: ModelFileSummary[];
+};
+
+export type ModelListResponse = {
+  count: number;
+  total: number;
+  limit: number;
+  offset: number;
+  query: string | null;
+  category: string | null;
+  models: ModelSummary[];
 };
 
 export type ModelsResponse = {

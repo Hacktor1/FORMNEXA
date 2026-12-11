@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.db.models import Category, Model, ModelFile
 from app.db.session import SessionLocal
@@ -83,9 +83,10 @@ def _set_state(slug: str, *, status: str, visibility: str) -> None:
 def _attach_primary_file(model_id: int) -> None:
     """Attach an owner-only file row with internal storage/checksum metadata."""
     with SessionLocal() as db:
+        next_id = (db.scalar(select(func.max(ModelFile.id))) or 0) + 1
         db.add(
             ModelFile(
-                id=1,
+                id=next_id,
                 model_id=model_id,
                 filename="part.glb",
                 format="glb",
@@ -104,12 +105,24 @@ def _attach_primary_file(model_id: int) -> None:
 @pytest.fixture(autouse=True)
 def clean_owned_models():
     with SessionLocal() as db:
+        # Remove files orphaned by prior test runs so hardcoded fixture ids
+        # (such as id=1) do not leak between tests.
+        db.execute(
+            delete(ModelFile).where(
+                ~ModelFile.model_id.in_(select(Model.id))
+            )
+        )
         owned_ids = select(Model.id).where(Model.owner_user_id.is_not(None))
         db.execute(delete(ModelFile).where(ModelFile.model_id.in_(owned_ids)))
         db.execute(delete(Model).where(Model.owner_user_id.is_not(None)))
         db.commit()
     yield
     with SessionLocal() as db:
+        db.execute(
+            delete(ModelFile).where(
+                ~ModelFile.model_id.in_(select(Model.id))
+            )
+        )
         owned_ids = select(Model.id).where(Model.owner_user_id.is_not(None))
         db.execute(delete(ModelFile).where(ModelFile.model_id.in_(owned_ids)))
         db.execute(delete(Model).where(Model.owner_user_id.is_not(None)))

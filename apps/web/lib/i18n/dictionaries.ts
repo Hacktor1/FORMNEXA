@@ -147,6 +147,12 @@ const en = {
   "model.visibility": "Visibility",
   "model.created": "Created",
   "model.updated": "Updated",
+  "model.openPublic": "Open public page",
+  "modelStatus.draft": "Draft",
+  "modelStatus.published": "Published",
+  "modelVisibility.private": "Private",
+  "modelVisibility.unlisted": "Unlisted",
+  "modelVisibility.public": "Public",
   "model.visibilityPublic": "Public",
   "model.filesTitle": "Files and formats",
   "model.filesEmpty": "No files are available yet.",
@@ -257,6 +263,9 @@ const en = {
   "meta.workspaceTitle": "My workspace",
   "meta.workspaceDescription": "Manage your creator profile and projects.",
   "meta.workspaceProjectsTitle": "All projects",
+  "meta.newModelTitle": "New model",
+  "meta.editModelTitle": "Edit model",
+  "meta.workspaceModelsTitle": "My models",
   "meta.newProjectTitle": "New project",
   "meta.editProjectTitle": "Edit project",
   "meta.projectsTitle": "Projects",
@@ -364,6 +373,168 @@ const en = {
   "workspace.errorDescription": "Check your session and try again.",
   "workspace.loginRequired": "Please sign in to open your workspace.",
   "workspace.loginAction": "Sign in",
+
+  "workspace.modelsTitle": "My models",
+  "workspace.modelsSubtitle":
+    "Create, upload, preview and publish your own 3D models from one workspace.",
+  "workspace.modelsLink": "All models",
+  "workspace.newModel": "New model",
+  "workspace.manageModels": "Manage",
+  "workspace.modelsAll": "All models",
+  "workspace.modelsStatusFilter": "Filter by status",
+  "workspace.modelsVisibilityFilter": "Filter by visibility",
+  "workspace.modelsShowing": "Showing {start}-{end} of {total}",
+  "workspace.modelsPageOutOfBounds":
+    "This page does not exist. The workspace contains {total} models.",
+  "workspace.modelsPageOutOfBoundsTitle": "Page not found",
+  "workspace.modelsEmptyTitle": "No models yet",
+  "workspace.modelsEmptyDescription":
+    "Create your first model. It starts as a private draft.",
+  "workspace.modelsFilteredEmptyTitle": "No models match these filters",
+  "workspace.modelsFilteredEmptyDescription":
+    "Try a different status or visibility.",
+  "workspace.modelsLoadErrorTitle": "Couldn't load your models",
+  "workspace.modelsLoadErrorDescription":
+    "Check your session and try again.",
+
+  "modelForm.workspaceEditHint":
+    "Update the model details, add its files and publish when the listing is ready.",
+  "modelForm.workspaceCreateHint":
+    "Give your model a title and choose its category and license. You can upload its files right after creating it.",
+  "modelForm.updateSuccess": "Model updated.",
+  "modelForm.createSuccess": "Model created.",
+  "modelForm.editTitle": "Edit model",
+  "modelForm.newTitle": "New model",
+  "modelForm.editHint":
+    "Changes apply to this model immediately. Files are managed below.",
+  "modelForm.createHint":
+    "The model starts as a private draft. Add and publish your files when you are ready.",
+  "modelForm.backToModels": "All models",
+  "modelForm.titleLabel": "Title",
+  "modelForm.slugLabel": "Public slug",
+  "modelForm.slugPlaceholder": "e.g. desk-organizer",
+  "modelForm.slugHint":
+    "Leave empty to generate a slug from the title. The slug cannot be changed after creation.",
+  "modelForm.categoryLabel": "Category",
+  "modelForm.noCategory": "No category",
+  "modelForm.licenseLabel": "License",
+  "modelForm.noLicense": "No license",
+  "modelForm.descriptionLabel": "Description",
+  "modelForm.descriptionPlaceholder":
+    "Describe the model, its parts and how to print it.",
+  "modelForm.titlePlaceholder": "e.g. Desk organizer",
+  "modelForm.createFirstHint": "Create a model to begin.",
+  "modelForm.save": "Save changes",
+  "modelForm.create": "Create model",
+  "modelForm.saving": "Saving…",
+  "modelForm.cancel": "Cancel",
+  "modelForm.publishedNote":
+    "This model is currently {status}. Publishing is controlled from the publish panel.",
+  "modelForm.createNote":
+    "This model is a private draft until you publish it.",
+  "modelForm.loginError": "Your session expired. Sign in again.",
+  "modelForm.conflict": "This slug is already taken.",
+  "modelForm.validationError": "Some details need attention before saving.",
+  "modelForm.saveError":
+    "Couldn't save the model. Check the details and try again.",
+  "modelForm.catalogError":
+    "Categories and licenses could not be loaded. You can save without assigning them.",
+
+  "modelFiles.title": "Model files",
+  "modelFiles.subtitle":
+    "Upload the source model, the file used for preview and optional supporting files.",
+  "modelFiles.listTitle": "Uploaded files",
+  "modelFiles.emptyTitle": "No files yet",
+  "modelFiles.emptyDescription":
+    "Upload a primary STL, 3MF or GLB file to get started.",
+  "modelFiles.fileLabel": "File",
+  "modelFiles.purposeLabel": "Purpose",
+  "modelFiles.primary": "Primary",
+  "modelFiles.source": "Source",
+  "modelFiles.purposePreview": "Preview",
+  "modelFiles.uploadButton": "Upload file",
+  "modelFiles.uploading": "Uploading…",
+  "modelFiles.uploadProgress": "Upload progress: {percent}%",
+  "modelFiles.uploadSuccess": "File uploaded.",
+  "modelFiles.deleteSuccess": "File deleted.",
+  "modelFiles.delete": "Delete",
+  "modelFiles.deleting": "Deleting…",
+  "modelFiles.preview": "Preview",
+  "modelFiles.closePreview": "Close preview",
+  "modelFiles.download": "Download",
+  "modelFiles.unavailable": "Unavailable",
+  "modelFiles.current": "Current",
+  "modelFiles.superseded": "Superseded",
+  "modelFiles.deleteConfirmWithFilename": "Delete this file: {filename}? This cannot be undone.",
+  "modelFiles.deletePrimaryConfirm":
+    "This is the current primary file. Deleting it will remove the model's primary file: {filename}?",
+  "modelFiles.selectFile": "Choose a file first.",
+  "modelFiles.unsupportedFormat":
+    "Only STL, 3MF and GLB files are supported.",
+  "modelFiles.fileTooLarge":
+    "This file is larger than the 50 MB limit.",
+  "modelFiles.uploadError": "The file could not be uploaded. Try again.",
+  "modelFiles.uploadError400": "The upload was rejected. Check the file and try again.",
+  "modelFiles.uploadError401": "Your session expired. Sign in again.",
+  "modelFiles.uploadError403": "You do not have permission to upload this file.",
+  "modelFiles.uploadError404": "This model was not found.",
+  "modelFiles.uploadError409": "The file could not be uploaded. Try again.",
+  "modelFiles.uploadError413": "This file is too large for the server.",
+  "modelFiles.uploadError422": "The upload failed validation.",
+  "modelFiles.networkError": "Network error during upload. Check your connection and try again.",
+  "modelFiles.quotaError": "Storage quota exceeded. Remove files or try again later.",
+  "modelFiles.accepted":
+    "Accepted: STL, 3MF and GLB, up to 50 MB each. The primary file must remain current for publishing.",
+  "modelFiles.primaryReplacement":
+    "Uploading a primary file will replace the current primary file.",
+  "modelFiles.sourceHint": "The source file is kept for reference and is not used for preview.",
+  "modelFiles.previewHint":
+    "Optional preview file for GLB models. The primary GLB is previewed by default.",
+  "modelFiles.noBrowserPreview":
+    "Browser preview is not available for {format}. Use the download action.",
+  "modelFiles.missingPreview":
+    "A preview is not available for this GLB. Use the download action.",
+  "modelFiles.supersededNote":
+    "This file was replaced by a newer primary file and is not current.",
+  "modelFiles.sourceNote":
+    "Source file. Kept for reference and not used for preview.",
+  "modelFiles.previewNote":
+    "Preview file. Used only for its designated preview purpose.",
+  "modelFiles.previewOf": "Preview of {format}",
+  "modelFiles.deleteError": "The file could not be deleted. Try again.",
+  "modelFiles.deleteError401": "Your session expired. Sign in again.",
+  "modelFiles.deleteError403": "You do not have permission to delete this file.",
+  "modelFiles.deleteError404": "This file or model was not found.",
+  "modelFiles.deleteError409": "The file could not be deleted. Try again.",
+
+  "modelPublish.title": "Publish",
+  "modelPublish.subtitle":
+    "Publishing is validated by the backend. A current primary file is required.",
+  "modelPublish.currentPrimary": "Current primary file",
+  "modelPublish.noPrimaryFile": "No current primary file.",
+  "modelPublish.ready": "This model has a current primary file.",
+  "modelPublish.primaryInvalid":
+    "The current primary file cannot be published. Replace it with a supported STL, 3MF or GLB file.",
+  "modelPublish.primaryMissing":
+    "Upload a primary file before publishing.",
+  "modelPublish.visibilityLabel": "Visibility",
+  "modelPublish.publish": "Publish",
+  "modelPublish.publishing": "Publishing…",
+  "modelPublish.unpublish": "Unpublish",
+  "modelPublish.unpublishing": "Unpublishing…",
+  "modelPublish.success": "Model published.",
+  "modelPublish.unpublishSuccess": "Model unpublished.",
+  "modelPublish.unpublishNote": "Unpublishing makes the model private again.",
+  "modelPublish.loginError": "Your session expired. Sign in again.",
+  "modelPublish.forbidden": "You do not have permission to publish this model.",
+  "modelPublish.notFound": "This model was not found.",
+  "modelPublish.conflict": "The model cannot be published in its current state.",
+  "modelPublish.error": "The model could not be published. Try again.",
+  "modelPublish.publicNote": "Public models appear in discovery and search.",
+  "modelPublish.unlistedNote":
+    "Unlisted models are reachable by direct link but not listed publicly.",
+  "modelPublish.privateNote":
+    "Private models are visible only to their owner.",
 
   "projectForm.titleLabel": "Title",
   "projectForm.slugLabel": "Public slug",
@@ -666,6 +837,12 @@ const cs: Messages = {
   "model.visibility": "Viditelnost",
   "model.created": "Vytvořeno",
   "model.updated": "Aktualizováno",
+  "model.openPublic": "Otevřít veřejnou stránku",
+  "modelStatus.draft": "Koncept",
+  "modelStatus.published": "Zveřejněno",
+  "modelVisibility.private": "Soukromé",
+  "modelVisibility.unlisted": "Bez zveřejnění",
+  "modelVisibility.public": "Veřejné",
   "model.visibilityPublic": "Veřejný",
   "model.filesTitle": "Soubory a formáty",
   "model.filesEmpty": "Zatím není k dispozici žádný soubor.",
@@ -777,6 +954,9 @@ const cs: Messages = {
   "meta.workspaceTitle": "Můj pracovní prostor",
   "meta.workspaceDescription": "Spravujte profil tvůrce a své projekty.",
   "meta.workspaceProjectsTitle": "Všechny projekty",
+  "meta.newModelTitle": "Nový model",
+  "meta.editModelTitle": "Upravit model",
+  "meta.workspaceModelsTitle": "Mé modely",
   "meta.newProjectTitle": "Nový projekt",
   "meta.editProjectTitle": "Upravit projekt",
   "meta.projectsTitle": "Projekty",
@@ -885,6 +1065,173 @@ const cs: Messages = {
   "workspace.errorDescription": "Zkontrolujte svou relaci a zkuste znovu.",
   "workspace.loginRequired": "Pro přístup k pracovnímu prostoru se přihlaste.",
   "workspace.loginAction": "Přihlásit se",
+
+  "workspace.modelsTitle": "Mé modely",
+  "workspace.modelsSubtitle":
+    "Vytvářejte, nahraďte, náhledem zkontrolujte a zveřejňujte vlastní 3D modely v jednom pracovním prostoru.",
+  "workspace.modelsLink": "Všechny modely",
+  "workspace.newModel": "Nový model",
+  "workspace.manageModels": "Spravovat",
+  "workspace.modelsAll": "Všechny modely",
+  "workspace.modelsStatusFilter": "Filtrovat podle stavu",
+  "workspace.modelsVisibilityFilter": "Filtrovat podle viditelnosti",
+  "workspace.modelsShowing": "Zobrazeno {start}–{end} z {total}",
+  "workspace.modelsPageOutOfBounds":
+    "Tato strana neexistuje. V pracovním prostoru je {total} modelů.",
+  "workspace.modelsPageOutOfBoundsTitle": "Strana neexistuje",
+  "workspace.modelsEmptyTitle": "Zatím žádné modely",
+  "workspace.modelsEmptyDescription":
+    "Vytvořte první model. Začne jako soukromý koncept.",
+  "workspace.modelsFilteredEmptyTitle": "Žádný model neodpovídá těmto filtrům",
+  "workspace.modelsFilteredEmptyDescription": "Zkuste jiný stav nebo viditelnost.",
+  "workspace.modelsLoadErrorTitle": "Nepodařilo se načíst vaše modely",
+  "workspace.modelsLoadErrorDescription": "Zkontrolujte svou relaci a zkuste znovu.",
+
+  "modelForm.workspaceEditHint":
+    "Upravte údaje modelu, přidejte soubory a zveřejněte, až bude inzerace připravená.",
+  "modelForm.workspaceCreateHint":
+    "Napište název modelu a vyberte kategorii a licenci. Soubory můžete nahrát hned po vytvoření.",
+  "modelForm.updateSuccess": "Model byl aktualizován.",
+  "modelForm.createSuccess": "Model byl vytvořen.",
+  "modelForm.editTitle": "Upravit model",
+  "modelForm.newTitle": "Nový model",
+  "modelForm.editHint":
+    "Změny se použijí okamžitě. Soubory spravujte níže.",
+  "modelForm.createHint":
+    "Model začne jako soukromý koncept. Soubory a zveřejnění přidejte později.",
+  "modelForm.backToModels": "Všechny modely",
+  "modelForm.titleLabel": "Název",
+  "modelForm.slugLabel": "Veřejný slug",
+  "modelForm.slugPlaceholder": "např. organizér-na-stůl",
+  "modelForm.slugHint":
+    "Nechte prázdné pro vytvoření slug z názvu. Slug se po vytvoření nemění.",
+  "modelForm.categoryLabel": "Kategorie",
+  "modelForm.noCategory": "Bez kategorie",
+  "modelForm.licenseLabel": "Licence",
+  "modelForm.noLicense": "Bez licence",
+  "modelForm.descriptionLabel": "Popis",
+  "modelForm.descriptionPlaceholder":
+    "Popište model, jeho části a postup tisku.",
+  "modelForm.titlePlaceholder": "např. Organizér na stůl",
+  "modelForm.createFirstHint": "Vytvořte model, abyste začali.",
+  "modelForm.save": "Uložit změny",
+  "modelForm.create": "Vytvořit model",
+  "modelForm.saving": "Ukládám…",
+  "modelForm.cancel": "Zrušit",
+  "modelForm.publishedNote":
+    "Tento model je nyní {status}. Zveřejnění spravuje panel zveřejnění.",
+  "modelForm.createNote":
+    "Tento model je soukromý koncept, dokud jej nezveřejníte.",
+  "modelForm.loginError": "Relace vypršela. Přihlaste se znovu.",
+  "modelForm.conflict": "Tento slug je již zabraný.",
+  "modelForm.validationError": "Některé údaje je potřeba před uložením upravit.",
+  "modelForm.saveError":
+    "Model se nepodařilo uložit. Zkontrolujte údaje a zkuste znovu.",
+  "modelForm.catalogError":
+    "Kategorie a licence se nepodařilo načíst. Uložit lze i bez přiřazení.",
+
+  "modelFiles.title": "Soubory modelu",
+  "modelFiles.subtitle":
+    "Nahraďte zdrojový model, soubor pro náhled a volitelné další soubory.",
+  "modelFiles.listTitle": "Nahrané soubory",
+  "modelFiles.emptyTitle": "Zatím žádné soubory",
+  "modelFiles.emptyDescription":
+    "Nahraďte primární soubor STL, 3MF nebo GLB, abyste začali.",
+  "modelFiles.fileLabel": "Soubor",
+  "modelFiles.purposeLabel": "Účel",
+  "modelFiles.primary": "Primární",
+  "modelFiles.source": "Zdroj",
+  "modelFiles.purposePreview": "Náhled",
+  "modelFiles.uploadButton": "Nahrát soubor",
+  "modelFiles.uploading": "Nahrávám…",
+  "modelFiles.uploadProgress": "Průběh nahrávání: {percent}%",
+  "modelFiles.uploadSuccess": "Soubor byl nahrán.",
+  "modelFiles.deleteSuccess": "Soubor byl smazán.",
+  "modelFiles.delete": "Smazat",
+  "modelFiles.deleting": "Mažu…",
+  "modelFiles.preview": "Náhled",
+  "modelFiles.closePreview": "Zavřít náhled",
+  "modelFiles.download": "Stáhnout",
+  "modelFiles.unavailable": "Neprokazatelné",
+  "modelFiles.current": "Aktuální",
+  "modelFiles.superseded": "Nahrazený",
+  "modelFiles.deleteConfirmWithFilename":
+    "Smazat tento soubor: {filename}? Toto nelze vrátit zpět.",
+  "modelFiles.deletePrimaryConfirm":
+    "Tento je aktuální primární soubor. Smazat ho zruší primární soubor modelu: {filename}?",
+  "modelFiles.selectFile": "Nejprve vyberte soubor.",
+  "modelFiles.unsupportedFormat":
+    "Podporované formáty jsou pouze STL, 3MF a GLB.",
+  "modelFiles.fileTooLarge":
+    "Tento soubor je větší než limit 50 MB.",
+  "modelFiles.uploadError": "Soubor se nepodařilo nahrát. Zkuste to znovu.",
+  "modelFiles.uploadError400":
+    "Nahrávání bylo odmítnuto. Zkontrolujte soubor a zkuste znovu.",
+  "modelFiles.uploadError401": "Relace vypršela. Přihlaste se znovu.",
+  "modelFiles.uploadError403":
+    "Nemáte oprávnění nahrát tento soubor.",
+  "modelFiles.uploadError404": "Tento model nebyl nalezen.",
+  "modelFiles.uploadError409": "Soubor se nepodařilo nahrát. Zkuste to znovu.",
+  "modelFiles.uploadError413": "Tento soubor je příliš velký pro server.",
+  "modelFiles.uploadError422": "Nahrávání selhalo validací.",
+  "modelFiles.networkError":
+    "Chyba sítě při nahrávání. Zkontrolujte připojení a zkuste znovu.",
+  "modelFiles.quotaError":
+    "Byl překročen úložný limit. Odstraňte soubory nebo zkuste později.",
+  "modelFiles.accepted":
+    "Přijímané formáty: STL, 3MF a GLB, až 50 MB každý. Primární soubor musí zůstat aktuální pro zveřejnění.",
+  "modelFiles.primaryReplacement":
+    "Nahráním primárního souboru nahradíte aktuální primární soubor.",
+  "modelFiles.sourceHint":
+    "Zdrojový soubor slouží k odkazu a není použit pro náhled.",
+  "modelFiles.previewHint":
+    "Volitelný soubor pro náhled GLB. Primární GLB se náhledem používá výchozí.",
+  "modelFiles.noBrowserPreview":
+    "Prohlížeč náhled {format} nepodporuje. Použijte stáhnout.",
+  "modelFiles.missingPreview":
+    "Pro tento GLB není náhled dostupný. Použijte stáhnout.",
+  "modelFiles.supersededNote":
+    "Tento soubor byl nahrazen novějším primárním souborem a není aktuální.",
+  "modelFiles.sourceNote":
+    "Zdrojový soubor. Slouží k odkazu a není použit pro náhled.",
+  "modelFiles.previewNote":
+    "Soubor pro náhled. Používá se pouze pro svůj účel náhledu.",
+  "modelFiles.previewOf": "Náhled {format}",
+  "modelFiles.deleteError": "Soubor se nepodařilo smazat. Zkuste to znovu.",
+  "modelFiles.deleteError401": "Relace vypršela. Přihlaste se znovu.",
+  "modelFiles.deleteError403":
+    "Nemáte oprávnění smazat tento soubor.",
+  "modelFiles.deleteError404": "Tento soubor nebo model nebyl nalezen.",
+  "modelFiles.deleteError409": "Soubor se nepodařilo smazat. Zkuste to znovu.",
+
+  "modelPublish.title": "Zveřejnění",
+  "modelPublish.subtitle":
+    "Zveřejnění validuje backend. Je povinný aktuální primární soubor.",
+  "modelPublish.currentPrimary": "Aktuální primární soubor",
+  "modelPublish.noPrimaryFile": "Žádný aktuální primární soubor.",
+  "modelPublish.ready": "Tento model má aktuální primární soubor.",
+  "modelPublish.primaryInvalid":
+    "Aktuální primární soubor nelze zveřejnit. Nahraďte ho podporovaným souborem STL, 3MF nebo GLB.",
+  "modelPublish.primaryMissing":
+    "Před zveřejněním nahraďte primární soubor.",
+  "modelPublish.visibilityLabel": "Viditelnost",
+  "modelPublish.publish": "Zveřejnit",
+  "modelPublish.publishing": "Zveřejňuji…",
+  "modelPublish.unpublish": "Zrušit zveřejnění",
+  "modelPublish.unpublishing": "Ruším zveřejnění…",
+  "modelPublish.success": "Model byl zveřejněn.",
+  "modelPublish.unpublishSuccess": "Zveřejnění modelu bylo zrušeno.",
+  "modelPublish.unpublishNote": "Zrušením zveřejnění se model znovu stane soukromým.",
+  "modelPublish.loginError": "Relace vypršela. Přihlaste se znovu.",
+  "modelPublish.forbidden": "Nemáte oprávnění zveřejnit tento model.",
+  "modelPublish.notFound": "Tento model nebyl nalezen.",
+  "modelPublish.conflict": "Model v současném stavu nelze zveřejnit.",
+  "modelPublish.error": "Model se nepodařilo zveřejnit. Zkuste to znovu.",
+  "modelPublish.publicNote": "Veřejné modely se objevují v prohlížení a hledání.",
+  "modelPublish.unlistedNote":
+    "Není ve výčtu modely jsou dostupné přímým odkazem, ale nejsou vedené veřejně.",
+  "modelPublish.privateNote":
+    "Soukromé modely vidí pouze jejich vlastník.",
 
   "projectForm.titleLabel": "Název",
   "projectForm.slugLabel": "Veřejný slug",

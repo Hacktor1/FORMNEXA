@@ -92,6 +92,13 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
+            href={localizedPath("/workspace/models/new", locale)}
+            className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-background transition-colors hover:bg-accent-strong"
+          >
+            <Icon name="cube" className="h-4 w-4" />
+            {t("workspace.newModel")}
+          </Link>
+          <Link
             href={localizedPath("/workspace/projects/new", locale)}
             className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-background transition-colors hover:bg-accent-strong"
           >
@@ -104,6 +111,13 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
           >
             <Icon name="grid" className="h-4 w-4" />
             {t("workspace.projectsLink")}
+          </Link>
+          <Link
+            href={localizedPath("/workspace/models", locale)}
+            className="inline-flex h-10 items-center gap-2 rounded-md border border-border px-4 text-sm font-medium text-foreground transition-colors hover:bg-surface-2"
+          >
+            <Icon name="cube" className="h-4 w-4" />
+            {t("workspace.manageModels")}
           </Link>
           {creatorSlug ? (
             <Link

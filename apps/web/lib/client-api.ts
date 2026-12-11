@@ -8,6 +8,9 @@
 import {
   ApiError,
   type MeSession,
+  type ModelFileSummary,
+  type ModelListResponse,
+  type OwnerModelDetail,
   type ProjectAsset,
   type ProjectAssetList,
   type CatalogResponse,
@@ -259,4 +262,185 @@ export async function clientDeleteProjectAsset(
     `/api/projects/me/${encodeURIComponent(slug)}/assets/${assetId}`,
     { method: "DELETE" },
   );
+}
+
+export async function clientListMyModels(
+  limit = 20,
+  offset = 0,
+  filters: {
+    status?: "draft" | "published";
+    visibility?: "private" | "unlisted" | "public";
+  } = {},
+): Promise<ModelListResponse> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters.status) params.set("status", filters.status);
+  if (filters.visibility) params.set("visibility", filters.visibility);
+  return clientApiRequest<ModelListResponse>(
+    `/api/models/me?${params.toString()}`,
+  );
+}
+
+export async function clientFetchModel(slug: string): Promise<OwnerModelDetail> {
+  return clientApiRequest<OwnerModelDetail>(
+    `/api/models/me/${encodeURIComponent(slug)}`,
+  );
+}
+
+export async function clientCreateModel(input: {
+  title: string;
+  slug?: string;
+  description?: string | null;
+  category_id?: number | null;
+  license_id?: number | null;
+}): Promise<OwnerModelDetail> {
+  const payload: {
+    title: string;
+    slug?: string;
+    description?: string | null;
+    category_id?: number | null;
+    license_id?: number | null;
+  } = { title: input.title.trim() };
+  if (input.slug?.trim()) payload.slug = input.slug.trim();
+  if (input.description !== undefined && input.description !== null) {
+    payload.description = input.description.trim() || null;
+  }
+  if (input.category_id !== undefined) payload.category_id = input.category_id;
+  if (input.license_id !== undefined) payload.license_id = input.license_id;
+  return clientApiRequest<OwnerModelDetail>("/api/models/me", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function clientUpdateModel(
+  slug: string,
+  input: {
+    title: string;
+    description?: string | null;
+    category_id?: number | null;
+    license_id?: number | null;
+  },
+): Promise<OwnerModelDetail> {
+  return clientApiRequest<OwnerModelDetail>(
+    `/api/models/me/${encodeURIComponent(slug)}`,
+    {
+      method: "PATCH",
+      body: {
+        title: input.title.trim(),
+        description: input.description?.trim() || null,
+        category_id: input.category_id ?? null,
+        license_id: input.license_id ?? null,
+      },
+    },
+  );
+}
+
+export async function clientPublishModel(
+  slug: string,
+  visibility: "public" | "unlisted",
+): Promise<OwnerModelDetail> {
+  return clientApiRequest<OwnerModelDetail>(
+    `/api/models/me/${encodeURIComponent(slug)}/publish`,
+    { method: "POST", body: { visibility } },
+  );
+}
+
+export async function clientUnpublishModel(
+  slug: string,
+): Promise<OwnerModelDetail> {
+  return clientApiRequest<OwnerModelDetail>(
+    `/api/models/me/${encodeURIComponent(slug)}/unpublish`,
+    { method: "POST" },
+  );
+}
+
+export async function clientDeleteModel(slug: string): Promise<void> {
+  return clientApiRequest<void>(
+    `/api/models/me/${encodeURIComponent(slug)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function clientListModelFiles(
+  slug: string,
+): Promise<ModelFileSummary[]> {
+  return clientApiRequest<ModelFileSummary[]>(
+    `/api/models/me/${encodeURIComponent(slug)}/files`,
+  );
+}
+
+export async function clientDeleteModelFile(
+  slug: string,
+  fileId: number,
+): Promise<void> {
+  return clientApiRequest<void>(
+    `/api/models/me/${encodeURIComponent(slug)}/files/${fileId}`,
+    { method: "DELETE" },
+  );
+}
+
+function apiErrorFromText(status: number, text: string): ApiError {
+  let detail = `Request failed (${status})`;
+  try {
+    const payload = JSON.parse(text) as { detail?: unknown };
+    if (typeof payload.detail === "string") detail = payload.detail;
+  } catch {
+    // Non-JSON error body; keep the status.
+  }
+  return new ApiError(status, detail);
+}
+
+function uploadModelFileWithProgress(
+  url: string,
+  form: FormData,
+  csrfToken: string,
+  onProgress?: (percent: number) => void,
+): Promise<OwnerModelDetail> {
+  return new Promise((resolve, reject) => {
+    if (typeof XMLHttpRequest === "undefined") {
+      reject(new ApiError(0, "Upload is not available in this environment."));
+      return;
+    }
+    const request = new XMLHttpRequest();
+    request.open("POST", url);
+    request.setRequestHeader("Accept", "application/json");
+    request.setRequestHeader("X-CSRF-Token", csrfToken);
+    request.upload.onprogress = (event) => {
+      if (!event.lengthComputable || !onProgress || event.total === 0) return;
+      onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+    };
+    request.onload = () => {
+      if (request.status >= 200 && request.status < 300) {
+        try {
+          resolve(JSON.parse(request.responseText) as OwnerModelDetail);
+        } catch {
+          reject(new ApiError(500, "Invalid upload response."));
+        }
+        return;
+      }
+      reject(apiErrorFromText(request.status, request.responseText));
+    };
+    request.onerror = () => reject(new ApiError(0, "Network error during upload."));
+    request.send(form);
+  });
+}
+
+export async function clientUploadModelFile(
+  slug: string,
+  file: File,
+  purpose: "primary" | "source" | "preview",
+  onProgress?: (percent: number) => void,
+): Promise<OwnerModelDetail> {
+  const session = await clientSession();
+  if (!session.authenticated || !session.csrf_token) {
+    throw new ApiError(401, "Not authenticated");
+  }
+
+  const form = new FormData();
+  form.append("file", file, file.name);
+  const url = `/api/models/me/${encodeURIComponent(slug)}/files?purpose=${encodeURIComponent(purpose)}`;
+  return uploadModelFileWithProgress(url, form, session.csrf_token, onProgress);
 }

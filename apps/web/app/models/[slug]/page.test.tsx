@@ -39,6 +39,7 @@ const detail: ModelDetail = {
   created_at: null,
   updated_at: null,
   visibility: "public",
+  status: "published",
 };
 
 async function renderPage(slug = "starter-robot-arm", locale: "en" | "cs" = "en") {

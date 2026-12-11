@@ -12,6 +12,9 @@ import {
   ApiError,
   apiRequest,
   type CreatorProfile,
+  type ModelListResponse,
+  type ModelFileSummary,
+  type OwnerModelDetail,
   type ProjectAssetList,
   type ProjectDetail,
   type ProjectListResponse,
@@ -120,6 +123,37 @@ export async function fetchMyProjects(
 export async function fetchOwnedProject(slug: string): Promise<ProjectDetail> {
   return serverApi<ProjectDetail>(
     `/api/projects/me/${encodeURIComponent(slug)}`,
+  );
+}
+
+export async function fetchMyModels(
+  limit = 20,
+  offset = 0,
+  filters: {
+    status?: "draft" | "published";
+    visibility?: "private" | "unlisted" | "public";
+  } = {},
+): Promise<ModelListResponse> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters.status) params.set("status", filters.status);
+  if (filters.visibility) params.set("visibility", filters.visibility);
+  return serverApi<ModelListResponse>(`/api/models/me?${params.toString()}`);
+}
+
+export async function fetchOwnedModel(slug: string): Promise<OwnerModelDetail> {
+  return serverApi<OwnerModelDetail>(
+    `/api/models/me/${encodeURIComponent(slug)}`,
+  );
+}
+
+export async function fetchOwnedModelFiles(
+  slug: string,
+): Promise<ModelFileSummary[]> {
+  return serverApi<ModelFileSummary[]>(
+    `/api/models/me/${encodeURIComponent(slug)}/files`,
   );
 }
 
