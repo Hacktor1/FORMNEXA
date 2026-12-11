@@ -133,7 +133,7 @@ Key facts:
 
 `.github/workflows/ci.yml` has four jobs: backend (SQLite tests), PostgreSQL 17 (full suite with `TEST_DATABASE_URL` plus migration tests), frontend (`npm ci`, tests, lint, typecheck, production build, homepage checks) and Docker (image build, PostgreSQL 17, health, 4 models). It uses dummy values and `permissions: contents: read`.
 
-At the time of writing: backend **214 passed, 1 skipped** (215 collected) on SQLite; the full suite also runs in the PostgreSQL 17 job with `TEST_DATABASE_URL` set (local PostgreSQL 17: full suite pending final verification); frontend **88 passed** in 20 files. The current change set is verified by the GitHub Actions run recorded in `REPORT.md`.
+At the time of writing: backend **214 passed, 1 skipped** (215 collected) on SQLite; the full suite also runs in the PostgreSQL 17 job with `TEST_DATABASE_URL` set (local PostgreSQL 17: **215 passed**); frontend **88 passed** in 20 files. The current change set is verified by GitHub Actions run `48830634371`, recorded in `docs/PHASE_1.8B_REPORT.md`.
 
 ### 2.8 Current limits
 
