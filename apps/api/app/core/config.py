@@ -95,6 +95,12 @@ class Settings(BaseSettings):
         default=50 * 1024 * 1024,
         validation_alias="FORMNEXA_ASSET_MAX_FILE_BYTES",
     )
+    # Hard cap on the whole multipart request (including boundaries and
+    # form fields), enforced before Starlette parses or buffers the body.
+    asset_request_max_bytes: int | None = Field(
+        default=None,
+        validation_alias="FORMNEXA_ASSET_REQUEST_MAX_BYTES",
+    )
     asset_max_account_bytes: int = Field(
         default=1024 * 1024 * 1024,
         validation_alias="FORMNEXA_ASSET_MAX_ACCOUNT_BYTES",
@@ -184,16 +190,32 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator(
-        "asset_max_file_bytes",
-        "asset_max_account_bytes",
-        "model_max_file_bytes",
-    )
+    @field_validator("asset_max_file_bytes", "asset_max_account_bytes", "model_max_file_bytes")
     @classmethod
     def _validate_asset_limits(cls, value: int) -> int:
         if value < 1:
             raise ValueError("upload limits must be positive integers")
         return value
+
+    @field_validator("asset_request_max_bytes")
+    @classmethod
+    def _validate_asset_request_limit_value(cls, value: int | None) -> int | None:
+        if value is not None and value < 1:
+            raise ValueError("asset_request_max_bytes must be a positive integer")
+        return value
+
+    @model_validator(mode="after")
+    def _validate_asset_request_limit(self) -> "Settings":
+        # Default to the file cap plus multipart overhead.  The middleware
+        # reads this per request so tests can tighten it without rebuilding
+        # the application.
+        if self.asset_request_max_bytes is None:
+            self.asset_request_max_bytes = self.asset_max_file_bytes + 1024 * 1024
+        if self.asset_request_max_bytes < self.asset_max_file_bytes:
+            raise ValueError(
+                "asset_request_max_bytes must be at least asset_max_file_bytes"
+            )
+        return self
 
     @field_validator("asset_storage_root")
     @classmethod

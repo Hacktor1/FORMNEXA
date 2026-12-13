@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -9,14 +10,19 @@ import json
 import os
 import sqlite3
 import struct
+import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from sqlalchemy import inspect
+from fastapi import HTTPException
+from sqlalchemy import func, inspect, select
+from sqlalchemy.orm import Session
 
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings
-from app.db.models import ProjectAsset
+from app.db.models import ProjectAsset, ModelFile
 from app.db.session import SessionLocal
 from content_helpers import (
     ContentFakeEmailSender,
@@ -239,6 +245,30 @@ def _account_project(
     return account, project
 
 
+def _create_model(client, account: dict, *, slug: str, title: str) -> dict:
+    response = client.post(
+        "/api/models/me",
+        json={"title": title, "slug": slug, "description": f"Model {slug}."},
+        headers={"X-CSRF-Token": account["csrf_token"]},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _upload_model(
+    client,
+    account: dict,
+    slug: str,
+    filename: str,
+    data: bytes,
+):
+    return client.post(
+        f"/api/models/me/{slug}/files?purpose=primary",
+        files={"file": (filename, data, "model/stl")},
+        headers={"X-CSRF-Token": account["csrf_token"]},
+    )
+
+
 def test_valid_formats_are_accepted_with_correct_checksum_and_download(
     content_client,
     content_fake_email: ContentFakeEmailSender,
@@ -327,6 +357,7 @@ def test_rejects_content_that_does_not_match_extension(
         response = _upload(content_client, account, "asset-mismatch", filename, data)
         assert response.status_code == 422, response.text
         assert response.json()["detail"] != ""
+    assert _storage_files() == []
 
 
 def test_does_not_trust_declared_mime_type(
@@ -391,6 +422,7 @@ def test_rejects_empty_and_oversized_files(
     )
     assert too_large.status_code == 413
     assert "maximum size" in too_large.json()["detail"].lower()
+    assert _storage_files() == []
 
 
 def test_requires_authentication_and_csrf(
@@ -719,6 +751,404 @@ def test_account_quota_is_enforced(
     assert second.status_code == 409
     assert "quota" in second.json()["detail"].lower()
     assert len(_storage_files()) == 1
+
+
+def test_concurrent_asset_uploads_never_exceed_account_quota(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, _ = _account_project(
+        content_client,
+        content_fake_email,
+        slug="asset-race",
+        title="Asset Race",
+    )
+    payload = _stl_ascii()
+    # Each upload alone fits, but the two together do not.  The per-user lock
+    # must serialize them and re-check the quota inside the transaction.
+    monkeypatch.setattr(settings, "asset_max_account_bytes", len(payload) + 1)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda name: _upload(content_client, account, "asset-race", name, payload),
+                ["race-a.stl", "race-b.stl"],
+            )
+        )
+
+    assert sorted(result.status_code for result in results) == [201, 409]
+    listed = content_client.get(
+        "/api/projects/me/asset-race/assets",
+        headers={"X-CSRF-Token": account["csrf_token"]},
+    )
+    assert listed.status_code == 200
+    assert len(listed.json()["assets"]) == 1
+    # The rejected upload must not leave a second database row or blob.
+    assert len(_storage_files()) == 1
+
+
+def test_concurrent_asset_and_model_uploads_never_exceed_account_quota(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, project = _account_project(
+        content_client,
+        content_fake_email,
+        slug="cross-type-quota",
+        title="Cross Type Quota",
+    )
+    model = _create_model(
+        content_client,
+        account,
+        slug="cross-type-model",
+        title="Cross Type Model",
+    )
+
+    payload = _stl_ascii()
+    # Each upload alone fits; the account quota is one byte shorter than
+    # their combined size.  The project-asset and model-file paths must share
+    # the same per-user lock and quota re-check.
+    monkeypatch.setattr(settings, "asset_max_account_bytes", len(payload) * 2 - 1)
+
+    def upload_asset():
+        return _upload(
+            content_client,
+            account,
+            project["slug"],
+            "cross-asset.stl",
+            payload,
+        )
+
+    def upload_model():
+        return _upload_model(
+            content_client,
+            account,
+            "cross-type-model",
+            "cross-model.stl",
+            payload,
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda fn: fn(), [upload_asset, upload_model]))
+
+    assert sum(result.status_code == 201 for result in results) == 1
+    assert all(result.status_code in {201, 403, 409} for result in results)
+
+    with SessionLocal() as db:
+        asset_count = db.scalar(
+            select(func.count())
+            .select_from(ProjectAsset)
+            .where(ProjectAsset.project_id == project["id"])
+        )
+        model_count = db.scalar(
+            select(func.count())
+            .select_from(ModelFile)
+            .where(ModelFile.model_id == model["id"])
+        )
+    assert asset_count + model_count == 1
+    assert len(_storage_files()) == 1
+
+
+def _run_body_limit_middleware(
+    chunks: list[bytes],
+    *,
+    content_length: str | None = None,
+    extra_content_length: str | None = None,
+    path: str = "/api/projects/me/project/assets",
+):
+    """Exercise BodyLimitMiddleware directly with a minimal ASGI app."""
+    sent: list[dict] = []
+    messages = [
+        {
+            "type": "http.request",
+            "body": chunk,
+            "more_body": index < len(chunks) - 1,
+        }
+        for index, chunk in enumerate(chunks)
+    ]
+
+    headers: list[tuple[bytes, bytes]] = []
+    if content_length is not None:
+        headers.append((b"content-length", content_length.encode("ascii")))
+    if extra_content_length is not None:
+        headers.append((b"content-length", extra_content_length.encode("ascii")))
+
+    async def receive():
+        if messages:
+            return messages.pop(0)
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    async def app(scope, receive, send):
+        body = b""
+        while True:
+            message = await receive()
+            if message["type"] != "http.request":
+                break
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": body})
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": headers,
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(BodyLimitMiddleware(app)(scope, receive, send))
+    return sent
+
+
+def test_body_limit_middleware_handles_chunked_and_misleading_content_length(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "asset_request_max_bytes", 1024)
+    oversized = [b"a" * 600, b"b" * 600]
+
+    # Chunked request with no Content-Length must still be capped.
+    sent = _run_body_limit_middleware(oversized)
+    assert sent[0]["status"] == 413
+
+    # An over-large declared Content-Length is rejected before reading.
+    sent = _run_body_limit_middleware(oversized, content_length="2048")
+    assert sent[0]["status"] == 413
+
+    # A lying Content-Length smaller than the actual body cannot bypass the cap.
+    sent = _run_body_limit_middleware(oversized, content_length="100")
+    assert sent[0]["status"] == 413
+
+    # Invalid or conflicting Content-Length is a client error.
+    sent = _run_body_limit_middleware(oversized, content_length="not-a-number")
+    assert sent[0]["status"] == 400
+    sent = _run_body_limit_middleware(
+        oversized, content_length="100", extra_content_length="200"
+    )
+    assert sent[0]["status"] == 400
+
+    # Under the cap, a chunked body is passed through unchanged.
+    sent = _run_body_limit_middleware([b"a" * 600, b"b" * 400])
+    assert sent[0]["status"] == 200
+    assert b"".join(
+        message.get("body", b"") for message in sent if message["type"] == "http.response.body"
+    ) == b"a" * 600 + b"b" * 400
+
+
+def test_asset_upload_over_request_body_limit_returns_413(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, _ = _account_project(
+        content_client,
+        content_fake_email,
+        slug="asset-body-limit",
+        title="Asset Body Limit",
+    )
+    monkeypatch.setattr(settings, "asset_request_max_bytes", 1024)
+    response = _upload(
+        content_client,
+        account,
+        "asset-body-limit",
+        "large.stl",
+        _stl_ascii() + b"\n" * 2048,
+    )
+    assert response.status_code == 413
+    assert "maximum size" in response.json()["detail"].lower()
+    assert _storage_files() == []
+
+
+def test_small_upload_under_request_body_limit_succeeds(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, _ = _account_project(
+        content_client,
+        content_fake_email,
+        slug="asset-body-limit-small",
+        title="Asset Body Limit Small",
+    )
+    monkeypatch.setattr(settings, "asset_request_max_bytes", 1024)
+    response = _upload(
+        content_client,
+        account,
+        "asset-body-limit-small",
+        "small.stl",
+        _stl_ascii(),
+    )
+    assert response.status_code == 201, response.text
+    assert len(_storage_files()) == 1
+
+
+def _multipart_body(filename: str, data: bytes, boundary: str) -> bytes:
+    return (
+        f"--{boundary}\r\n".encode()
+        + f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'.encode()
+        + b"Content-Type: model/stl\r\n\r\n"
+        + data
+        + f"\r\n--{boundary}--\r\n".encode()
+    )
+
+
+async def _post_chunked_asgi(
+    app,
+    *,
+    path: str,
+    body: bytes,
+    boundary: str,
+    cookie: str,
+    csrf_token: str,
+    content_length: str | None = None,
+) -> tuple[int, bytes]:
+    """Call the real ASGI app with a chunked body and optional Content-Length."""
+    messages = []
+    for index in range(0, len(body), 512):
+        messages.append(
+            {
+                "type": "http.request",
+                "body": body[index : index + 512],
+                "more_body": index + 512 < len(body),
+            }
+        )
+
+    async def receive():
+        return messages.pop(0) if messages else {"type": "http.disconnect"}
+
+    state: dict[str, object] = {}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            state["status"] = message["status"]
+        elif message["type"] == "http.response.body":
+            state.setdefault("body", b"")
+            state["body"] = state["body"] + message.get("body", b"")
+
+    headers = [
+        (b"host", b"testserver"),
+        (b"cookie", f"formnexa_session={cookie}".encode()),
+        (b"x-csrf-token", csrf_token.encode()),
+        (b"content-type", f"multipart/form-data; boundary={boundary}".encode()),
+    ]
+    if content_length is not None:
+        headers.append((b"content-length", content_length.encode("ascii")))
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": headers,
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    await app(scope, receive, send)
+    return int(state["status"]), state.get("body", b"")
+
+
+def test_asset_upload_chunked_without_content_length_is_limited(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, project = _account_project(
+        content_client,
+        content_fake_email,
+        slug="asset-chunked-limit",
+        title="Asset Chunked Limit",
+    )
+    project_slug = project["slug"]
+    monkeypatch.setattr(settings, "asset_request_max_bytes", 1024)
+    boundary = "formnexaChunk"
+    body = _multipart_body(
+        "large.stl",
+        _stl_ascii() + b"\n" * 2048,
+        boundary,
+    )
+
+    status, response_body = asyncio.run(
+        _post_chunked_asgi(
+            content_client.app,
+            path=f"/api/projects/me/{project_slug}/assets",
+            body=body,
+            boundary=boundary,
+            cookie=content_client.cookies.get("formnexa_session") or "",
+            csrf_token=account["csrf_token"],
+        )
+    )
+    assert status == 413
+    assert b"exceeds the maximum size" in response_body
+    assert _storage_files() == []
+
+    # A lying Content-Length must not let the same oversized body through.
+    status, response_body = asyncio.run(
+        _post_chunked_asgi(
+            content_client.app,
+            path=f"/api/projects/me/{project_slug}/assets",
+            body=body,
+            boundary=boundary,
+            cookie=content_client.cookies.get("formnexa_session") or "",
+            csrf_token=account["csrf_token"],
+            content_length="100",
+        )
+    )
+    assert status == 413
+    assert b"exceeds the maximum size" in response_body
+    assert _storage_files() == []
+
+
+def test_asset_upload_commit_failure_rolls_back_and_removes_blob(
+    content_client,
+    content_fake_email: ContentFakeEmailSender,
+    monkeypatch,
+):
+    account, _ = _account_project(
+        content_client,
+        content_fake_email,
+        slug="asset-rollback",
+        title="Asset Rollback",
+    )
+
+    original_commit = Session.commit
+
+    def fail_commit(self):
+        frame = sys._getframe()
+        while frame:
+            if frame.f_code.co_name == "create_asset":
+                raise HTTPException(status_code=500, detail="simulated commit failure")
+            frame = frame.f_back
+        return original_commit(self)
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    response = _upload(content_client, account, "asset-rollback", "rollback.stl", _stl_ascii())
+    assert response.status_code == 500
+    assert _storage_files() == []
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(ProjectAsset)) == 0
 
 
 def test_metadata_update_and_ordering(

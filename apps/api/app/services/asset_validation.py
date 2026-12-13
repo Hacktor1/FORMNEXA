@@ -89,6 +89,117 @@ def _ends_with_jpeg_eoi(data: bytes) -> bool:
     return data.rstrip(b"\x00\r\n \t").endswith(b"\xff\xd9")
 
 
+def _read_exact(stream, size: int, context: str) -> bytes:
+    """Read exactly ``size`` bytes, failing the upload on a short stream."""
+    chunks: list[bytes] = []
+    remaining = size
+    while remaining > 0:
+        chunk = stream.read(min(remaining, 64 * 1024))
+        if not chunk:
+            _fail(context)
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def _read_u16(stream) -> int:
+    data = _read_exact(stream, 2, "The file ends inside a two-byte integer.")
+    return int.from_bytes(data, "big")
+
+
+def _skip(stream, size: int, context: str) -> None:
+    remaining = size
+    while remaining > 0:
+        chunk = stream.read(min(remaining, 1024 * 1024))
+        if not chunk:
+            _fail(context)
+        remaining -= len(chunk)
+
+
+def _seek_end(stream) -> int:
+    position = stream.tell()
+    try:
+        stream.seek(0, 2)
+        size = stream.tell()
+        stream.seek(0)
+    except (AttributeError, OSError) as exc:
+        _fail("The stored file is not seekable.")
+    else:
+        del position
+        return size
+    return 0  # unreachable
+
+
+class _JpegCursor:
+    """Small random-access-free reader with one-byte lookahead."""
+
+    def __init__(self, stream, size: int) -> None:
+        self.stream = stream
+        self.size = size
+        self.position = 0
+        self._pending: bytes | None = None
+
+    def read(self, size: int = 1) -> bytes:
+        if size < 0:
+            size = self.size - self.position
+        if size == 0:
+            return b""
+        if self._pending is not None:
+            if size == 1:
+                byte = self._pending
+                self._pending = None
+                self.position += 1
+                return byte
+            # The parser only unreads one byte; fail rather than silently
+            # change semantics if that invariant is ever broken.
+            raise AssertionError("JPEG lookahead buffer underflow")
+        if self.position >= self.size:
+            return b""
+        take = min(size, self.size - self.position, 64 * 1024)
+        data = self.stream.read(take)
+        if not data:
+            return b""
+        self.position += len(data)
+        return data
+
+    def unread(self, byte: bytes) -> None:
+        if len(byte) != 1:
+            raise ValueError("JPEG lookahead must hold one byte")
+        self._pending = byte
+
+
+def _jpeg_next_marker(cursor: _JpegCursor) -> int:
+    while True:
+        first = cursor.read(1)
+        if not first:
+            _fail("JPEG ends inside a marker.")
+        if first != b"\xff":
+            continue
+        while True:
+            second = cursor.read(1)
+            if not second:
+                _fail("JPEG ends inside a marker.")
+            if second != b"\xff":
+                break
+        if second == b"\x00":
+            # 0xFF00 is entropy stuffing and cannot start a marker.
+            continue
+        value = second[0]
+        if 0xD0 <= value <= 0xD7:
+            # Restart markers are allowed inside entropy data.
+            continue
+        return value
+
+
+def _jpeg_skip(cursor: _JpegCursor, size: int, context: str) -> None:
+    remaining = size
+    while remaining > 0:
+        data = cursor.read(min(remaining, 64 * 1024))
+        if not data:
+            _fail(context)
+        remaining -= len(data)
+
+
 def _validate_binary_stl(data: bytes) -> bool:
     if len(data) < 84:
         return False
@@ -407,24 +518,346 @@ def safe_model_filename(raw: str) -> str:
     return _validate_filename(raw, _MODEL_EXTENSIONS)
 
 
-def validate_asset(filename: str, data: bytes) -> AssetDetection:
-    """Validate an uploaded file and return its canonical type/format/MIME."""
-    name = safe_original_filename(filename)
-    if not data:
-        _fail("File is empty.")
-        raise AssetValidationError("File is empty.")  # unreachable
+def _validate_binary_stl_stream(stream, size: int) -> str:
+    if size < 84:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    header = _read_exact(stream, 84, "STL header is truncated.")
+    triangle_count = int.from_bytes(header[80:84], "little")
+    if triangle_count <= 0 or triangle_count > MAX_STL_TRIPLES:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    expected = 84 + triangle_count * 50
+    if expected != size:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    _skip(stream, expected - 84, "STL data is truncated.")
+    return "stl"
 
+
+def _validate_ascii_stl_stream(stream, size: int) -> str:
+    saw_solid = False
+    saw_endsolid = False
+    saw_facet_normal = False
+    saw_vertex = False
+    facets = 0
+    end_facets = 0
+    vertices = 0
+    buffer = b""
+
+    def consume_line(line: bytes) -> None:
+        nonlocal saw_solid, saw_endsolid, saw_facet_normal, saw_vertex, facets, end_facets, vertices
+        stripped = line.strip().lower()
+        if not stripped:
+            return
+        tokens = stripped.split()
+        if not saw_solid:
+            saw_solid = tokens[0] == b"solid"
+        if not saw_endsolid:
+            saw_endsolid = tokens[0] == b"endsolid"
+        if tokens[0] == b"facet":
+            if len(tokens) > 1 and tokens[1] == b"normal":
+                saw_facet_normal = True
+            facets += 1
+        elif tokens[0] == b"endfacet":
+            end_facets += 1
+        elif tokens[0] == b"vertex":
+            saw_vertex = True
+            vertices += 1
+
+    while True:
+        chunk = stream.read(64 * 1024)
+        if not chunk:
+            break
+        if b"\x00" in chunk or any(byte > 127 for byte in chunk):
+            _fail("STL content is not a valid binary or ASCII STL file.")
+        buffer += chunk
+        lines = buffer.split(b"\n")
+        buffer = lines.pop()
+        for line in lines:
+            consume_line(line)
+    if buffer:
+        consume_line(buffer)
+
+    if not saw_solid or not saw_endsolid:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    if not saw_facet_normal or not saw_vertex:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    if facets <= 0 or facets != end_facets or vertices != 3 * facets:
+        _fail("STL content is not a valid binary or ASCII STL file.")
+    return "stl"
+
+
+def _validate_stl_stream(stream, size: int) -> str:
+    # A binary STL header is exactly 84 bytes and its count must account for
+    # the whole file.  If not, try the ASCII grammar; a binary file with a bad
+    # count will fail the ASCII scan (NUL or non-ASCII bytes) as well.
+    if size >= 84:
+        position = stream.tell()
+        try:
+            if _validate_binary_stl_stream(stream, size) == "stl":
+                return "stl"
+        except AssetValidationError:
+            stream.seek(position)
+        # Fall through and try ASCII from the beginning.
+        stream.seek(0)
+        return _validate_ascii_stl_stream(stream, size)
+    stream.seek(0)
+    return _validate_ascii_stl_stream(stream, size)
+
+
+def _validate_3mf_stream(stream, size: int) -> str:
+    try:
+        archive = zipfile.ZipFile(stream)
+    except (zipfile.BadZipFile, OSError):
+        _fail("3MF is not a valid ZIP/3MF archive.")
+    with archive:
+        required = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+        names = set(archive.namelist())
+        if not required.issubset(names):
+            _fail("3MF archive is missing its required package entries.")
+        total_uncompressed = 0
+        for info in archive.infolist():
+            name = info.filename
+            if name.startswith("/") or "\\" in name:
+                _fail("3MF archive contains an unsafe entry path.")
+            if ".." in PurePosixPath(name).parts:
+                _fail("3MF archive contains a path-traversal entry.")
+            total_uncompressed += info.file_size
+            if total_uncompressed > MAX_3MF_UNCOMPRESSED_BYTES:
+                _fail("3MF archive expands beyond the supported size limit.")
+        model_info = next(
+            info for info in archive.infolist()
+            if info.filename == "3D/3dmodel.model"
+        )
+        if model_info.file_size > MAX_3MF_MODEL_XML_BYTES:
+            _fail("3MF model XML exceeds the supported size.")
+        try:
+            root = None
+            saw_root_end = False
+            with archive.open("3D/3dmodel.model") as model_stream:
+                for event, element in ET.iterparse(
+                    model_stream, events=("start", "end")
+                ):
+                    if event == "start" and root is None:
+                        root = element
+                    elif event == "end" and root is not None and element is root:
+                        saw_root_end = True
+        except ET.ParseError:
+            _fail("3MF model document is not well-formed XML.")
+    if not saw_root_end or root is None:
+        _fail("3MF model document is not well-formed XML.")
+    if root.tag.rsplit("}", 1)[-1] != "model":
+        _fail("3MF model document is not a 3D model.")
+    return "3mf"
+
+
+def _validate_glb_stream(stream, size: int) -> str:
+    if size < 20:
+        _fail("GLB content is not a glTF binary asset.")
+    header = _read_exact(stream, 12, "GLB header is truncated.")
+    if header[:4] != b"glTF":
+        _fail("GLB content is not a glTF binary asset.")
+    version = int.from_bytes(header[4:8], "little")
+    declared_length = int.from_bytes(header[8:12], "little")
+    if version != 2 or declared_length != size:
+        _fail("GLB header is inconsistent with the file length.")
+
+    offset = 12
+    saw_json = False
+    saw_bin = False
+    first_type = None
+    document = None
+    while offset < size:
+        if offset + 8 > size:
+            _fail("GLB has a truncated chunk header.")
+        chunk_header = _read_exact(stream, 8, "GLB has a truncated chunk header.")
+        chunk_length = int.from_bytes(chunk_header[0:4], "little")
+        chunk_type = chunk_header[4:8]
+        if offset + 8 + chunk_length > size:
+            _fail("GLB chunk length exceeds the file.")
+        if first_type is None:
+            first_type = chunk_type
+        if chunk_type == b"JSON":
+            if length_too_big(chunk_length):
+                _fail("GLB JSON chunk exceeds the supported size.")
+            data = _read_exact(stream, chunk_length, "GLB JSON chunk is truncated.")
+            if not saw_json:
+                try:
+                    document = json.loads(data.rstrip(b"\x00 \t\r\n"))
+                except (ValueError, TypeError):
+                    _fail("GLB JSON chunk is not valid JSON.")
+                if not isinstance(document, dict):
+                    _fail("GLB JSON chunk is not an object.")
+                asset = document.get("asset")
+                if not isinstance(asset, dict) or asset.get("version") != "2":
+                    _fail("GLB asset version is not 2.")
+                saw_json = True
+        elif chunk_type == b"BIN\0":
+            saw_bin = True
+            _skip(stream, chunk_length, "GLB binary chunk is truncated.")
+        else:
+            _skip(stream, chunk_length, "GLB chunk is truncated.")
+        offset += 8 + chunk_length
+
+    if first_type != b"JSON" or not saw_json or not saw_bin:
+        _fail("GLB is missing its JSON or binary chunk.")
+    return "glb"
+
+
+def length_too_big(size: int) -> bool:
+    # Keep the JSON chunk bounded; the binary chunk and any other chunks are
+    # streamed.  This mirrors the old single-document validation without
+    # buffering the entire GLB.
+    return size > 16 * 1024 * 1024
+
+
+def _validate_png_stream(stream, size: int) -> str:
+    signature = b"\x89PNG\r\n\x1a\n"
+    if size < 33:
+        _fail("PNG content is not a valid PNG image.")
+    first = _read_exact(stream, 8, "PNG signature is truncated.")
+    if first != signature:
+        _fail("PNG content is not a valid PNG image.")
+    offset = 8
+    saw_ihdr = False
+    saw_iend = False
+    while offset < size:
+        if offset + 8 > size:
+            _fail("PNG chunk is truncated.")
+        length = int.from_bytes(_read_exact(stream, 4, "PNG chunk length is truncated."), "big")
+        chunk_type = _read_exact(stream, 4, "PNG chunk type is truncated.")
+        if offset + 8 + length > size:
+            _fail("PNG chunk is truncated.")
+        first_data = bytearray()
+        crc = zlib.crc32(chunk_type)
+        remaining = length
+        while remaining > 0:
+            take = min(remaining, 64 * 1024)
+            data = stream.read(take)
+            if not data:
+                _fail("PNG chunk is truncated.")
+            if len(first_data) < 13:
+                first_data.extend(data[: 13 - len(first_data)])
+            crc = zlib.crc32(data, crc)
+            remaining -= len(data)
+        stored_crc = _read_exact(stream, 4, "PNG CRC is truncated.")
+        if stored_crc != crc.to_bytes(4, "big"):
+            _fail("PNG chunk CRC is invalid.")
+        offset += 12 + length
+        if chunk_type == b"IHDR":
+            if length != 13 or saw_ihdr:
+                _fail("PNG IHDR chunk is invalid or duplicated.")
+            data = bytes(first_data)
+            width = int.from_bytes(data[0:4], "big")
+            height = int.from_bytes(data[4:8], "big")
+            bit_depth = data[8]
+            color_type = data[9]
+            if width <= 0 or height <= 0:
+                _fail("PNG image dimensions must be positive.")
+            if bit_depth not in {1, 2, 4, 8, 16}:
+                _fail("PNG bit depth is unsupported.")
+            if color_type not in {0, 2, 3, 4, 6}:
+                _fail("PNG colour type is unsupported.")
+            saw_ihdr = True
+        elif chunk_type == b"IEND":
+            if length != 0:
+                _fail("PNG IEND chunk has a non-zero length.")
+            saw_iend = True
+            break
+    if not saw_ihdr or not saw_iend or offset != size:
+        _fail("PNG image is truncated or has trailing data.")
+    return "png"
+
+
+def _validate_jpeg_stream(stream, size: int) -> str:
+    cursor = _JpegCursor(stream, size)
+    if cursor.read(2) != b"\xff\xd8":
+        _fail("JPEG content is not a valid JPEG image.")
+    marker = _jpeg_next_marker(cursor)
+    saw_sof = False
+    saw_sos = False
+    while True:
+        if marker == 0xD9:
+            break
+        if marker == 0xDA:
+            saw_sos = True
+            segment_length = _read_u16(cursor)
+            if segment_length < 2:
+                _fail("JPEG marker has a truncated length.")
+            _jpeg_skip(cursor, segment_length - 2, "JPEG scan data is truncated.")
+            marker = _jpeg_next_marker(cursor)
+            continue
+        if marker in {0xC0, 0xC1, 0xC2, 0xC3}:
+            saw_sof = True
+        segment_length = _read_u16(cursor)
+        if segment_length < 2:
+            _fail("JPEG marker has a truncated length.")
+        _jpeg_skip(cursor, segment_length - 2, "JPEG segment is truncated.")
+        marker = _jpeg_next_marker(cursor)
+    if not saw_sof or not saw_sos:
+        _fail("JPEG is missing a start-of-frame or scan marker.")
+    if cursor.position != size:
+        _fail("JPEG has trailing data after its EOI marker.")
+    return "jpg"
+
+
+def _validate_webp_stream(stream, size: int) -> str:
+    if size < 20:
+        _fail("WebP content is not a valid WebP image.")
+    header = _read_exact(stream, 12, "WebP header is truncated.")
+    if header[:4] != b"RIFF" or header[8:12] != b"WEBP":
+        _fail("WebP content is not a valid WebP image.")
+    riff_length = int.from_bytes(header[4:8], "little")
+    if riff_length != size - 8:
+        _fail("WebP RIFF length is inconsistent with the file length.")
+    offset = 12
+    seen_codec = False
+    while offset < size:
+        if offset + 8 > size:
+            _fail("WebP chunk is truncated.")
+        chunk_header = _read_exact(stream, 8, "WebP chunk header is truncated.")
+        chunk_type = chunk_header[0:4]
+        chunk_length = int.from_bytes(chunk_header[4:8], "little")
+        if offset + 8 + chunk_length > size:
+            _fail("WebP chunk is truncated.")
+        if chunk_type in {b"VP8 ", b"VP8L", b"VP8X"}:
+            seen_codec = True
+        _skip(stream, chunk_length, "WebP chunk is truncated.")
+        offset += 8 + chunk_length
+        if chunk_length & 1:
+            pad = stream.read(1)
+            if pad != b"\x00":
+                _fail("WebP chunk has an invalid pad byte.")
+            offset += 1
+    if offset != size or not seen_codec:
+        _fail("WebP has no valid image chunk or has trailing data.")
+    return "webp"
+
+
+def validate_asset_stream(filename: str, stream) -> AssetDetection:
+    """Validate an uploaded file from a seekable stream.
+
+    The stream is not loaded as a whole.  Format-specific parsers read headers
+    and chunked data; entropy-coded image data is skipped while checking markers.
+    """
+    name = safe_original_filename(filename)
+    if stream is None:
+        _fail("A file stream is required.")
+    try:
+        size = _seek_end(stream)
+    except AssetValidationError:
+        raise
+    if size <= 0:
+        _fail("File is empty.")
     extension = Path(name).suffix.lower()
     asset_type, expected_format, mime_type = _EXTENSIONS[extension]
     validator = {
-        "stl": _validate_stl,
-        "3mf": _validate_3mf,
-        "glb": _validate_glb,
-        "jpg": _validate_jpeg,
-        "png": _validate_png,
-        "webp": _validate_webp,
+        "stl": _validate_stl_stream,
+        "3mf": _validate_3mf_stream,
+        "glb": _validate_glb_stream,
+        "jpg": _validate_jpeg_stream,
+        "png": _validate_png_stream,
+        "webp": _validate_webp_stream,
     }[expected_format]
-    detected = validator(data)
+    detected = validator(stream, size)
     if detected != expected_format:
         _fail("File content does not match its extension.")
     return AssetDetection(asset_type=asset_type, format=expected_format, mime_type=mime_type)

@@ -16,19 +16,13 @@ from typing import Literal
 from urllib.parse import quote
 
 from fastapi import HTTPException, UploadFile
-from sqlalchemy import func, select, text, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.ids import next_id
-from app.db.models import (
-    Model,
-    ModelFile,
-    ModelFile as ModelFileRow,
-    Project,
-    ProjectAsset,
-)
+from app.db.models import Model, ModelFile, ModelFile as ModelFileRow
 from app.services.asset_validation import (
     AssetQuotaError,
     AssetStorageError,
@@ -36,6 +30,7 @@ from app.services.asset_validation import (
     safe_model_filename,
     validate_model_file,
 )
+from app.services.quota import acquire_storage_quota_lock, used_storage_bytes
 from app.services.storage import StorageLimitExceeded, get_asset_storage
 
 logger = logging.getLogger(__name__)
@@ -49,16 +44,6 @@ _MEDIA_TYPES = {
     "3mf": "model/3mf",
 }
 
-# Portable upsert used as a per-user write lock.  PostgreSQL locks the locked
-# row; SQLite takes a database write lock.  Both reject/queue concurrent
-# writers so quota checks cannot interleave with inserts.
-_QUOTA_LOCK_SQL = text(
-    "INSERT INTO quota_locks (user_id, updated_at) "
-    "VALUES (:user_id, :now) "
-    "ON CONFLICT (user_id) DO UPDATE SET updated_at = excluded.updated_at"
-)
-
-
 class ModelFileConflict(Exception):
     """A concurrent primary-file swap could not be serialized."""
 
@@ -71,34 +56,6 @@ class ModelFileConflict(Exception):
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _used_storage_bytes(db: Session, user_id: int) -> int:
-    project_total = (
-        db.execute(
-            select(func.coalesce(func.sum(ProjectAsset.size_bytes), 0))
-            .join(Project, ProjectAsset.project_id == Project.id)
-            .where(Project.owner_user_id == user_id)
-        ).scalar_one()
-        or 0
-    )
-    model_total = (
-        db.execute(
-            select(func.coalesce(func.sum(ModelFileRow.size), 0))
-            .join(Model, ModelFileRow.model_id == Model.id)
-            .where(Model.owner_user_id == user_id)
-        ).scalar_one()
-        or 0
-    )
-    return int(project_total) + int(model_total)
-
-
-def _acquire_quota_lock(db: Session, user_id: int) -> None:
-    db.execute(
-        _QUOTA_LOCK_SQL,
-        {"user_id": user_id, "now": _utcnow()},
-    )
-    db.flush()
 
 
 def _lock_model_row(db: Session, model_id: int) -> None:
@@ -162,16 +119,16 @@ def upload_model_file(
             )
         if (
             declared_size
-            + _used_storage_bytes(db, model.owner_user_id)
+            + used_storage_bytes(db, model.owner_user_id)
             > settings.asset_max_account_bytes
         ):
             raise AssetQuotaError("Storage quota exceeded.")
 
     storage = get_asset_storage()
-    _acquire_quota_lock(db, model.owner_user_id)
+    acquire_storage_quota_lock(db, model.owner_user_id)
     try:
         if declared_size is not None:
-            used = _used_storage_bytes(db, model.owner_user_id)
+            used = used_storage_bytes(db, model.owner_user_id)
             if used + declared_size > settings.asset_max_account_bytes:
                 raise AssetQuotaError("Storage quota exceeded.")
 
@@ -214,7 +171,7 @@ def upload_model_file(
                 422,
             )
 
-        used = _used_storage_bytes(db, model.owner_user_id)
+        used = used_storage_bytes(db, model.owner_user_id)
         if used + stored.size > settings.asset_max_account_bytes:
             _remove_blob(storage, stored.key, context="quota check")
             raise AssetQuotaError("Storage quota exceeded.")

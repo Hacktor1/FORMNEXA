@@ -1,6 +1,7 @@
 """FastAPI application factory for FORMNEXA (PHASE 1.4)."""
 from fastapi import FastAPI, Request
 
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings, validate_email_startup
 from app.core.middleware import add_middleware
 
@@ -51,6 +52,10 @@ def create_app() -> FastAPI:
             "environment": settings.app_env,
             "docs": "/docs (disabled) – OpenAPI + /healthz",
         }
+
+    # Outermost cap: no middleware above it may consume or buffer the body
+    # before the hard byte limit runs.
+    app.add_middleware(BodyLimitMiddleware)
 
     return app
 

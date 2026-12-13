@@ -167,11 +167,10 @@ async def upload_my_project_asset(
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     try:
-        data = await file.read(settings.asset_max_file_bytes + 1)
         asset = create_asset(
             db,
             project,
-            data=data,
+            upload=file,
             filename=file.filename or "",
             display_name=display_name,
             description=description,

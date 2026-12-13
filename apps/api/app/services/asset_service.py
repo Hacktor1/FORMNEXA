@@ -8,9 +8,10 @@ orchestrates validation, quota checks, metadata commits and cleanup.
 
 from __future__ import annotations
 
-import hashlib
+import logging
 from pathlib import Path
 
+from fastapi import UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -26,10 +27,18 @@ from app.services.asset_validation import (
     AssetQuotaError,
     AssetStorageError,
     AssetValidationError,
-    validate_asset,
+    safe_original_filename,
+    validate_asset_stream,
 )
 from app.services.auth import utcnow
-from app.services.storage import get_asset_storage
+from app.services.quota import acquire_storage_quota_lock, used_storage_bytes
+from app.services.storage import (
+    StorageLimitExceeded,
+    StoredFile,
+    get_asset_storage,
+)
+
+logger = logging.getLogger(__name__)
 
 
 def _is_publicly_accessible(project: Project) -> bool:
@@ -143,91 +152,130 @@ def get_owned_asset(
     )
 
 
-def _quota_used_bytes(db: Session, user_id: int) -> int:
-    used = db.scalar(
-        select(func.coalesce(func.sum(ProjectAsset.size_bytes), 0))
-        .select_from(ProjectAsset)
-        .join(Project, ProjectAsset.project_id == Project.id)
-        .where(Project.owner_user_id == user_id)
-    )
-    return int(used or 0)
+def _remove_blob(storage, key: str | None, *, context: str) -> None:
+    if not key:
+        return
+    try:
+        storage.delete(key)
+    except Exception:  # pragma: no cover - depends on backend failure
+        # An orphan blob is invisible; log it for reconciliation rather than
+        # turning a cleanup failure into a confusing 500.
+        logger.exception(
+            "Failed to remove asset blob %s during %s; orphan cleanup required",
+            key,
+            context,
+        )
 
 
 def create_asset(
     db: Session,
     project: Project,
     *,
-    data: bytes,
+    upload: UploadFile,
     filename: str,
     display_name: str | None,
     description: str | None,
     sort_order: int | None,
 ) -> ProjectAsset:
-    """Validate, store and commit one asset.
+    """Validate, store and commit one asset from a streamed upload.
 
-    The blob is written before the database commit so a failed transaction
-    cannot leave a database row pointing at missing bytes; on commit failure
-    the blob is removed.  A crash after commit before an explicit cleanup can
-    leave an orphan blob, never a live database row.
+    The file is copied to storage in bounded chunks while the per-user quota
+    lock is held.  The quota is re-checked with the *actual stored size* after
+    the copy and before commit, and the lock remains held through the database
+    commit.  Any failure rolls the transaction back and removes the blob, so a
+    rejected upload cannot leave a row or an orphaned file behind.
     """
-    if not data:
-        raise AssetValidationError("File is empty.")
-    if len(data) > settings.asset_max_file_bytes:
-        raise AssetValidationError(
-            f"File exceeds the maximum size of {settings.asset_max_file_bytes} bytes.",
-            status_code=413,
-        )
-
-    detection = validate_asset(filename, data)
+    filename = safe_original_filename(filename)
     display_name = _clean_display_name(display_name)
     description = _clean_description(description)
 
-    if sort_order is None:
-        maximum = db.scalar(
-            select(func.max(ProjectAsset.sort_order)).where(
-                ProjectAsset.project_id == project.id
-            )
-        )
-        sort_order = int(maximum or -1) + 1
-
-    used = _quota_used_bytes(db, project.owner_user_id)
-    if used + len(data) > settings.asset_max_account_bytes:
-        raise AssetQuotaError(
-            "Account storage quota exceeded; delete an asset or raise the quota."
-        )
-
     storage = get_asset_storage()
-    extension = Path(filename).suffix.lower()
+    stored: StoredFile | None = None
     try:
-        storage_key, stored_size = storage.save(data, extension)
-    except Exception as exc:
-        raise AssetStorageError("Could not store the uploaded file.") from exc
-    if stored_size != len(data):
-        storage.delete(storage_key)
-        raise AssetStorageError("Stored file size did not match the upload.")
+        # Lock first: concurrent uploads for one account queue here, and the
+        # quota check below cannot interleave with another commit.
+        acquire_storage_quota_lock(db, project.owner_user_id)
 
-    asset = ProjectAsset(
-        id=next_id(db, "project_assets"),
-        project_id=project.id,
-        original_filename=filename,
-        storage_key=storage_key,
-        asset_type=detection.asset_type,
-        format=detection.format,
-        mime_type=detection.mime_type,
-        size_bytes=len(data),
-        sha256=hashlib.sha256(data).hexdigest(),
-        display_name=display_name,
-        description=description,
-        sort_order=sort_order,
-    )
-    db.add(asset)
-    try:
-        db.commit()
-    except Exception:
-        db.rollback()
-        storage.delete(storage_key)
-        raise
-    return asset
+        try:
+            try:
+                stored = storage.save_stream(
+                    upload.file,
+                    Path(filename).suffix.lower(),
+                    settings.asset_max_file_bytes,
+                )
+            except StorageLimitExceeded as exc:
+                raise AssetValidationError(
+                    f"File exceeds the maximum size of "
+                    f"{settings.asset_max_file_bytes} bytes.",
+                    status_code=413,
+                ) from exc
+
+            if stored.size == 0:
+                _remove_blob(storage, stored.key, context="empty asset upload")
+                raise AssetValidationError("File is empty.")
+
+            stream = storage.open(stored.key)
+            try:
+                detection = validate_asset_stream(filename, stream)
+            finally:
+                stream.close()
+
+            # Recheck inside the lock with the actual size, not the declared
+            # upload size.  Model files share the same account quota.
+            used = used_storage_bytes(db, project.owner_user_id)
+            if used + stored.size > settings.asset_max_account_bytes:
+                raise AssetQuotaError(
+                    "Account storage quota exceeded; delete an asset or "
+                    "raise the quota."
+                )
+
+            if sort_order is None:
+                maximum = db.scalar(
+                    select(func.max(ProjectAsset.sort_order)).where(
+                        ProjectAsset.project_id == project.id
+                    )
+                )
+                sort_order = int(maximum or -1) + 1
+
+            asset = ProjectAsset(
+                id=next_id(db, "project_assets"),
+                project_id=project.id,
+                original_filename=filename,
+                storage_key=stored.key,
+                asset_type=detection.asset_type,
+                format=detection.format,
+                mime_type=detection.mime_type,
+                size_bytes=stored.size,
+                sha256=stored.sha256,
+                display_name=display_name,
+                description=description,
+                sort_order=sort_order,
+            )
+            db.add(asset)
+            db.commit()
+        except AssetValidationError:
+            db.rollback()
+            if stored is not None:
+                _remove_blob(storage, stored.key, context="asset validation")
+            raise
+        except AssetQuotaError:
+            db.rollback()
+            if stored is not None:
+                _remove_blob(storage, stored.key, context="quota")
+            raise
+        except Exception:
+            db.rollback()
+            if stored is not None:
+                _remove_blob(storage, stored.key, context="commit")
+            raise
+        return asset
+    finally:
+        # Never leave an uploaded multipart file open after the request is
+        # handled; the route also closes it, but this is the service boundary.
+        try:
+            upload.file.close()
+        except Exception:
+            pass
 
 
 def update_asset(
