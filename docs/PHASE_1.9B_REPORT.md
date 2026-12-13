@@ -1,11 +1,11 @@
 # PHASE 1.9B — Critical Upload Security Remediation
 
-**Status:** implementation complete and verified locally; report finalized with the recorded CI run after push. PHASE 1.9C has not started.
+**Status:** implementation complete, verified locally and by GitHub Actions; PHASE 1.9C has not started.
 
 **Implementation commits:** `0590769` (API quota/streaming) and `81fd566` (Next.js proxy streaming)  
-**Documentation commit:** `DOCS_COMMIT_SHA` (`DOCS_COMMIT_SHORT`)  
+**Documentation commit:** `14f74fd` (`14f74fd`)  
 **Branch:** `main`  
-**CI run:** `CI_RUN_ID` — https://github.com/Hacktor1/FORMNEXA/actions/runs/CI_RUN_ID  
+**CI run:** `49115763345` — https://github.com/Hacktor1/FORMNEXA/actions/runs/49115763345  
 **CI result:** success for Backend (Python), PostgreSQL 17, Frontend (Next.js) and Docker (API image)  
 **Verification date:** 2026-12-13 (Europe/Prague)
 
