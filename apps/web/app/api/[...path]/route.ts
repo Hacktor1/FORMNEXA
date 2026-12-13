@@ -10,16 +10,20 @@ async function proxy(request: NextRequest, path: string[]) {
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
+  headers.delete("transfer-encoding");
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
-  const body = hasBody ? await request.text() : undefined;
+  const body = hasBody ? request.body : undefined;
 
   const upstream = await fetch(url, {
     method: request.method,
     headers,
     body,
+    // Node's undici requires this when forwarding a ReadableStream as the
+    // body.  This streams multipart uploads instead of buffering them.
+    duplex: "half",
     redirect: "manual",
-  });
+  } as RequestInit & { duplex?: "half" });
 
   const responseHeaders = new Headers();
   upstream.headers.forEach((value, key) => {
