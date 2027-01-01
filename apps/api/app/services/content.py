@@ -648,6 +648,26 @@ def list_creator_public_projects(
     )
 
 
+def public_activity(db: Session, user_id: int) -> dict[str, int]:
+    """Aggregate existing published work only. Never inspect private bookmarks or visits."""
+    from app.db.models import ProjectComment
+
+    public = (Project.status == "published", Project.visibility == "public",
+              _all_project_assets_clean_condition())
+    own = select(Project.id).where(Project.owner_user_id == user_id, *public).correlate(None)
+    roots = (ProjectComment.project_id.in_(own), ProjectComment.parent_id.is_(None),
+             ProjectComment.hidden.is_(False))
+    return {
+        "releases": db.scalar(select(func.count()).select_from(ProjectRelease).where(
+            ProjectRelease.project_id.in_(own))),
+        "forks": db.scalar(select(func.count()).select_from(Project).where(
+            Project.upstream_project_id.in_(own), Project.owner_user_id != user_id, *public)),
+        "threads": db.scalar(select(func.count()).select_from(ProjectComment).where(*roots)),
+        "contributions": db.scalar(select(func.count()).select_from(ProjectComment).where(
+            *roots, ProjectComment.kind != "comment")),
+    }
+
+
 def workspace_summary(db: Session, user_id: int) -> WorkspaceResponse:
     row = db.execute(
         select(
@@ -684,6 +704,7 @@ def workspace_summary(db: Session, user_id: int) -> WorkspaceResponse:
         )
     )
     return WorkspaceResponse(
+        activity=public_activity(db, user_id),
         counts=WorkspaceCounts(
             total=row.total,
             drafts=row.drafts,

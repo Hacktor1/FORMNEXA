@@ -1268,3 +1268,23 @@ def test_personal_export_and_scoped_clear(content_client, content_fake_email):
     assert c.post(clear, headers=h, json=auth).status_code == 204
     assert not c.post(url, headers=h, json=auth).json()["following"]
     assert c.get("/api/projects/watch").is_success
+
+
+def test_activity_counts_only_current_public_work(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Frame", slug="frame",
+                                     creator_slug="maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    path = "/api/projects/frame/comments"
+    root = c.post(path, headers=h, json={"kind": "correction", "body": "Edit"}).json()["id"]
+    c.post(path, headers=h, json={"parent_id": root, "body": "Reply"}).raise_for_status()
+    url = "/api/workspace"
+    assert c.get(url).json()["activity"] == dict(releases=1, threads=1, contributions=1, forks=0)
+    c.delete(f"{path}/{root}", headers=h).raise_for_status()
+    assert c.get(url).json()["activity"]["threads"] == 0
+    c.patch("/api/projects/me/frame", headers=h, json={"visibility": "unlisted"}).raise_for_status()
+    assert not any(c.get(url).json()["activity"].values())
+    c.cookies.clear()
+    assert c.get(url).status_code == 401
+    create_verified_content(c, content_fake_email)
+    assert not any(c.get(url).json()["activity"].values())

@@ -200,6 +200,7 @@ export type WorkspaceCounts = {
 };
 
 export type WorkspaceResponse = {
+  activity?: Record<"releases" | "forks" | "threads" | "contributions", number>;
   counts: WorkspaceCounts;
   recent: ProjectSummary[];
 };

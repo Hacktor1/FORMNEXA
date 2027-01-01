@@ -325,5 +325,6 @@ class WorkspaceCounts(BaseModel):
 
 
 class WorkspaceResponse(BaseModel):
+    activity: dict[str, int]
     counts: WorkspaceCounts
     recent: list[ProjectSummary]

@@ -38,6 +38,7 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.getByRole("button", { name: "Vytvořit a uložit" }).click();
   await expect(page.getByText("Soukromá · 1")).toBeVisible();
   await page.goto("/cs/workspace");
+  await expect(page.getByRole("region", { name: "Aktivita veřejných projektů" })).toBeVisible();
   await page.getByText("Oznámení", { exact: true }).click();
   const releases = page.getByRole("checkbox", { name: "Vydání sledovaných autorů" });
   await expect(releases).not.toBeChecked();

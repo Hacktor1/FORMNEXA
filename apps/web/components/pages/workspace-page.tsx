@@ -84,6 +84,13 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
   const creatorSlug = myCreator?.slug ?? "";
 
   const counts = workspace.counts;
+  const cs = locale === "cs";
+  const metrics = [
+    ["releases", cs ? "Vydání" : "Releases"],
+    ["forks", cs ? "Veřejné forky ostatních" : "Public forks by others"],
+    ["threads", cs ? "Vlákna diskuse" : "Discussion threads"],
+    ["contributions", cs ? "Z toho návrhy, opravy a překlady" : "Of which suggestions, corrections and translations"],
+  ] as const;
   const recent = workspace.recent;
 
   return (
@@ -189,6 +196,21 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
           </div>
         </dl>
       </section>
+
+      {workspace.activity && (
+        <section aria-labelledby="public-activity" className="mt-6 rounded-2xl border border-border bg-surface p-6">
+          <h2 id="public-activity" className="text-h3">{cs ? "Aktivita veřejných projektů" : "Public project activity"}</h2>
+          <p className="mt-1 text-sm text-muted">{cs ? "Aktuální součty bez sledování návštěvníků." : "Current totals without visitor tracking."}</p>
+          <dl className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {metrics.map(([key, label]) => (
+              <div key={key} className="flex flex-col-reverse justify-end gap-1">
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className="text-2xl font-semibold tabular-nums">{workspace.activity?.[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       <Inbox locale={locale} />
       <Following locale={locale} />
