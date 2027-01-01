@@ -1182,3 +1182,43 @@ def test_collection_privacy_and_visibility(content_client, content_fake_email):
     assert not c.get(public).json()
     assert c.delete(mine, headers=h).status_code == 204
     assert not c.get(url + "/me").json()
+
+
+def test_private_inbox(content_client, content_fake_email):
+    c = content_client
+    url = "/api/inbox"
+    assert c.get(url).status_code == 401
+    owner, _ = _account_with_project(c, content_fake_email, title="Watch", slug="watch",
+                                     creator_slug="watched", visibility="public", status="published")
+    comments = "/api/projects/watch/comments"
+    prefs = {"discussion": True, "releases": True}
+    assert c.get(url).json() == dict(discussion=False, releases=False, items=[])
+    assert c.post(url, json=prefs).status_code == 403
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    assert c.post(url, json=prefs, headers=h).status_code == 204
+    root = c.post(comments, headers=h, json={"body": "Ask"}).json()["id"]
+    assert not c.get(url).json()["items"]
+    c.cookies.clear()
+    member = create_verified_content(c, content_fake_email, name="Follower")
+    h = {"X-CSRF-Token": member["csrf_token"]}
+    _ensure_creator(c, member["csrf_token"], slug="replier", display_name="Replier")
+    assert c.post("/api/creators/watched/follow", headers=h).is_success
+    assert c.post(url, json=prefs, headers=h).is_success
+    c.post(comments, headers=h, json={"body": "Answer", "parent_id": root}).raise_for_status()
+    c.cookies.clear()
+    h = {"X-CSRF-Token": login_as(c, owner)["csrf_token"]}
+    event, = c.get(url).json()["items"]
+    read = f"{url}/{event['id']}/read"
+    assert not event["seen"] and c.post(read).status_code == 403
+    assert c.post(read, headers=h).status_code == 204
+    assert c.get(url).json()["items"][0]["seen"]
+    assert c.delete(f"{comments}/{root}", headers=h).is_success
+    assert not c.get(url).json()["items"]
+    c.patch("/api/projects/me/watch", json={"title": "New frame"}, headers=h).raise_for_status()
+    c.cookies.clear()
+    h = {"X-CSRF-Token": login_as(c, member)["csrf_token"]}
+    assert c.post(read, headers=h).status_code == 404
+    release, = c.get(url).json()["items"]
+    assert release["version"] == 2
+    assert c.post(url, headers=h, json=dict(prefs, releases=False)).is_success
+    assert not c.get(url).json()["items"]

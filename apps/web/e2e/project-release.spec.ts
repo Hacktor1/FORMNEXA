@@ -28,6 +28,14 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.getByRole("button", { name: "Vytvořit a uložit" }).click();
   await expect(page.getByText("Soukromá · 1")).toBeVisible();
   await page.goto("/cs/workspace");
+  await page.getByText("Oznámení", { exact: true }).click();
+  const releases = page.getByRole("checkbox", { name: "Vydání sledovaných autorů" });
+  await expect(releases).not.toBeChecked();
+  await releases.click();
+  await expect(releases).toBeChecked();
+  await page.reload();
+  await page.getByText("Oznámení", { exact: true }).click();
+  await expect(releases).toBeChecked();
   await page.getByText("Moje sbírky", { exact: true }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Zveřejnit na profilu" }).click();

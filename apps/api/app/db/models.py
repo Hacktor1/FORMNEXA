@@ -688,3 +688,20 @@ class CollectionProject(Base):
     __tablename__ = "collection_projects"
     collection_id = Column(BigInteger, ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
     project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+
+
+class InboxSettings(Base):
+    __tablename__ = "inbox_settings"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    releases = Column(Boolean, nullable=False)
+    discussion = Column(Boolean, nullable=False)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    comment_id = Column(Integer, ForeignKey("project_comments.id", ondelete="CASCADE"))
+    version = Column(Integer)
+    seen = Column(Boolean, nullable=False, default=False)

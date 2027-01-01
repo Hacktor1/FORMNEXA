@@ -187,6 +187,8 @@ def _record_release(db: Session, project: Project, *, restored_from=None):
     if restored_from:
         snapshot["restored_from"] = restored_from
     snapshot["released_at"] = utcnow().isoformat()
+    from app.services.inbox import notify_release
+    notify_release(db, project, last.number + 1 if last else 1)
     db.add(ProjectRelease(project_id=project.id, number=last.number + 1 if last else 1,
                           snapshot=snapshot))
     try:

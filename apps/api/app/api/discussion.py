@@ -83,6 +83,9 @@ def post(slug: str, payload: Message, db: Session = Depends(get_db),
     row = Comment(project_id=project.id, author_id=author.id, parent_id=payload.parent_id,
                   body=payload.body, version=version)
     db.add(row)
+    db.flush()
+    from app.services.inbox import notify_discussion
+    notify_discussion(db, project, row, session.user.id, parent if payload.parent_id else None)
     db.commit()
     return {"id": row.id}
 

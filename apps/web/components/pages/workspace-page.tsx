@@ -1,3 +1,4 @@
+import { Inbox } from "../projects/inbox";
 import { Collections } from "../projects/collections";
 import { Following } from "../projects/following";
 import Link from "next/link";
@@ -62,6 +63,7 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
         <p className="text-eyebrow">{t("workspace.title")}</p>
+        <Inbox locale={locale} />
         <Following locale={locale} />
         <Collections locale={locale} />
         <EmptyState
@@ -188,6 +190,7 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
         </dl>
       </section>
 
+      <Inbox locale={locale} />
       <Following locale={locale} />
         <Collections locale={locale} />
       <section
