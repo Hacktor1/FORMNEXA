@@ -33,6 +33,14 @@ test("an older release forks into a private Czech draft with locked attribution"
   expect(Object.keys(metadata)).not.toContain("password_hash");
   await file.delete();
   await page.goto("/cs/models/smart-lock");
+  await page.getByText("Nahlásit obsah", { exact: true }).click();
+  await page.locator("select[name=reason]").selectOption("spam");
+  await page.getByRole("button", {name:"Odeslat hlášení"}).click();
+  await expect(page.getByText("Hlášení jsme přijali ke kontrole.")).toBeVisible();
+  await page.goto("/cs/account");
+  await page.getByText("Moje hlášení",{exact:true}).click();
+  await expect(page.getByText(/Čeká na kontrolu/)).toBeVisible();
+  await page.goto("/cs/models/smart-lock");
   await page.getByText("Uložit do sbírky", { exact: true }).click();
   await page.getByLabel("Nová soukromá sbírka").fill("Dílna");
   await page.getByRole("button", { name: "Vytvořit a uložit" }).click();

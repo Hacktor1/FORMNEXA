@@ -411,3 +411,14 @@ stay in pending_purges. An authorized storage operator can retry up to 100
 committed jobs with `python -m app.services.erasure --retry` in apps/api after
 checking storage availability. Referenced keys are skipped. The operation does
 not purge backups, exported copies, mail already sent or independent forks.
+
+### Review queue and private receipts
+
+Only the authenticated reporter can page through their own receipts in Account.
+GET /api/reports/me returns target kind, submitted slug, time, receipt number
+and status. It never exposes details, reviewer identity or the moderation queue.
+Operator access continues through the trusted local CLI. For example, run
+`python -m app.services.moderation list --kind project --reason rights --after 0`
+from apps/api to filter open reports. Continue after the last ID. Filter with
+`--status dismissed` or `--status unpublished` for audited outcomes.
+Review content before a decision. Reports alone do not change publication.

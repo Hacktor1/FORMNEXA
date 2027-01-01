@@ -1,7 +1,7 @@
-"""Reports are write-only over HTTP. Review requires operator database access."""
+"""Only private receipts are visible over HTTP. Review requires operator database access."""
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.discussion import visible
 from app.db.models import Project
-from app.api.auth import require_csrf_session
+from app.api.auth import get_current_session, require_csrf_session
 from app.db.models import AuthSession, ContentReport
 from app.db.session import get_db
 from app.services.content import get_public_project
@@ -58,3 +58,16 @@ def report(payload: ReportInput, db: Session = Depends(get_db),
             if db.scalar(existing) is None:
                 raise
     return {"accepted": True}
+
+
+@router.get("/me")
+def receipts(response: Response, before: int | None = Query(None, gt=0, le=2147483647),
+             db: Session = Depends(get_db), session: AuthSession = Depends(get_current_session)):
+    response.headers["Cache-Control"] = "private, no-store"
+    query = select(ContentReport).filter_by(reporter_id=session.user.id)
+    if before:
+        query = query.where(ContentReport.id < before)
+    rows = db.scalars(query.order_by(ContentReport.id.desc()).limit(21)).all()
+    return dict(more=len(rows) > 20, items=[
+        dict(id=r.id, kind=r.kind, slug=r.slug, status=r.status, created_at=r.created_at)
+        for r in rows[:20]])

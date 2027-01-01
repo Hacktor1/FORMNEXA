@@ -125,7 +125,7 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 - Migration 0019 adds private Workspace notifications for followed releases and discussions. Both categories default off. Disabling clears that category. The inbox checks current visibility and shows eligible items among the latest 50 deliveries. No mail or tracking.
 - Migration 0020 adds filterable public suggestions, corrections and translations to moderated project threads. The projects directory lists the creators of current results. Contributions never edit a release automatically.
 - Account settings supports password-confirmed metadata export (profile, owned content overview, comments, follows, collections and notification preferences) and clearing follows and notifications. Password-confirmed ZIP includes approved, digest-verified private, public and archived uploads. Its account.json records exclusions. Migration 0021 adds password-confirmed account erasure with retained attribution on independent copies. See SECURITY.md for residual records and retry handling.
-- Workspace privately aggregates releases, public direct forks by others and visible root threads (including a contribution subtotal) for currently public projects. No visitor identifiers or tracking events. Broader moderation and lifecycle controls remain open.
+- Workspace privately aggregates releases, public direct forks by others and visible root threads (including a contribution subtotal) for currently public projects. No visitor identifiers or tracking events. Moderation includes private reporter receipts, a filtered operator queue and reviewed outcomes. Automated publishing sanctions are not enabled.
 
 ### 2.1 Creator Studio
 

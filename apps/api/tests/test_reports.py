@@ -55,3 +55,28 @@ def test_reports_rate_and_validation(content_client, content_fake_email):
     denied = submit()
     assert denied.status_code == 429
     assert int(denied.headers["retry-after"]) > 0
+
+
+def test_private_receipts_and_moderator_filters(content_client, content_fake_email):
+    from app.services.moderation import queue
+    c = content_client
+    url = "/api/reports/me"
+    assert c.get(url).status_code == 401
+    user = create_verified_content(c, content_fake_email)
+    data = dict(kind="model", slug="smart-lock", reason="rights", details="confidential")
+    c.post("/api/reports", json=data, headers=content_headers(user["csrf_token"])).raise_for_status()
+    response = c.get(url)
+    assert "no-store" in response.headers["cache-control"]
+    receipt, = response.json()["items"]
+    assert receipt["status"] == "open" and "confidential" not in response.text
+    with SessionLocal.begin() as db:
+        row, = queue(db, kind="model", reason="rights")
+        assert not list(queue(db, reason="spam"))
+        assert not list(queue(db, after=row["id"]))
+        resolve(db, row["id"], "dismissed", "operator")
+        assert list(queue(db, status="dismissed"))[0]["reviewer"] == "operator"
+    assert c.get(url).json()["items"][0]["status"] == "dismissed"
+    assert "operator" not in c.get(url).text
+    c.cookies.clear()
+    create_verified_content(c, content_fake_email)
+    assert c.get(url).json()["items"] == []

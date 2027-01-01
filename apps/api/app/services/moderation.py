@@ -38,21 +38,35 @@ def resolve(db, report_id, action, reviewer):
             raise ValueError("Target changed or no longer published")
 
 
+def queue(db, status="open", kind=None, reason=None, after=0):
+    query = select(ContentReport).where(ContentReport.id > after, ContentReport.status == status)
+    if kind:
+        query = query.where(ContentReport.kind == kind)
+    if reason:
+        query = query.where(ContentReport.reason == reason)
+    for row in db.scalars(query.order_by(ContentReport.id).limit(100)):
+        item = {key: getattr(row, key) for key in ("id", "kind", "slug", "reason", "details",
+                "status", "created_at", "reviewed_at", "reviewer")}
+        if row.kind == "comment" and status == "open":
+            comment = db.get(ProjectComment, row.target_id)
+            if comment and not comment.hidden and comment.created_at <= row.created_at:
+                item["comment"] = comment.body
+        yield item
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["list", "dismissed", "unpublished"])
     parser.add_argument("--id", type=int)
+    parser.add_argument("--kind", choices=["model", "project", "comment"])
+    parser.add_argument("--reason", choices=["spam", "rights", "unsafe", "other"])
+    parser.add_argument("--after", type=int, default=0)
+    parser.add_argument("--status", choices=["open", "dismissed", "unpublished"], default="open")
     args = parser.parse_args()
     with SessionLocal.begin() as db:
         if args.action == "list":
-            for row in db.scalars(select(ContentReport).where(
-                ContentReport.status == "open"
-            ).order_by(ContentReport.id).limit(100)):
-                item = {key: getattr(row, key) for key in ("id", "kind", "slug", "reason", "details")}
-                if row.kind == "comment":
-                    comment = db.get(ProjectComment, row.target_id)
-                    item["comment"] = comment.body if comment else None
-                print(json.dumps(item))
+            for item in queue(db, args.status, args.kind, args.reason, args.after):
+                print(json.dumps(item, default=str))
         elif args.id:
             resolve(db, args.id, args.action, getpass.getuser())
         else:
