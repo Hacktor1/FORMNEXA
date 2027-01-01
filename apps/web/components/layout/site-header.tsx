@@ -68,7 +68,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
                 <path d="M12 12v9" />
               </svg>
             </span>
-            <span className="text-sm font-semibold tracking-tight sm:text-base">
+            <span className="hidden text-sm font-semibold tracking-tight min-[400px]:inline sm:text-base">
               FORMNEXA
             </span>
           </Link>

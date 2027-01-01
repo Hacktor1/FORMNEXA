@@ -14,6 +14,7 @@ import {
   type ProjectAsset,
   type ProjectAssetList,
   type CatalogResponse,
+  type CreatorProfile,
   type ProjectDetail,
   type ProjectListResponse,
 } from "./api";
@@ -159,6 +160,36 @@ export async function clientCreateCreator(input: {
     method: "POST",
     body: input,
   });
+}
+
+export async function clientChangePassword(input: {
+  current_password: string;
+  new_password: string;
+}): Promise<MeSession> {
+  return clientApiRequest<MeSession>("/api/auth/password/change", {
+    method: "POST",
+    body: input,
+  });
+}
+
+export async function clientLogout(): Promise<void> {
+  return clientApiRequest<void>("/api/auth/logout", { method: "POST" });
+}
+
+export async function clientFetchMyCreator(): Promise<CreatorProfile | null> {
+  const response = await fetch("/api/creators/me", {
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, "Could not load creator");
+  }
+
+  return (await response.json()) as CreatorProfile;
 }
 
 export async function clientListMyProjects(): Promise<ProjectListResponse> {

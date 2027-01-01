@@ -55,6 +55,7 @@ export function CreatorForm({
           slug: slug.trim() || undefined,
         });
       }
+      window.dispatchEvent(new Event("formnexa:creator-updated"));
       router.push(localizedPath("/workspace", locale));
       router.refresh();
     } catch (caught) {

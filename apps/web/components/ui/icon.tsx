@@ -5,6 +5,7 @@ export type IconName =
   | "arrow-left"
   | "arrow-right"
   | "check"
+  | "chevron-down"
   | "code"
   | "cube"
   | "download"
@@ -12,6 +13,8 @@ export type IconName =
   | "filter"
   | "folder"
   | "grid"
+  | "key"
+  | "logout"
   | "license"
   | "menu"
   | "pencil"
@@ -43,6 +46,7 @@ const paths: Record<IconName, ReactNode> = {
       <path d="m13 6 6 6-6 6" />
     </>
   ),
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
   check: <path d="m5 12 4 4L19 6" />,
   code: (
     <>
@@ -92,6 +96,21 @@ const paths: Record<IconName, ReactNode> = {
       <rect x="14" y="3" width="7" height="7" rx="1.5" />
       <rect x="3" y="14" width="7" height="7" rx="1.5" />
       <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m10.5 12.5 8-8" />
+      <path d="m16 6 2.5 2.5" />
+      <path d="m19 3 2 2" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5" />
+      <path d="M21 12H9" />
     </>
   ),
   license: (
