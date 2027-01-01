@@ -60,7 +60,7 @@ export async function CreatorProfilePage({
     <div className="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-small text-accent-strong">{t("creator.publicProfile")}</p>
-        <h1 className="text-h2">{t("creator.title")}</h1>
+        <p className="text-small text-muted">{t("creator.title")}</p>
       </div>
       <CreatorProfile locale={locale} creator={creator} editable={isOwner} />
 
