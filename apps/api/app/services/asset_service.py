@@ -401,6 +401,7 @@ def get_public_asset(db: Session, asset_id: int) -> ProjectAsset | None:
         asset is None
         or not _is_publicly_accessible(asset.project)
         or not asset_is_publicly_safe(asset)
+        or not project_has_all_clean_assets(db, asset.project_id)
     ):
         return None
     return asset
