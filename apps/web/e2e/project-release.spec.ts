@@ -88,5 +88,17 @@ test("an older release forks into a private Czech draft with locked attribution"
   expect((await historical.body()).equals(bytes)).toBe(true);
   await restore.click();
   await expect(page.getByRole("button", { name: "Ponechat v historii" })).toBeVisible();
+  await page.reload();
+  const previous = page.locator("#v2");
+  await previous.locator("summary").first().click();
+  await previous.getByLabel("Veřejná poznámka k vydání").fill("Archiv příloh");
+  await previous.getByRole("button", { name: "Uložit poznámku" }).click();
+  await expect(previous.getByText("Uloženo", { exact: true })).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await previous.getByRole("button", { name: "Obnovit jako nové vydání" }).click();
+  await expect(page.locator("#v4")).toBeVisible();
+  await page.locator("#v4 summary").first().click();
+  await expect(page.getByText("Obnoveno z v2")).toBeVisible();
+  await expect(page.locator("#v2")).toContainText("Archiv příloh");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

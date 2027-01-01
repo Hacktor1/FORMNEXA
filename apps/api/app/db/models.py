@@ -298,6 +298,7 @@ class Project(Base):
     # project deletable only when it has no derived projects yet.
     saved_in = relationship("CollectionProject", cascade="all, delete-orphan")
     comments = relationship("ProjectComment", cascade="all, delete-orphan")
+    release_notices = Column(JSON, nullable=True)
     lineage = Column(JSON, nullable=True)
     releases = relationship("ProjectRelease", order_by="ProjectRelease.number.desc()", cascade="all, delete-orphan")
     upstream_project_id = Column(

@@ -22,6 +22,12 @@ In the asset manager, **Keep in history** removes an attachment from active publ
 
 A historical download requires the original public project, clean siblings, the correct release and index, an approved asset and a matching digest checked against the actual file. Hiding the source disables further imports. The fork import endpoint also requires current matching terms, correct ancestry, an owner session and CSRF. Each approved selection goes through the normal upload pipeline with independent storage, scan, quota and deletion. Revoking the original cannot recall an existing copy.
 
+## Release management
+
+Migration 0018 stores public owner notes and deprecation flags outside the immutable manifest. Deprecating a release prevents new forks, imports and restores from it. Previously authorized downloads remain available under the usual visibility rules. Editing a note changes its current text without rewriting the snapshot.
+
+An owner can restore the title, summary, description and selection of files from a prior public release. This immediately publishes a new numbered release with the source version marked. It keeps the current identity, license, category and file display metadata. Files removed from the current selection remain in the archive and count against quota. This action requires confirmation. It fails closed on a stale latest version, unrecorded changes to current file membership, missing or altered source bytes, changed terms or a pending scan. A historical manifest without a stable file reference cannot restore those files.
+
 ## Acceptance
 
 The isolated browser seed publishes two versions. Chromium visits the guest detail, switches to an independent account, uses the Czech mobile layout to derive version 1 and checks privacy, attribution and the locked field. The API tests cover visibility, missing and custom terms, stale licenses, owner isolation, CSRF and duplicate publication.

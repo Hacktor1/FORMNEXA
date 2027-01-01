@@ -134,6 +134,7 @@ def project_detail(project: Project) -> ProjectDetail:
         current = {a.id: a for a in project.assets}
         for row in project.releases:
             snapshot = dict(row.snapshot)
+            snapshot.update((project.release_notices or {}).get(str(row.number), {}))
             files = []
             for index, item in enumerate(snapshot["files"]):
                 asset = current.get(item.get("asset_id"))
@@ -156,11 +157,13 @@ def matches_release_asset(asset, entry) -> bool:
 def _forkable(project: Project, row: ProjectRelease) -> bool:
     terms = row.snapshot["license"]
     current = project_summary(project).license
+    if (project.release_notices or {}).get(str(row.number), {}).get("deprecated"):
+        return False
     return bool(terms and current and current.modification_allowed is True
                 and terms == current.model_dump() and len(project.lineage or []) < 32)
 
 
-def _record_release(db: Session, project: Project):
+def _record_release(db: Session, project: Project, *, restored_from=None):
     if project.status != "published" or project.visibility != "public":
         return
     db.flush()
@@ -181,6 +184,8 @@ def _record_release(db: Session, project: Project):
     ).order_by(ProjectRelease.number.desc()).limit(1))
     if last and all(last.snapshot[k] == v for k, v in snapshot.items()):
         return
+    if restored_from:
+        snapshot["restored_from"] = restored_from
     snapshot["released_at"] = utcnow().isoformat()
     db.add(ProjectRelease(project_id=project.id, number=last.number + 1 if last else 1,
                           snapshot=snapshot))

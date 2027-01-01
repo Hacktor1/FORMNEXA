@@ -143,6 +143,9 @@ export type ProjectSummary = {
 };
 
 export type ProjectRelease = {
+  deprecated?: boolean;
+  note?: string;
+  restored_from?: number | null;
   number: number;
   released_at: string;
   title: string;

@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0017_release_files"
+        assert version == "0018_release_notices"
     finally:
         connection.close()
 
@@ -1453,3 +1453,39 @@ def test_release_binary_retention_and_licensed_copy(content_client, content_fake
     login_as(c, other)
     assert c.get(copied.json()["download_url"]).content == data
     assert c.delete(dest, headers={"X-CSRF-Token": other["csrf_token"]}).is_success
+
+
+def test_restore_is_a_new_release_and_fails_closed_on_missing_bytes(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_project(c, content_fake_email, slug="restore", title="Before",
+                                visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/restore"
+    terms = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    c.patch(edit, headers=h, json={"license_id": terms["CC BY 4.0"]}).raise_for_status()
+    asset = _upload(c, owner, "restore", "part.stl", _stl_ascii()).json()
+    path = edit + "/assets/" + str(asset["id"])
+    first = c.post(edit + "/publish", headers=h).json()["releases"][0]
+    restore = edit + "/releases/1/restore?expected="
+    notice = edit + "/releases/1/notice"
+    assert c.post(path + "/archive?archived=true", headers=h).is_success
+    assert c.post(restore + "2").status_code == 403
+    assert c.post(restore + "1", headers=h).status_code == 409
+    assert c.patch(notice, headers=h, json={"note": "Superseded", "deprecated": True}).is_success
+    assert c.post(restore + "2", headers=h).status_code == 409
+    assert c.post("/api/projects/restore/releases/1/fork", headers=h).status_code == 409
+    assert c.patch(notice, headers=h, json={"deprecated": False}).is_success
+    assert c.post(restore + "2", headers=h).json() == {"number": 3}
+    releases = c.get("/api/projects/restore").json()["releases"]
+    assert releases[-1] == first and releases[0]["restored_from"] == 1
+    assert c.get(first["files"][0]["download_url"]).content == _stl_ascii()
+    assert c.patch(edit, headers=h, json={"license_id": terms["CC BY-SA 4.0"]}).is_success
+    assert c.post(restore + "4", headers=h).status_code == 409
+    c.patch(edit, headers=h, json={"license_id": terms["CC BY 4.0"]}).raise_for_status()
+    assert c.delete(path, headers=h).is_success
+    assert c.post(restore + "5", headers=h).status_code == 409
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email)
+    foreign = {"X-CSRF-Token": other["csrf_token"]}
+    assert c.patch(notice, headers=foreign, json={"deprecated": True}).status_code == 404
+    assert c.post(restore + "5", headers=foreign).status_code == 404

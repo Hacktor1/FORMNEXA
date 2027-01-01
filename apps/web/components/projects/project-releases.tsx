@@ -1,6 +1,7 @@
 "use client";
 
 import { CompareReleases } from "./compare-releases";
+import { ReleaseControls } from "./release-controls";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -41,8 +42,8 @@ function ForkButton({ slug, number, locale }: { slug: string; number: number; lo
   );
 }
 
-export function ProjectReleases({ project, locale, signedIn }: {
-  project: ProjectDetail; locale: Locale; signedIn: boolean;
+export function ProjectReleases({ project, locale, signedIn, manage = false }: {
+  project: ProjectDetail; locale: Locale; signedIn: boolean; manage?: boolean;
 }) {
   const t = getT(locale);
   const { lineage = [], releases = [] } = project;
@@ -71,10 +72,13 @@ export function ProjectReleases({ project, locale, signedIn }: {
           key={entry.number} id={`v${entry.number}`}>
           <summary className="cursor-pointer rounded-lg p-4 text-sm focus-visible:outline-accent">
             <strong className="text-accent-strong">v{entry.number}</strong> · {entry.title}
+            {entry.deprecated && <strong className="ml-2 text-warning">{t("revision.old")}</strong>}
             <span className="ml-2 text-xs text-muted">{formatDate(entry.released_at, locale)}</span>
           </summary>
           <div className="space-y-3 border-t border-border p-4 text-sm">
             <p>{entry.creator.display_name} · {entry.license?.name}</p>
+            {entry.restored_from && <p className="text-accent-strong">{t("revision.restored")} v{entry.restored_from}</p>}
+            {entry.note && <p className="whitespace-pre-line rounded-md bg-surface-2 p-3">{entry.note}</p>}
             {entry.summary && <p>{entry.summary}</p>}
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
             {entry.files.length > 0 && (
@@ -92,6 +96,7 @@ export function ProjectReleases({ project, locale, signedIn }: {
               </details>
             )}
             <p className="text-muted">{entry.can_fork ? t("release.note") : t("release.blocked")}</p>
+            {manage && <ReleaseControls locale={locale} slug={project.slug} latest={releases[0].number} entry={entry} />}
             {entry.can_fork && (signedIn
               ? <ForkButton slug={project.slug} number={entry.number} locale={locale} />
               : <Link className="text-accent-strong underline" href={localizedPath("/login", locale)}>{t("release.login")}</Link>)}

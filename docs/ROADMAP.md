@@ -121,7 +121,8 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 - Migration 0015 adds public discussions, version-specific questions, replies and comment reports in the operator queue. The commenter or project owner can hide a thread.
 - Migration 0016 adds private collections in Workspace and opt-in public collections on creator profiles. Model and project visibility and file safety are reevaluated at read time.
 - Migration 0017 adds release comparisons, quota-counted archives, verified historical downloads and explicit licensed imports into private forks.
-- Changelogs, full rollback, notifications, privacy tools and broader moderation remain open.
+- Migration 0018 adds owner notes, release deprecation and restoration as a new public version.
+- Notifications, privacy tools, contributions, analytics and broader moderation remain open.
 
 ### 2.1 Creator Studio
 

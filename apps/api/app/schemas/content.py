@@ -255,6 +255,9 @@ class ReleaseFile(BaseModel):
 
 
 class Release(BaseModel):
+    deprecated: bool = False
+    note: str = ""
+    restored_from: int | None = None
     number: int
     released_at: datetime
     title: str
