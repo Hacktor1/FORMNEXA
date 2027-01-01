@@ -1355,3 +1355,35 @@ def test_optional_versioned_build_guide(content_client, content_fake_email):
     other = create_verified_content(c, content_fake_email)
     assert c.patch(edit, headers={"X-CSRF-Token": other["csrf_token"]},
                    json={"guide": None}).status_code == 404
+
+
+def test_component_discovery_visibility(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Lamp", slug="lamp",
+                                     creator_slug="maker", visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/lamp"
+    url = "/api/projects/components/search?q=demo"
+    licenses = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    board = dict(revision="A", parts=[dict(references="R1", quantity=1, part="Demo-01")])
+
+    def update(**changes):
+        c.patch(edit, headers=h, json=changes).raise_for_status()
+
+    update(hardware=board, license_id=licenses["CC BY 4.0"])
+    assert not c.get(url).json()["items"]
+    c.post(edit + "/publish", headers=h).raise_for_status()
+    result = c.get(url)
+    assert "no-store" in result.headers["cache-control"]
+    assert result.json()["items"][0]["part"] == "Demo-01"
+    for visibility in ("unlisted", "private"):
+        update(visibility=visibility)
+        assert not c.get(url).json()["items"]
+    update(visibility="public")
+    for terms in (None, licenses["Custom"]):
+        update(license_id=terms)
+        assert not c.get(url).json()["items"]
+    update(license_id=licenses["CC BY-SA 4.0"])
+    assert c.get(url).json()["items"][0]["license"] == "CC BY-SA 4.0"
+    update(hardware=dict(board, revision="B", parts=[]))
+    assert not c.get(url).json()["items"]

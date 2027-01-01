@@ -197,7 +197,13 @@ test("an older release forks into a private Czech draft with locked attribution"
     await expect(page.locator("#v"+version)).toBeVisible();
   }
   for(const prefix of ["", "/cs"]){
-    await page.goto(prefix+"/projects/"+slug);
+    await page.goto(prefix+"/projects");
+    await page.getByText(prefix?"Hledat součástky":"Search components",{exact:true}).click();
+    await page.getByLabel(prefix?"Díl, výrobce nebo parametr":"Part, manufacturer or specification").fill("LED-xZ");
+    await page.getByRole("button",{name:prefix?"Najít díl":"Find part"}).click();
+    const found=page.locator('a[href="'+prefix+"/projects/"+slug+'#v8"]');
+    await expect(found).toContainText("Board-B");
+    await found.click();
     for(const version of [7,8]){
       const guide=page.locator("#v"+version);
       await guide.locator("summary").first().click();

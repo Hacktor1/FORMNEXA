@@ -60,6 +60,7 @@ from app.services.asset_validation import (
     AssetStorageError,
     AssetValidationError,
 )
+from app.services.component_search import search_components
 from app.services.content import (
     ContentConflict,
     ContentValidation,
@@ -81,6 +82,16 @@ from app.services.content import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+@router.get("/components/search")
+def components(response: Response, q: str = Query(min_length=2, max_length=100),
+               offset: int = Query(0, ge=0), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    if len(q.strip()) < 2:
+        raise HTTPException(422, "Invalid component query")
+    return search_components(db, q.strip(), offset)
+
 
 
 @router.post("", response_model=ProjectDetail, status_code=status.HTTP_201_CREATED)

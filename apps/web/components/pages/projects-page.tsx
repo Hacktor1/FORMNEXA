@@ -1,3 +1,4 @@
+import { ComponentSearch } from "../projects/component-search";
 import Link from "next/link";
 import { Badge } from "../ui/badge";
 import { CategoryPill } from "../filters/category-pill";
@@ -128,6 +129,7 @@ export async function ProjectsPage({
         </Badge>
       </div>
 
+      <ComponentSearch locale={locale} />
       <form
         action={localizedPath("/projects", locale)}
         method="get"
