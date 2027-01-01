@@ -44,6 +44,7 @@ export type ModelFileData = {
 };
 
 export type ModelFileSummary = {
+  scan_state?: string;
   id: number;
   filename: string;
   format: string;

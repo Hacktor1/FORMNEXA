@@ -33,6 +33,7 @@ function file(
     mime_type: null,
     size: 1024,
     purpose,
+    scan_state: "clean",
     is_current: isCurrent,
     superseded_at: isCurrent ? null : "2026-12-02T10:00:00Z",
     created_at: "2026-12-01T10:00:00Z",
@@ -110,6 +111,17 @@ describe("Model workspace editor", () => {
 });
 
 describe("ModelPublishPanel", () => {
+  it.each(["pending", "failed", "infected", undefined])("blocks a secondary file with scan state %s", (scan_state) => {
+    const html = renderToStaticMarkup(
+      <ModelPublishPanel locale="en" model={model([
+        file(1, "main.glb", "glb", "primary", true),
+        { ...file(2, "source.stl", "stl", "source", false), scan_state },
+      ])} onModelChange={() => {}} />,
+    );
+    expect(html).toContain("All files must pass");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Publish<\/button>/);
+  });
+
   it("disables publishing when there is no current primary file", () => {
     const html = renderToStaticMarkup(
       <ModelPublishPanel

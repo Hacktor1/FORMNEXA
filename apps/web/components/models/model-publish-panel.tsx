@@ -47,7 +47,8 @@ export function ModelPublishPanel({
   const primary = model.files.find(
     (file) => file.purpose === "primary" && file.is_current,
   );
-  const primaryValid = Boolean(primary && PUBLISHABLE_FORMATS.has(primary.format));
+  const scansPassed = model.files.every((file) => file.scan_state === "clean");
+  const primaryValid = scansPassed && Boolean(primary && PUBLISHABLE_FORMATS.has(primary.format));
   const isPublished = model.status === "published";
 
   async function handlePublish() {
@@ -132,7 +133,7 @@ export function ModelPublishPanel({
             : t("modelPublish.noPrimaryFile")}
         </p>
         <p className="mt-2 text-xs text-faint">
-          {primaryValid
+          {!scansPassed ? t("modelFiles.blocked") : primaryValid
             ? t("modelPublish.ready")
             : primary
               ? t("modelPublish.primaryInvalid")

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   type OwnerModelDetail,
@@ -116,6 +116,34 @@ export function ModelFileManager({
   const [notice, setNotice] = useState<string | null>(null);
 
   const files = model.files;
+  useEffect(() => {
+    if (uploading || deletingId !== null || !model.files.some((file) => file.scan_state === "pending")) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function poll() {
+      try {
+        const updated = await clientFetchModel(model.slug);
+        if (cancelled) return;
+        if (model.files.some((file) =>
+          file.scan_state !== updated.files.find((next) => next.id === file.id)?.scan_state
+        )) {
+          onModelChange(updated);
+          return;
+        }
+      } catch {
+        // Back off during a temporary API outage.
+        if (!cancelled) timer = setTimeout(poll, 15000);
+        return;
+      }
+      timer = setTimeout(poll, 5000);
+    }
+    timer = setTimeout(poll, 2000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [model, uploading, deletingId, onModelChange]);
+
   const currentPrimary = files.find(
     (file) => file.purpose === "primary" && file.is_current,
   );
@@ -314,7 +342,7 @@ export function ModelFileManager({
             {files.map((file) => {
               const status = statusBadge(file, t);
               const canPreview =
-                file.format === "glb" && Boolean(file.preview_url);
+                file.scan_state === "clean" && file.format === "glb" && Boolean(file.preview_url);
               const isDeleting = deletingId === file.id;
               return (
                 <li key={file.id} className="p-4">
@@ -341,7 +369,13 @@ export function ModelFileManager({
                           {t("modelFiles.preview")}
                         </Button>
                       ) : null}
-                      {file.download_url ? (
+                      <span role="status" className="text-xs text-muted">
+                        {file.scan_state === "clean" ? t("modelFiles.clean")
+                          : file.scan_state === "pending" ? t("modelFiles.pending")
+                          : file.scan_state === "infected" ? t("modelFiles.infected")
+                          : t("modelFiles.failed")}
+                      </span>
+                      {file.scan_state === "clean" && file.download_url ? (
                         <a
                           href={file.download_url}
                           className="inline-flex h-8 items-center rounded-md px-3 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
