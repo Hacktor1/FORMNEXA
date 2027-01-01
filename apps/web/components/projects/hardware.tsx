@@ -1,4 +1,5 @@
 "use client";
+import { BomImport } from "./bom-import";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -116,6 +117,9 @@ function BoardFields({
   const board = project.hardware;
   const [rows, setRows] = useState(() => board?.parts.map((_, i) => i) ?? []);
   const [next, setNext] = useState(rows.length);
+  const [imported, setImported] = useState<
+    Record<number, Hardware["parts"][number]>
+  >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -227,8 +231,19 @@ function BoardFields({
               ? "Pozice oddělte čárkou, například R1, R2 pro dva kusy."
               : "Separate references with commas, e.g. R1, R2 for two units."}
           </p>
+          <BomImport
+            cs={cs}
+            apply={(parts) => {
+              const ids = parts.map((_, i) => next + i);
+              setImported(Object.fromEntries(parts.map((p, i) => [ids[i], p])));
+              setRows(ids);
+              setNext(next + parts.length);
+              setSaved(false);
+              setError("");
+            }}
+          />
           {rows.map((i, index) => {
-            const row = board?.parts[i];
+            const row = imported[i] ?? board?.parts[i];
             return (
               <fieldset
                 key={i}

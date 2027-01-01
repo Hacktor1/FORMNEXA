@@ -36,7 +36,7 @@ Stage 2 includes immutable project releases, licensed forks, creator follows, pr
 **What is not implemented**
 
 - Automated model conversion and thumbnail generation, signed object storage and model versions.
-- Shared component catalog, BOM file import, structured build guides and production specifications.
+- Shared component catalog, structured build guides and production specifications.
 - Learn and advanced multi-creator collaboration.
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
@@ -178,7 +178,9 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 
 Open Electronics and BOM, enter a board revision, then add positions and parts. A row has a part number, optional manufacturer, placement references, quantity and an optional do-not-populate flag. Quantity includes unpopulated positions. Each reference must be unique across rows. Firmware identifiers require a target. Documentation stays in the author’s language.
 
-Saving changes on a published public project creates an immutable release when file safety checks pass. Previous releases keep their own board records. Restoring a release also restores its hardware data. A release from before this feature has no board record. PCB and firmware identifiers are plain text. The existing binary upload allowlist is unchanged. CSV mapping for KiCad and Fusion Electronics, firmware and board file import, cross-project component search and automatic compatibility checks are deferred.
+Saving changes on a published public project creates an immutable release when file safety checks pass. Previous releases keep their own board records. Restoring a release also restores its hardware data. A release from before this feature has no board record. PCB and firmware identifiers are plain text. The existing binary upload allowlist is unchanged. Firmware and board file import, cross-project component search and automatic compatibility checks are deferred.
+
+The CSV preview supports single-line UTF-8 records with comma or semicolon delimiters, quoted values and up to 100 component rows (256 KiB). Map reference, part, quantity and DNP columns explicitly, optionally map manufacturer, review and replace form rows. Save separately after checking the board revision. The original CSV stays local. Example KiCad and Fusion headers are in apps/web/e2e/fixtures.
 
 ### 3.1 Project assets for the ecosystem
 

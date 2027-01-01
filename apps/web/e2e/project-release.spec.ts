@@ -152,12 +152,22 @@ test("an older release forks into a private Czech draft with locked attribution"
   const saveBoard=page.getByRole("button",{name:"Uložit elektroniku"});
   await saveBoard.click();
   await expect(page.getByText(/Každá pozice musí být jedinečná/)).toBeVisible();
-  await page.getByLabel("Počet kusů").fill("2");
+  const applyCsv=async(name:string,headers:string[])=>{
+    await page.getByText("Importovat CSV",{exact:true}).click();
+    await page.getByLabel("Soubor CSV").setInputFiles("e2e/fixtures/"+name+".csv");
+    const selects=page.locator("label").filter({hasText:/CSV ·/}).locator("select");
+    for(const [i,label] of headers.entries())await selects.nth(i).selectOption({label});
+    await expect(page.getByLabel("Náhled importu")).toContainText(name==="kicad"?"DNP":"osadit");
+    await page.getByRole("button",{name:"Nahradit řádky ve formuláři"}).click();
+  };
+  await applyCsv("kicad",["Reference","Value","Qty","DNP","Manufacturer"]);
+  await expect(page.getByLabel("Počet kusů",{exact:true})).toHaveValue("2");
   await saveBoard.click();
   await expect(page.locator("#v5")).toBeVisible();
   await expect(page.getByText("Změny uloženy", {exact:true})).toBeVisible();
   await page.getByLabel("Revize desky").fill("Board-B");
-  await page.getByLabel("Označení dílu").fill("LED-xZ");
+  await applyCsv("fusion",["Designators","Part Number","Count","Not fitted"]);
+  await expect(page.getByLabel("Označení dílu",{exact:true})).toHaveValue("LED-xZ");
   await saveBoard.click();
   await expect(page.locator("#v6")).toBeVisible();
   for(const prefix of ["", "/cs"]){
