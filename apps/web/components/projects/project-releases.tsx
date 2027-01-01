@@ -82,7 +82,11 @@ export function ProjectReleases({ project, locale, signedIn }: {
                 <summary className="cursor-pointer">{t("release.files")} ({entry.files.length})</summary>
                 {entry.files.map((file, index) => (
                   <p key={index} className="mt-2 break-all text-xs text-muted">
-                    {file.filename} · {file.size} B · SHA-256 {file.sha256}
+                    {file.download_url ? (
+                      <a href={file.download_url} className="text-accent-strong underline">
+                        {t("projectAssets.download")} · {file.filename}
+                      </a>
+                    ) : <span>{file.filename} · {t("archive.metadata")}</span>} · {file.size} B · SHA-256 {file.sha256}
                   </p>
                 ))}
               </details>

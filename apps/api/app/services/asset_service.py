@@ -118,6 +118,8 @@ def _clean_description(value: str | None) -> str | None:
 
 
 def admin_asset_response(asset: ProjectAsset, project: Project) -> AssetAdmin:
+    from app.services.content import matches_release_asset
+
     preview_url = None
     if asset.format in {"glb", "jpg", "png", "webp"}:
         preview_url = f"/api/projects/me/{project.slug}/assets/{asset.id}/preview"
@@ -134,7 +136,10 @@ def admin_asset_response(asset: ProjectAsset, project: Project) -> AssetAdmin:
         sort_order=asset.sort_order,
         created_at=asset.created_at,
         scan_state=asset.scan_state,
-        is_public=_is_publicly_accessible(project),
+        archived=asset.archived,
+        can_archive=any(matches_release_asset(asset, item) for row in project.releases
+                        for item in row.snapshot["files"]),
+        is_public=not asset.archived and _is_publicly_accessible(project),
         download_url=f"/api/projects/me/{project.slug}/assets/{asset.id}/download",
         preview_url=preview_url,
         project_slug=project.slug,
@@ -399,6 +404,7 @@ def get_public_asset(db: Session, asset_id: int) -> ProjectAsset | None:
     )
     if (
         asset is None
+        or asset.archived
         or not _is_publicly_accessible(asset.project)
         or not asset_is_publicly_safe(asset)
         or not project_has_all_clean_assets(db, asset.project_id)
@@ -422,6 +428,6 @@ def get_public_project_assets(
     assets = [
         asset
         for asset in list_owned_assets(db, project)
-        if asset_is_publicly_safe(asset)
+        if not asset.archived and asset_is_publicly_safe(asset)
     ]
     return project, assets

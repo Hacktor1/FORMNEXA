@@ -116,11 +116,12 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 ### Implemented Stage 2 slices
 
 - Migration 0012 adds immutable publication snapshots, file manifests and attribution. The public project detail and editor expose release history in both languages.
-- A signed-in creator can derive a private text draft from an eligible release. The chain retains the source creator, slug, version and terms. Files stay at the original source. See [release semantics](PROJECT_RELEASES.md).
+- A signed-in creator can derive a private text draft from an eligible release. The chain retains the source creator, slug, version and terms. The creator chooses which eligible files to import. See [release semantics](PROJECT_RELEASES.md).
 - Migration 0013 adds private creator follows. Workspace shows up to eight recently updated public projects for each page of twenty followed creators. Unlisted, draft and quarantined projects are excluded. No subscriber list is public.
 - Migration 0015 adds public discussions, version-specific questions, replies and comment reports in the operator queue. The commenter or project owner can hide a thread.
 - Migration 0016 adds private collections in Workspace and opt-in public collections on creator profiles. Model and project visibility and file safety are reevaluated at read time.
-- Changelogs, rollback, dedicated file version retention and broader moderation remain open.
+- Migration 0017 adds release comparisons, quota-counted archives, verified historical downloads and explicit licensed imports into private forks.
+- Changelogs, full rollback, notifications, privacy tools and broader moderation remain open.
 
 ### 2.1 Creator Studio
 

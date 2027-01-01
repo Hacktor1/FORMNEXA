@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0016_saved_lists"
+        assert version == "0017_release_files"
     finally:
         connection.close()
 
@@ -1400,3 +1400,56 @@ def test_failed_delete_is_private_and_detectable(content_client, content_fake_em
     assert content_client.get(f"/api/assets/{asset_id}/download").status_code == 404
     assert "cleanup failed after commit" in caplog.text
     assert inventory(settings.asset_storage_root, [])["orphans"] == 1
+
+
+def test_release_binary_retention_and_licensed_copy(content_client, content_fake_email, monkeypatch):
+    c = content_client
+    owner, _ = _account_project(c, content_fake_email, slug="original", title="Retained",
+                                visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/original"
+    terms = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    assert c.patch(edit, headers=h, json={"license_id": terms["CC BY-SA 4.0"]}).is_success
+    data = _stl_ascii()
+    asset = _upload(c, owner, "original", "part.stl", data).json()
+    path = edit + "/assets/" + str(asset["id"])
+    archive = path + "/archive?archived=true"
+    assert c.post(archive, headers=h).status_code == 409
+    file = c.post(edit + "/publish", headers=h).json()["releases"][0]["files"][0]
+    url = file["download_url"]
+    assert c.post(archive, headers=h).json()["archived"]
+    assert c.get("/api/projects/original/assets").json()["assets"] == []
+    assert c.get(f"/api/assets/{asset['id']}/download").status_code == 404
+    response = c.get(url)
+    assert response.content == data and "no-store" in response.headers["cache-control"]
+    assert c.get(url.replace("/0/", "/1/")).status_code == 404
+    monkeypatch.setattr(settings, "asset_max_account_bytes", len(data))
+    assert _upload(c, owner, "original", "other.stl", data).status_code == 409
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email, name="Other")
+    h2 = {"X-CSRF-Token": other["csrf_token"]}
+    create_creator_via_api(c, other["csrf_token"], display_name="Other", slug="other-maker").raise_for_status()
+    assert c.post(archive, headers=h2).status_code == 404
+    fork = c.post("/api/projects/original/releases/1/fork", headers=h2).json()
+    dest = "/api/projects/me/" + fork["slug"]
+    assert c.post(dest + "/inherit/0").status_code == 403
+    monkeypatch.setattr(settings, "asset_max_account_bytes", len(data) - 1)
+    assert c.post(dest + "/inherit/0", headers=h2).status_code == 409
+    monkeypatch.setattr(settings, "asset_max_account_bytes", len(data))
+    copied = c.post(dest + "/inherit/0", headers=h2)
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["scan_state"] == "clean"
+    assert copied.json()["id"] != asset["id"]
+    assert c.post(dest + "/inherit/0", headers=h2).status_code == 409
+    c.cookies.clear()
+    h = {"X-CSRF-Token": login_as(c, owner)["csrf_token"]}
+    assert c.post(edit + "/unpublish", headers=h).is_success
+    assert c.get(url).status_code == 404
+    assert c.post(edit + "/publish", headers=h).is_success
+    assert c.delete(path, headers=h).is_success
+    assert c.get(url).status_code == 404
+    assert c.get("/api/projects/original").json()["releases"][-1]["files"][0]["download_url"] is None
+    c.cookies.clear()
+    login_as(c, other)
+    assert c.get(copied.json()["download_url"]).content == data
+    assert c.delete(dest, headers={"X-CSRF-Token": other["csrf_token"]}).is_success

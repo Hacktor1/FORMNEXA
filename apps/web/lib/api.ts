@@ -150,7 +150,7 @@ export type ProjectRelease = {
   description: string | null;
   creator: CreatorSummary;
   license: LicenseInfo | null;
-  files: { filename: string; size: number; sha256: string }[];
+  files: { filename: string; size: number; sha256: string; download_url?: string | null }[];
   can_fork: boolean;
 };
 
@@ -205,6 +205,8 @@ export type AssetType = "3d_model" | "image";
 export type AssetFormat = "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
 
 export type ProjectAsset = {
+  archived?: boolean;
+  can_archive?: boolean;
   id: number;
   filename: string;
   display_name: string | null;

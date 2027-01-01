@@ -129,12 +129,28 @@ def project_summary(project: Project) -> ProjectSummary:
 def project_detail(project: Project) -> ProjectDetail:
     base = project_summary(project)
     public = project.status == "published" and project.visibility == "public"
-    releases = [
-        dict(number=row.number, can_fork=_forkable(project, row), **row.snapshot)
-        for row in project.releases
-    ] if public else []
+    releases = []
+    if public:
+        current = {a.id: a for a in project.assets}
+        for row in project.releases:
+            snapshot = dict(row.snapshot)
+            files = []
+            for index, item in enumerate(snapshot["files"]):
+                asset = current.get(item.get("asset_id"))
+                url = None
+                if matches_release_asset(asset, item):
+                    url = f"/api/projects/{project.slug}/releases/{row.number}/files/{index}/download"
+                files.append(dict(item, download_url=url))
+            snapshot["files"] = files
+            releases.append(dict(number=row.number, can_fork=_forkable(project, row), **snapshot))
     return ProjectDetail(**base.model_dump(), description=project.description,
                          releases=releases, lineage=project.lineage or [])
+
+
+def matches_release_asset(asset, entry) -> bool:
+    return bool(asset and entry.get("asset_id") == asset.id and asset.scan_state == "clean"
+                and asset.storage_root == "approved" and asset.sha256 == entry["sha256"]
+                and asset.size_bytes == entry["size"] and asset.original_filename == entry["filename"])
 
 
 def _forkable(project: Project, row: ProjectRelease) -> bool:
@@ -150,7 +166,7 @@ def _record_release(db: Session, project: Project):
     db.flush()
     db.refresh(project)
     assets = db.scalars(select(ProjectAsset).where(
-        ProjectAsset.project_id == project.id
+        ProjectAsset.project_id == project.id, ProjectAsset.archived.is_(False)
     ).order_by(ProjectAsset.sort_order, ProjectAsset.id)).all()
     if any(a.scan_state != "clean" or a.storage_root != "approved" for a in assets):
         return
@@ -158,7 +174,7 @@ def _record_release(db: Session, project: Project):
     snapshot = dict(
         title=project.title, summary=project.summary, description=project.description,
         creator=base.creator.model_dump(), license=base.license.model_dump() if base.license else None,
-        files=[dict(filename=a.original_filename, sha256=a.sha256, size=a.size_bytes) for a in assets],
+        files=[dict(asset_id=a.id, filename=a.original_filename, sha256=a.sha256, size=a.size_bytes) for a in assets],
     )
     last = db.scalar(select(ProjectRelease).where(
         ProjectRelease.project_id == project.id
@@ -257,7 +273,7 @@ def _content_type_filter(
         return exists(
             select(ProjectAsset.id).where(
                 ProjectAsset.project_id == Project.id,
-                ProjectAsset.asset_type == asset_type,
+                ProjectAsset.asset_type == asset_type, ProjectAsset.archived.is_(False),
             )
         )
 

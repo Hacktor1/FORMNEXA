@@ -248,6 +248,7 @@ class Attribution(BaseModel):
 
 
 class ReleaseFile(BaseModel):
+    download_url: str | None = None
     filename: str
     sha256: str
     size: int

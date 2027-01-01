@@ -341,6 +341,7 @@ class ProjectAsset(Base):
     """
 
     __tablename__ = "project_assets"
+    archived = Column(Boolean, nullable=False, default=False)
     __table_args__ = (
         CheckConstraint(
             "length(original_filename) > 0",

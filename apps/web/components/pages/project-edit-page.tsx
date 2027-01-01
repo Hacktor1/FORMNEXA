@@ -1,6 +1,7 @@
 import { ProjectReleases } from "../projects/project-releases";
 import { notFound, redirect } from "next/navigation";
-import { ApiError, type ProjectAsset, type ProjectDetail } from "../../lib/api";
+import { ImportFiles } from "../projects/import-files";
+import { ApiError, fetchPublicProject, type ProjectAsset, type ProjectDetail } from "../../lib/api";
 import { ProjectForm } from "../projects/project-form";
 import { ProjectAssetManager } from "../projects/project-asset-manager";
 import { getT } from "../../lib/i18n/dictionaries";
@@ -42,6 +43,11 @@ export async function ProjectEditPage({
     throw error;
   }
 
+  const pinned = project.lineage?.at(-1);
+  const source = pinned && project.status === "draft" && project.visibility === "private"
+    ? await fetchPublicProject(pinned.slug).catch(() => null) : null;
+  const release = source?.releases?.find((entry) => entry.number === pinned?.number);
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-6">
@@ -52,7 +58,9 @@ export async function ProjectEditPage({
       <ProjectReleases project={project} locale={locale} signedIn />
       <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
       <ProjectForm locale={locale} project={project} />
+      {release && <ImportFiles locale={locale} source={release} slug={slug} assets={assets} />}
       <ProjectAssetManager
+        key={assets.map((file) => file.id).join("-")}
         locale={locale}
         slug={project.slug}
         initialAssets={assets}

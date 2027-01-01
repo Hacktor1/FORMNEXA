@@ -10,6 +10,13 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.locator("#v1 summary").first().click();
   await expect(page.locator("#v1")).toContainText("First frame");
   await expect(page.locator("#v2")).toContainText("Second frame");
+  await page.locator("#v1 details summary").click();
+  const [original] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator('#v1 a[href*="/files/0/download"]').click(),
+  ]);
+  const bytes = await readFile(await original.path());
+  expect(bytes.length).toBeGreaterThan(0);
   await expect(page.getByRole("link", { name: "Sign in to fork" })).toBeVisible();
   const data = JSON.parse(await readFile(process.env.RUNNER_TEMP + "/fnx-browser/maker.json", "utf8"));
   const login = await page.request.post("/api/auth/login", { data, maxRedirects: 0 });
@@ -57,7 +64,29 @@ test("an older release forks into a private Czech draft with locked attribution"
   await expect(page.locator('select[name="license_id"]')).toBeDisabled();
   await expect(page.getByText(/@browser-maker/).first()).toBeVisible();
   await expect(page.locator('a[href="/cs/projects/browser-frame#v1"]')).toBeVisible();
+  await page.getByRole("button", { name: "Zkopírovat do konceptu" }).click();
+  await expect(page.getByText("Již přidáno", { exact: true })).toBeVisible();
   const slug = new URL(page.url()).pathname.split("/").at(-2);
   expect((await page.request.get("/api/projects/" + slug)).status()).toBe(404);
+  const files = await (await page.request.get("/api/projects/me/" + slug + "/assets")).json();
+  const copied = await page.request.get(files.assets[0].download_url);
+  expect(copied.status()).toBe(200);
+  expect((await copied.body()).equals(bytes)).toBe(true);
+  const session = await (await page.request.get("/api/auth/session")).json();
+  const headers = { "X-CSRF-Token": session.csrf_token };
+  const edit = "/api/projects/me/" + slug;
+  expect((await page.request.patch(edit, { headers, data: { visibility: "public" } })).status()).toBe(200);
+  expect((await page.request.post(edit + "/publish", { headers })).status()).toBe(200);
+  await page.reload();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Ponechat v historii" }).click();
+  const restore = page.getByRole("button", { name: "Obnovit v projektu" });
+  await expect(restore).toBeVisible();
+  const active = await (await page.request.get("/api/projects/" + slug + "/assets")).json();
+  expect(active.assets).toHaveLength(0);
+  const historical = await page.request.get("/api/projects/" + slug + "/releases/1/files/0/download");
+  expect((await historical.body()).equals(bytes)).toBe(true);
+  await restore.click();
+  await expect(page.getByRole("button", { name: "Ponechat v historii" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

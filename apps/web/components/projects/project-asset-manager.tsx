@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, type ProjectAsset } from "../../lib/api";
 import {
+  clientApiRequest,
   clientDeleteProjectAsset,
   clientUpdateProjectAsset,
   clientUploadProjectAsset,
@@ -79,8 +80,26 @@ export function ProjectAssetManager({
     }
   }
 
+  async function archive(asset: ProjectAsset) {
+    if (!asset.archived && !window.confirm(t("archive.confirm"))) return;
+    setBusy("save");
+    setError(null);
+    try {
+      const updated = await clientApiRequest<ProjectAsset>(
+        `/api/projects/me/${encodeURIComponent(slug)}/assets/${asset.id}/archive?archived=${!asset.archived}`,
+        { method: "POST" },
+      );
+      setAssets((items) => items.map((item) => item.id === asset.id ? updated : item));
+      router.refresh();
+    } catch {
+      setError(t("archive.failed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function handleDelete(asset: ProjectAsset): Promise<void> {
-    if (!window.confirm(t("projectAssets.deleteConfirm"))) {
+    if (!window.confirm(t(asset.can_archive ? "archive.delete" : "projectAssets.deleteConfirm"))) {
       return;
     }
     setBusy("delete");
@@ -256,7 +275,7 @@ export function ProjectAssetManager({
                   <div className="min-w-0">
                     <h3 className="truncate text-sm font-semibold">{title}</h3>
                     <p className="mt-0.5 truncate text-xs text-muted">
-                      {asset.filename} · {asset.format.toUpperCase()}
+                      {asset.archived && <strong>{t("archive.label")} · </strong>}{asset.filename} · {asset.format.toUpperCase()}
                     </p>
                   </div>
                   <Badge tone="neutral">
@@ -366,6 +385,11 @@ export function ProjectAssetManager({
                       <Icon name="pencil" className="h-3.5 w-3.5" />
                       {t("projectAssets.edit")}
                     </Button>
+                    {asset.can_archive && <Button type="button" size="sm" disabled={busy !== null}
+                      onClick={() => archive(asset)}>
+                      <Icon name="folder" className="h-4 w-4" />
+                      {t(asset.archived ? "archive.restore" : "archive.keep")}
+                    </Button>}
                     <Button
                       type="button"
                       size="sm"

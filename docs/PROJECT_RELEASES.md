@@ -12,7 +12,15 @@ The API returns releases only on public, published projects. Existing scan and v
 
 Open a public project, expand the desired release and use the fork button. The account needs a creator profile. The browser sends a CSRF-protected POST to `/api/projects/{slug}/releases/{number}/fork`. Server-side ownership comes from the session. A successful request creates a private draft with new identity, copied text, locked license and ordered ancestor credits. The original creator and version remain visible even if the original project later goes private. A source link may then return 404.
 
-The catalog must still match the snapshot and explicitly permit modification under recognized terms. Missing, custom and ambiguous terms disable the action. The platform conservatively keeps the same license for every derivative, including ShareAlike and noncommercial restrictions. Ancestry is limited to 32 sources. Physical files are not copied. The creator must review rights before adding any files or publishing. This policy concerns content only.
+The catalog must still match the snapshot and explicitly permit modification under recognized terms. Missing, custom and ambiguous terms disable the action. The platform conservatively keeps the same license for every derivative, including ShareAlike and noncommercial restrictions. Ancestry is limited to 32 sources. A fork begins without files. The new owner can explicitly import eligible files while the new project is a private draft. The creator must review rights before adding any files or publishing. This policy concerns content only.
+
+## File history from migration 0017
+
+New public snapshots bind each approved file to its original asset ID, name, length and SHA-256. Older snapshots remain unchanged and display metadata only. Compare any two listed releases in either direction. Exact duplicate names and hashes are paired first. Renaming a file appears as a removal and an addition.
+
+In the asset manager, **Keep in history** removes an attachment from active public listings and regular download routes while retaining its single approved blob under the owner's existing quota. Restoring the asset makes it current again. Publication records the updated manifest. Permanent deletion revokes all source downloads and releases storage. A source file is never reattached by matching a later filename.
+
+A historical download requires the original public project, clean siblings, the correct release and index, an approved asset and a matching digest checked against the actual file. Hiding the source disables further imports. The fork import endpoint also requires current matching terms, correct ancestry, an owner session and CSRF. Each approved selection goes through the normal upload pipeline with independent storage, scan, quota and deletion. Revoking the original cannot recall an existing copy.
 
 ## Acceptance
 
