@@ -40,18 +40,15 @@ test.describe("public model workflow", () => {
 
     await page.goto(`/models/${slug}`);
     await expect(page.locator("h1").first()).toBeVisible();
-    await expect(page.locator("model-viewer")).toBeVisible();
-    await expect
-      .poll(
-        () =>
-          page
-            .locator("model-viewer")
-            .evaluate((element) =>
-              Boolean((element as HTMLElement & { loaded?: boolean }).loaded),
-            ),
-        { timeout: 20_000 },
-      )
-      .toBe(true);
+    // The viewer is a client-only dynamic import. Include hydration in the
+    // same readiness budget as decoding instead of a separate 5s mount gate.
+    const viewer = page.locator("model-viewer");
+    await expect(async () => {
+      expect(await viewer.isVisible()).toBe(true);
+      expect(await viewer.evaluate(element =>
+        (element as HTMLElement & { loaded?: boolean }).loaded
+      )).toBe(true);
+    }).toPass({ timeout: 20_000 });
     await expect(
       page.getByText(/could not be loaded|nepodařilo se načíst/i),
     ).toHaveCount(0);
