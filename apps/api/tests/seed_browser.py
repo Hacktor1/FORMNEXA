@@ -1,6 +1,7 @@
 """Build one disposable browser fixture via the normal owner API."""
 import json
 import os
+import secrets
 from pathlib import Path
 import struct
 
@@ -45,6 +46,7 @@ def seed():
     from app.main import app
     from app.services.email import get_email_sender
     from content_helpers import ContentFakeEmailSender, content_headers
+    from content_helpers import create_verified_content, create_creator_via_api, create_project_via_api
     from test_model_files import _maker, _create_model, _upload
 
     sender = ContentFakeEmailSender()
@@ -61,6 +63,22 @@ def seed():
             json={"visibility": "public"},
             headers=content_headers(owner["csrf_token"]),
         ).raise_for_status()
+        catalog = client.get("/api/projects/catalog").json()
+        terms = next(item for item in catalog["licenses"] if item["name"] == "CC BY-SA 4.0")
+        headers = content_headers(owner["csrf_token"])
+        create_project_via_api(client, owner["csrf_token"], title="First frame",
+                               slug="browser-frame", license_id=terms["id"]).raise_for_status()
+        edit = "/api/projects/me/browser-frame"
+        client.patch(edit, json={"visibility": "public"}, headers=headers).raise_for_status()
+        client.post(edit + "/publish", headers=headers).raise_for_status()
+        client.patch(edit, json={"title": "Second frame"}, headers=headers).raise_for_status()
+        client.cookies.clear()
+        guest = create_verified_content(client, sender, password=secrets.token_urlsafe(32) + "4!Ab")
+        create_creator_via_api(client, guest["csrf_token"], slug="frame-maker",
+                               display_name="Frame Maker").raise_for_status()
+        fd = os.open(root / "maker.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w") as stream:
+            json.dump({key: guest[key] for key in ("email", "password")}, stream)
     (root / "expected.glb").write_bytes(data)
 
 

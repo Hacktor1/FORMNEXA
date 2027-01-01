@@ -116,7 +116,7 @@ def test_create_project_defaults_to_private_draft_and_returns_public_shape(
     )
     assert response.status_code == 201, response.text
     body = response.json()
-    assert set(body) == PROJECT_KEYS
+    assert set(body) == PROJECT_KEYS | {"lineage", "releases"}
     assert body["slug"] == "line-follower"
     assert body["title"] == "Line Follower"
     assert body["summary"] == "A two-sensor line follower."
@@ -1017,3 +1017,63 @@ def test_public_filters_content_types_sorting_and_pagination(
     assert content_client.get("/api/projects?sort=bogus").status_code == 422
     assert content_client.get("/api/projects?content_type=bogus").status_code == 422
     assert content_client.get("/api/projects?limit=0").status_code == 422
+
+def test_fork_pins_earlier_public_release_and_preserves_terms(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Before", slug="origin",
+                                     creator_slug="upstream", visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    licenses = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    edit = "/api/projects/me/origin"
+    path = "/api/projects/origin/releases/1/fork"
+    assert c.post(path, headers=h).status_code == 404
+    assert c.patch(edit, headers=h, json={"license_id": licenses["CC BY-SA 4.0"]}).is_success
+    first = c.post(edit + "/publish", headers=h).json()["releases"][0]
+    assert first["can_fork"] and first["number"] == 1
+    assert c.post(edit + "/publish", headers=h).json()["releases"] == [first]
+    assert c.patch(edit, headers=h, json={"title": "After"}).is_success
+    releases = c.get("/api/projects/origin").json()["releases"]
+    assert releases[0]["number"] == 2 and releases[1] == first
+    c.cookies.clear()
+    assert c.post(path).status_code == 401
+    other = create_verified_content(c, content_fake_email, name="Second Creator")
+    h2 = {"X-CSRF-Token": other["csrf_token"]}
+    assert c.post(path, headers=h2).status_code == 409
+    _ensure_creator(c, other["csrf_token"], slug="second-maker", display_name="Second Creator")
+    assert c.post(path).status_code == 403
+    assert c.post(path.replace("/1/", "/3/"), headers=h2).status_code == 404
+    response = c.post(path, headers=h2)
+    assert response.status_code == 201, response.text
+    fork = response.json()
+    assert (fork["title"], fork["visibility"], fork["status"]) == ("Before", "private", "draft")
+    assert fork["creator"]["slug"] == "second-maker"
+    assert fork["lineage"][0]["creator"]["slug"] == "upstream"
+    assert fork["lineage"][0]["number"] == 1
+    assert fork["license"]["name"] == "CC BY-SA 4.0"
+    assert c.get("/api/projects/" + fork["slug"]).status_code == 404
+    mine = "/api/projects/me/" + fork["slug"]
+    for changes in ({"license_id": None}, {"license_id": licenses["CC BY 4.0"]}, {"lineage": []}):
+        assert c.patch(mine, headers=h2, json=changes).status_code == 422
+    assert c.patch(edit, headers=h2, json={"title": "No"}).status_code == 404
+    assert c.delete(mine, headers=h2).is_success
+
+
+def test_uncertain_and_hidden_releases_cannot_be_forked(content_client, content_fake_email):
+    c = content_client
+    owner, project = _account_with_project(c, content_fake_email, title="Unknown", slug="unknown",
+                                           creator_slug="publisher", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    assert not project["releases"][0]["can_fork"]
+    edit = "/api/projects/me/unknown"
+    path = "/api/projects/unknown/releases/{}/fork"
+    assert c.post(path.format(1), headers=h).status_code == 409
+    licenses = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    for name in ("Custom", "CC BY-NC 4.0", "CC BY 4.0"):
+        current = c.patch(edit, headers=h, json={"license_id": licenses[name]}).json()
+        assert current["releases"][0]["can_fork"] == (name != "Custom")
+    assert c.post(path.format(2), headers=h).status_code == 409
+    assert c.post(path.format(3), headers=h).status_code == 409
+    for visibility in ("unlisted", "private"):
+        result = c.patch(edit, headers=h, json={"visibility": visibility})
+        assert result.json()["releases"] == []
+        assert c.post(path.format(4), headers=h).status_code == 404

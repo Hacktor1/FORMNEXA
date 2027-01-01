@@ -1,3 +1,4 @@
+import { ProjectReleases } from "../projects/project-releases";
 import { LicenseTerms } from "../ui/license-terms";
 import { ReportContent } from "./report-content";
 import Link from "next/link";
@@ -216,6 +217,7 @@ export async function ProjectDetailPage({
         </dl>
 
         <LicenseTerms license={project.license} locale={locale} />
+        <ProjectReleases project={project} locale={locale} signedIn={Boolean(session)} />
 
         <div id="description" className="scroll-mt-24 mt-8 border-t border-border pt-6">
           <h2 className="text-h3">{t("projectDetail.description")}</h2>

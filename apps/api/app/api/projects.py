@@ -73,6 +73,7 @@ from app.services.content import (
     project_detail,
     project_list_response,
     project_meta,
+    fork_release,
     publish_project,
     unpublish_project,
     update_project,
@@ -298,6 +299,8 @@ def update_my_project(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     try:
         updated = update_project(db, project, payload)
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail)
     except ContentValidation as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=exc.detail)
     return project_detail(updated)
@@ -415,3 +418,17 @@ def read_public_project_assets(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
     project, assets = result
     return AssetPublicList(assets=[public_asset_response(asset) for asset in assets])
+
+@router.post("/{slug}/releases/{number}/fork", response_model=ProjectDetail, status_code=201)
+def fork_project(
+    slug: str, number: int,
+    db: Session = Depends(get_db),
+    session: AuthSession = Depends(require_csrf_session),
+):
+    try:
+        result = fork_release(db, session.user, slug, number)
+    except ContentConflict as exc:
+        raise HTTPException(status_code=409, detail=exc.detail)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Release not found")
+    return project_detail(result)

@@ -142,7 +142,21 @@ export type ProjectSummary = {
   updated_at: string | null;
 };
 
+export type ProjectRelease = {
+  number: number;
+  released_at: string;
+  title: string;
+  summary: string | null;
+  description: string | null;
+  creator: CreatorSummary;
+  license: LicenseInfo | null;
+  files: { filename: string; size: number; sha256: string }[];
+  can_fork: boolean;
+};
+
 export type ProjectDetail = ProjectSummary & {
+  releases?: ProjectRelease[];
+  lineage?: (Pick<ProjectRelease, "number" | "title" | "creator" | "license"> & { slug: string })[];
   description: string | null;
 };
 

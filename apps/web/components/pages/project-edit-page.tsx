@@ -1,3 +1,4 @@
+import { ProjectReleases } from "../projects/project-releases";
 import { notFound, redirect } from "next/navigation";
 import { ApiError, type ProjectAsset, type ProjectDetail } from "../../lib/api";
 import { ProjectForm } from "../projects/project-form";
@@ -48,6 +49,8 @@ export async function ProjectEditPage({
         <h1 className="text-h2 mt-1">{t("project.edit")}</h1>
         <p className="text-small mt-1 text-muted">{project.title}</p>
       </div>
+      <ProjectReleases project={project} locale={locale} signedIn />
+      <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
       <ProjectForm locale={locale} project={project} />
       <ProjectAssetManager
         locale={locale}

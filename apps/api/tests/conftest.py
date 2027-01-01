@@ -104,6 +104,8 @@ def _clear_content_data() -> None:
         db.execute(delete(AuthSession))
         db.execute(delete(AuthToken))
         db.execute(delete(ProjectAsset))
+        from app.db.models import ProjectRelease
+        db.execute(delete(ProjectRelease))
         db.execute(delete(Project))
         # Remove models/files created by tests so per-account quotas and
         # sequence reuse cannot leak bytes between tests. Legacy NULL-owned

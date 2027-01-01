@@ -88,7 +88,7 @@ export function ProjectForm({
           description: description.trim() || null,
           visibility,
           category_id: categoryId,
-          license_id: licenseId,
+          license_id: project.lineage?.length ? undefined : licenseId,
         });
       } else {
         await clientCreateProject({
@@ -219,7 +219,7 @@ export function ProjectForm({
             onChange={(event) =>
               setLicenseId(event.target.value ? Number(event.target.value) : null)
             }
-            disabled={catalogLoading}
+            disabled={catalogLoading || Boolean(project?.lineage?.length)}
             className="h-10 rounded-md border border-border bg-bg px-3 text-sm text-foreground outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/30 disabled:opacity-60"
           >
             <option value="">{t("projectForm.noLicense")}</option>

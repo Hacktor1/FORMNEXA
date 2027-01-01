@@ -239,7 +239,35 @@ class ProjectSummary(BaseModel):
     updated_at: datetime | None
 
 
+class Attribution(BaseModel):
+    slug: str
+    number: int
+    title: str
+    creator: CreatorSummary
+    license: LicenseSummary
+
+
+class ReleaseFile(BaseModel):
+    filename: str
+    sha256: str
+    size: int
+
+
+class Release(BaseModel):
+    number: int
+    released_at: datetime
+    title: str
+    summary: str | None
+    description: str | None
+    creator: CreatorSummary
+    license: LicenseSummary | None
+    files: list[ReleaseFile]
+    can_fork: bool
+
+
 class ProjectDetail(ProjectSummary):
+    lineage: list[Attribution] = Field(default_factory=list)
+    releases: list[Release] = Field(default_factory=list)
     description: str | None
 
 

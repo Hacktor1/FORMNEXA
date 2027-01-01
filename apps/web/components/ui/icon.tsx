@@ -11,6 +11,7 @@ export type IconName =
   | "download"
   | "external"
   | "filter"
+  | "fork"
   | "folder"
   | "grid"
   | "key"
@@ -27,6 +28,14 @@ export type IconName =
   | "x";
 
 const paths: Record<IconName, ReactNode> = {
+  fork: (
+    <>
+      <circle cx="6" cy="5" r="2.5" />
+      <circle cx="18" cy="5" r="2.5" />
+      <circle cx="12" cy="19" r="2.5" />
+      <path d="M6 8v1a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8m-6 4v4" />
+    </>
+  ),
   alert: (
     <>
       <path d="M12 3 2.8 19h18.4L12 3Z" />

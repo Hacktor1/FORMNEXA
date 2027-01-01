@@ -9,6 +9,7 @@ All public attributes are plain data (no secrets, no internal paths).
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -295,6 +296,8 @@ class Project(Base):
     visibility = Column(String(20), nullable=False, default="private", index=True)
     # Reserved for future fork/lineage support.  RESTRICT keeps an upstream
     # project deletable only when it has no derived projects yet.
+    lineage = Column(JSON, nullable=True)
+    releases = relationship("ProjectRelease", order_by="ProjectRelease.number.desc()", cascade="all, delete-orphan")
     upstream_project_id = Column(
         BigInteger,
         ForeignKey("projects.id", ondelete="RESTRICT"),
@@ -632,3 +635,11 @@ class ContentReport(Base):
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     reviewed_at = Column(DateTime(timezone=True))
     reviewer = Column(String(100))
+
+
+class ProjectRelease(Base):
+    __tablename__ = "project_releases"
+
+    project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    number = Column(Integer, primary_key=True)
+    snapshot = Column(JSON, nullable=False)

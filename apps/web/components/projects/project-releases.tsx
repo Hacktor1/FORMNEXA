@@ -1,0 +1,97 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import type { ProjectDetail } from "../../lib/api";
+import { clientForkProject } from "../../lib/client-api";
+import { getT } from "../../lib/i18n/dictionaries";
+import { formatDate } from "../../lib/i18n/format";
+import { localizedPath } from "../../lib/i18n/routing";
+import type { Locale } from "../../lib/i18n/types";
+import { Button } from "../ui/button";
+import { Icon } from "../ui/icon";
+
+function ForkButton({ slug, number, locale }: { slug: string; number: number; locale: Locale }) {
+  const t = getT(locale);
+  const router = useRouter();
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  async function create() {
+    setState("busy");
+    try {
+      const draft = await clientForkProject(slug, number);
+      router.push(localizedPath(`/workspace/projects/${draft.slug}/edit`, locale));
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <>
+      <Button type="button" disabled={state === "busy"} onClick={create}>
+        <Icon name="fork" /> {state === "busy" ? t("release.busy") : t("release.fork")}
+      </Button>
+      {state === "error" && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {t("release.error")}{" "}
+          <Link className="underline" href={localizedPath("/creator/edit", locale)}>{t("release.profile")}</Link>
+        </p>
+      )}
+    </>
+  );
+}
+
+export function ProjectReleases({ project, locale, signedIn }: {
+  project: ProjectDetail; locale: Locale; signedIn: boolean;
+}) {
+  const t = getT(locale);
+  const { lineage = [], releases = [] } = project;
+  if (!lineage.length && !releases.length) return null;
+  return (
+    <section className="my-6 space-y-3 break-words" aria-label={t("release.title")}>
+      {lineage.length > 0 && (
+        <div className="rounded-lg border border-border bg-surface-2 p-4">
+          <h2 className="text-sm font-medium">{t("release.from")}</h2>
+          <ol>
+            {lineage.map((source) => (
+              <li key={source.slug} className="mt-2 text-sm text-muted">
+                <Link className="text-accent-strong hover:underline"
+                  href={localizedPath(`/projects/${source.slug}`, locale) + "#v" + source.number}>
+                  {source.title} · v{source.number}
+                </Link>{" "}· {source.creator.display_name} (@{source.creator.slug}) · {source.license?.name}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {releases.length > 0 && <h2 className="text-h3">{t("release.title")}</h2>}
+      {releases.map((entry) => (
+        <details className="scroll-mt-24 rounded-lg border border-border motion-safe:transition-colors hover:border-accent"
+          key={entry.number} id={`v${entry.number}`}>
+          <summary className="cursor-pointer rounded-lg p-4 text-sm focus-visible:outline-accent">
+            <strong className="text-accent-strong">v{entry.number}</strong> · {entry.title}
+            <span className="ml-2 text-xs text-muted">{formatDate(entry.released_at, locale)}</span>
+          </summary>
+          <div className="space-y-3 border-t border-border p-4 text-sm">
+            <p>{entry.creator.display_name} · {entry.license?.name}</p>
+            {entry.summary && <p>{entry.summary}</p>}
+            {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
+            {entry.files.length > 0 && (
+              <details>
+                <summary className="cursor-pointer">{t("release.files")} ({entry.files.length})</summary>
+                {entry.files.map((file, index) => (
+                  <p key={index} className="mt-2 break-all text-xs text-muted">
+                    {file.filename} · {file.size} B · SHA-256 {file.sha256}
+                  </p>
+                ))}
+              </details>
+            )}
+            <p className="text-muted">{entry.can_fork ? t("release.note") : t("release.blocked")}</p>
+            {entry.can_fork && (signedIn
+              ? <ForkButton slug={project.slug} number={entry.number} locale={locale} />
+              : <Link className="text-accent-strong underline" href={localizedPath("/login", locale)}>{t("release.login")}</Link>)}
+          </div>
+        </details>
+      ))}
+    </section>
+  );
+}

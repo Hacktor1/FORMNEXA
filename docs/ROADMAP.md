@@ -113,6 +113,12 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 
 **Goal:** turn a publishing endpoint into a creator practice and a community around it.
 
+### Implemented Stage 2 slices
+
+- Migration 0012 adds immutable publication snapshots, file manifests and attribution. The public project detail and editor expose release history in both languages.
+- A signed-in creator can derive a private text draft from an eligible release. The chain retains the source creator, slug, version and terms. Files stay at the original source. See [release semantics](PROJECT_RELEASES.md).
+- Changelogs, rollback, dedicated file version retention, social features and broader moderation remain open.
+
 ### 2.1 Creator Studio
 
 - A guided project creation flow: basic information first, advanced assets and options later.

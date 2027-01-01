@@ -475,3 +475,11 @@ export async function clientUploadModelFile(
   const url = `/api/models/me/${encodeURIComponent(slug)}/files?purpose=${encodeURIComponent(purpose)}`;
   return uploadModelFileWithProgress(url, form, session.csrf_token, onProgress);
 }
+
+
+export function clientForkProject(slug: string, number: number) {
+  return clientApiRequest<ProjectDetail>(
+    `/api/projects/${encodeURIComponent(slug)}/releases/${number}/fork`,
+    { method: "POST" },
+  );
+}

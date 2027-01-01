@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.slugs import unique_slug
 from app.core.ids import next_id
-from app.db.models import Author, Category, License, Project, ProjectAsset, User
+from app.db.models import ProjectRelease, Author, Category, License, Project, ProjectAsset, User
 from app.schemas.content import (
     CatalogCategory,
     CatalogLicense,
@@ -128,7 +128,51 @@ def project_summary(project: Project) -> ProjectSummary:
 
 def project_detail(project: Project) -> ProjectDetail:
     base = project_summary(project)
-    return ProjectDetail(**base.model_dump(), description=project.description)
+    public = project.status == "published" and project.visibility == "public"
+    releases = [
+        dict(number=row.number, can_fork=_forkable(project, row), **row.snapshot)
+        for row in project.releases
+    ] if public else []
+    return ProjectDetail(**base.model_dump(), description=project.description,
+                         releases=releases, lineage=project.lineage or [])
+
+
+def _forkable(project: Project, row: ProjectRelease) -> bool:
+    terms = row.snapshot["license"]
+    current = project_summary(project).license
+    return bool(terms and current and current.modification_allowed is True
+                and terms == current.model_dump() and len(project.lineage or []) < 32)
+
+
+def _record_release(db: Session, project: Project):
+    if project.status != "published" or project.visibility != "public":
+        return
+    db.flush()
+    db.refresh(project)
+    assets = db.scalars(select(ProjectAsset).where(
+        ProjectAsset.project_id == project.id
+    ).order_by(ProjectAsset.sort_order, ProjectAsset.id)).all()
+    if any(a.scan_state != "clean" or a.storage_root != "approved" for a in assets):
+        return
+    base = project_summary(project)
+    snapshot = dict(
+        title=project.title, summary=project.summary, description=project.description,
+        creator=base.creator.model_dump(), license=base.license.model_dump() if base.license else None,
+        files=[dict(filename=a.original_filename, sha256=a.sha256, size=a.size_bytes) for a in assets],
+    )
+    last = db.scalar(select(ProjectRelease).where(
+        ProjectRelease.project_id == project.id
+    ).order_by(ProjectRelease.number.desc()).limit(1))
+    if last and all(last.snapshot[k] == v for k, v in snapshot.items()):
+        return
+    snapshot["released_at"] = utcnow().isoformat()
+    db.add(ProjectRelease(project_id=project.id, number=last.number + 1 if last else 1,
+                          snapshot=snapshot))
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ContentConflict("Publication changed. Reload the project.") from exc
 
 
 def get_creator_for_user(db: Session, user_id: int) -> Author | None:
@@ -310,7 +354,7 @@ def update_creator(
 
 
 def create_project(
-    db: Session, user: User, payload: ProjectCreateRequest
+    db: Session, user: User, payload: ProjectCreateRequest, *, upstream=None, lineage=None
 ) -> Project:
     creator = get_creator_for_user(db, user.id)
     if creator is None:
@@ -327,6 +371,8 @@ def create_project(
         slug=slug,
         summary=payload.summary or None,
         description=payload.description or None,
+        upstream_project_id=upstream,
+        lineage=lineage,
         owner_user_id=user.id,
         creator_author_id=creator.id,
         category_id=category.id if category is not None else None,
@@ -350,6 +396,8 @@ def update_project(
     db: Session, project: Project, payload: ProjectUpdateRequest
 ) -> Project:
     changes = payload.model_dump(exclude_unset=True)
+    if project.lineage and changes.get("license_id", project.license_id) != project.license_id:
+        raise ContentValidation("Forks must retain the original license")
     if "title" in changes and changes["title"] is not None:
         project.title = changes["title"]
     if "summary" in changes:
@@ -365,6 +413,7 @@ def update_project(
         _, license = _resolve_catalog(db, None, changes["license_id"])
         project.license_id = license.id if license is not None else None
     project.updated_at = utcnow()
+    _record_release(db, project)
     db.commit()
     return project
 
@@ -388,6 +437,7 @@ def publish_project(db: Session, project: Project) -> Project:
         )
     project.status = "published"
     project.updated_at = utcnow()
+    _record_release(db, project)
     db.commit()
     return project
 
@@ -400,6 +450,8 @@ def unpublish_project(db: Session, project: Project) -> Project:
 
 
 def delete_project(db: Session, project: Project) -> None:
+    if db.scalar(select(Project.id).where(Project.upstream_project_id == project.id).limit(1)):
+        raise ContentConflict("Project has derived projects and cannot be deleted")
     asset_rows = db.execute(
         select(ProjectAsset.storage_key, ProjectAsset.storage_root).where(
             ProjectAsset.project_id == project.id
@@ -678,3 +730,22 @@ def project_list_response(
         sort=sort,
         projects=[project_summary(project) for project in rows],
     )
+
+def fork_release(db: Session, user: User, slug: str, number: int) -> Project | None:
+    source = get_public_project(db, slug)
+    if source is None or source.visibility != "public":
+        return None
+    row = db.get(ProjectRelease, (source.id, number))
+    if row is None:
+        return None
+    if not _forkable(source, row):
+        raise ContentConflict("This release cannot be forked under its current terms")
+    data = row.snapshot
+    attribution = dict(slug=slug, number=number, title=data["title"],
+                       creator=data["creator"], license=data["license"])
+    payload = ProjectCreateRequest(
+        title=data["title"], summary=data["summary"], description=data["description"],
+        license_id=source.license_id,
+    )
+    return create_project(db, user, payload, upstream=source.id,
+                          lineage=[*(source.lineage or []), attribution])
