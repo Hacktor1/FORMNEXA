@@ -1489,3 +1489,38 @@ def test_restore_is_a_new_release_and_fails_closed_on_missing_bytes(content_clie
     foreign = {"X-CSRF-Token": other["csrf_token"]}
     assert c.patch(notice, headers=foreign, json={"deprecated": True}).status_code == 404
     assert c.post(restore + "5", headers=foreign).status_code == 404
+
+
+def test_account_zip_scope_and_integrity(content_client, content_fake_email):
+    import io
+    import json
+    import zipfile
+    from app.services.storage import get_asset_storage
+
+    c = content_client
+    owner, _ = _account_project(c, content_fake_email, slug="personal", title="Personal")
+    data = _stl_ascii()
+    asset = _upload(c, owner, "personal", "piece.stl", data).json()
+    auth = {"password": owner["password"]}
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    url = "/api/privacy/archive"
+    assert c.post(url, json=auth).status_code == 403
+    package = c.post(url, headers=h, json=auth)
+    assert "no-store" in package.headers["cache-control"]
+    with zipfile.ZipFile(io.BytesIO(package.content)) as z:
+        entry, = json.loads(z.read("account.json"))["files"]
+        assert z.read(entry["path"]) == data
+        assert "storage_key" not in entry and entry["filename"] == "piece.stl"
+    with SessionLocal.begin() as db:
+        row = db.get(ProjectAsset, asset["id"])
+        key = row.storage_key
+        row.sha256 = "0" * 64
+    with zipfile.ZipFile(io.BytesIO(c.post(url, headers=h, json=auth).content)) as z:
+        assert z.namelist() == ["account.json"]
+        assert json.loads(z.read("account.json"))["files"][0]["excluded"] == "integrity"
+    assert get_asset_storage().exists(key)
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email, name="Other")
+    package = c.post(url, headers={"X-CSRF-Token": other["csrf_token"]}, json={"password": other["password"]})
+    with zipfile.ZipFile(io.BytesIO(package.content)) as z:
+        assert json.loads(z.read("account.json"))["files"] == []

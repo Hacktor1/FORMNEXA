@@ -56,3 +56,19 @@ def clear_activity(db: Session = Depends(get_db), user=Depends(confirmed)):
     for entity in (CreatorFollow, InboxSettings, Notification):
         db.execute(delete(entity).where(entity.user_id == user.id))
     db.commit()
+
+
+@router.post("/archive")
+def download_archive(response: Response, db: Session = Depends(get_db), user=Depends(confirmed)):
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.responses import StreamingResponse
+    from starlette.background import BackgroundTask
+    from app.services.account_files import build_archive
+
+    _rate_limit([(f"archive:{user.id}", 2, 300)])
+    metadata = jsonable_encoder(export(response, db, user))
+    archive = build_archive(db, user.id, metadata)
+    return StreamingResponse(iter(lambda: archive.read(256 * 1024), b""),
+                             media_type="application/zip", background=BackgroundTask(archive.close),
+                             headers={"Cache-Control": "private, no-store",
+                                      "Content-Disposition": 'attachment; filename="formnexa.zip"'})

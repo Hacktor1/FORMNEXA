@@ -123,4 +123,16 @@ test("an older release forks into a private Czech draft with locked attribution"
   await expect(page.getByText("Obnoveno z v2")).toBeVisible();
   await expect(page.locator("#v2")).toContainText("Archiv příloh");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.goto("/cs/account");
+  await page.getByText("Osobní údaje", { exact: true }).click();
+  await page.getByLabel("Aktuální heslo k účtu").fill(data.password);
+  const archive = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Stáhnout ZIP se soubory" }).click();
+  const zip = await archive;
+  const packed = await readFile(await zip.path());
+  expect(packed.subarray(0, 2).toString()).toBe("PK");
+  expect(packed.includes(bytes)).toBe(true);
+  expect(packed.includes(Buffer.from("account.json"))).toBe(true);
+  await zip.delete();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

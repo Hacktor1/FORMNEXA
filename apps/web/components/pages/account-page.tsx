@@ -28,7 +28,7 @@ function Field({
   return (
     <div className="rounded-lg border border-border bg-surface-2 p-3">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm font-medium text-foreground">
+      <dd className="mt-1 [overflow-wrap:anywhere] text-sm font-medium text-foreground">
         {value}
       </dd>
       {hint ? <p className="mt-1 text-xs text-faint">{hint}</p> : null}
@@ -61,7 +61,7 @@ export async function AccountPage({ locale }: AccountPageProps) {
         </ButtonLink>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section
           aria-labelledby="account-profile"
           className="rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8"
@@ -77,7 +77,7 @@ export async function AccountPage({ locale }: AccountPageProps) {
             >
               {initials}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 max-w-full">
               <p className="truncate text-lg font-semibold text-foreground">
                 {user.display_name}
               </p>
@@ -95,7 +95,7 @@ export async function AccountPage({ locale }: AccountPageProps) {
             </div>
           </div>
 
-          <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field
                 label={t("account.displayName")}

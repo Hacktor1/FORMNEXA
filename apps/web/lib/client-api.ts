@@ -34,7 +34,7 @@ async function clientSession(): Promise<MeSession> {
 
 export async function clientApiRequest<T>(
   path: string,
-  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
+  init: { binary?: boolean; method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
 ): Promise<T> {
   const session = await clientSession();
   if (!session.authenticated || !session.csrf_token) {
@@ -42,7 +42,7 @@ export async function clientApiRequest<T>(
   }
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
+    Accept: init.binary ? "application/zip" : "application/json",
     "X-CSRF-Token": session.csrf_token,
   };
   if (init.body !== undefined) {
@@ -70,6 +70,7 @@ export async function clientApiRequest<T>(
     throw new ApiError(response.status, detail);
   }
 
+  if (init.binary) return (await response.blob()) as T;
   if (response.status === 204) {
     return undefined as T;
   }

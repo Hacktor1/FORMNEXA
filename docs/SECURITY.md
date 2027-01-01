@@ -358,7 +358,7 @@ backup/retention policy rather than ephemeral cache.
   size is now enforced by the ASGI middleware before multipart parsing, and
   should also be set at the reverse proxy; other request bodies still rely
   on the deployment/proxy configuration.
-- **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change, full account deletion and file-inclusive export and MFA.
+- **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change, full account deletion and MFA.
 - **Catalog files and scanning.** PHASE 1.8B implements owner model uploads for STL/3MF/GLB with content validation, quotas, bounded streaming and public/owner delivery; `thumbnail`/`preview_file` remain public metadata references, not file-serving routes. There is still no malware scanning, thumbnails, 3D conversion or virus scanning.
 - **Migrations on every replica.** The current entrypoint runs
   `alembic upgrade head` on each API replica. For scaling, run migrations

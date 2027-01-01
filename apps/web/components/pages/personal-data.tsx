@@ -9,7 +9,9 @@ export function PersonalData({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  async function run(form: HTMLFormElement, clear: boolean) {
+  async function run(form: HTMLFormElement, action: string) {
+    const clear = action === "clear";
+    const zip = action === "archive";
     if (
       busy ||
       (clear &&
@@ -26,17 +28,20 @@ export function PersonalData({ locale }: { locale: Locale }) {
     setMessage("");
     try {
       const result = await clientApiRequest(
-        "/api/privacy/" + (clear ? "clear-activity" : "export"),
-        { method: "POST", body: { password } },
+        "/api/privacy/" +
+          (clear ? "clear-activity" : zip ? "archive" : "export"),
+        { method: "POST", binary: zip, body: { password } },
       );
       if (!clear) {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(
-          new Blob([JSON.stringify(result, null, 2)], {
-            type: "application/json",
-          }),
+          zip
+            ? (result as Blob)
+            : new Blob([JSON.stringify(result, null, 2)], {
+                type: "application/json",
+              }),
         );
-        link.download = "formnexa-account.json";
+        link.download = zip ? "formnexa.zip" : "formnexa-account.json";
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       }
@@ -76,7 +81,7 @@ export function PersonalData({ locale }: { locale: Locale }) {
           const button = (event.nativeEvent as SubmitEvent).submitter;
           void run(
             event.currentTarget,
-            button?.getAttribute("value") === "clear",
+            button?.getAttribute("value") || "export",
           );
         }}
       >
@@ -94,6 +99,17 @@ export function PersonalData({ locale }: { locale: Locale }) {
           <button className="rounded-md border border-border p-3 text-accent-strong">
             {cs ? "Stáhnout JSON" : "Download JSON"}
           </button>
+          <button
+            value="archive"
+            className="rounded-md border border-border p-3 text-accent-strong"
+          >
+            {cs ? "Stáhnout ZIP se soubory" : "Download ZIP with files"}
+          </button>
+          <p className="text-xs text-muted">
+            {cs
+              ? "ZIP obsahuje i ověřené soukromé a archivované soubory. Vynechané položky najdete v account.json."
+              : "Includes verified private and archived files. See account.json for exclusions."}
+          </p>
           <button value="clear" className="p-2 underline">
             {cs
               ? "Smazat sledování a oznámení"
