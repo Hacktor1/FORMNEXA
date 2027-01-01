@@ -43,7 +43,7 @@ Structured guides now snapshot ordered steps, tools, duration, skill level, safe
 - Step media and production specifications.
 
 - Learn and advanced multi-creator collaboration.
-- 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
+- Multi-part 3D modeling, Boolean operations, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
 **Current position** — Stage 3 electronics and versioned build guides. Production release review is separate.
@@ -239,6 +239,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**First local editor.** Open a workspace project and expand 3D Studio. Choose a block or 64-sided elliptic cylinder, set dimensions in millimetres and rotate the view. Save editable JSON locally before leaving. Reopen only a part JSON (2 KiB maximum). Export binary STL and use the existing project upload and approval flow to include it in a release. No autosave, direct publishing, Boolean operations or assembly editor yet.
+
 - Browser-based 3D modeling: primitives, transformations and precise dimensions, alignment, Boolean operations, parametric features, export to common 3D formats.
 - Approachable, inspired by the simplicity of Tinkercad, but with its own identity and a path toward more advanced modeling.
 - Project integration: create/edit a model in the context of a project, version it, preview it, publish it.
@@ -366,7 +368,7 @@ The following are planned stages or later ambitions, **not current work**:
 
 - Content ownership, authorization, user profiles, uploads, publishing, drafts, Creator Studio.
 - PCB tools, firmware tooling, component/BOM features.
-- 3D Studio, PCB Studio, AI Design Assistant.
+- Multi-part 3D modeling, Boolean operations, PCB Studio, AI Design Assistant.
 - Marketplace, payments, pricing, payouts.
 - Manufacturing integrations, printer management, CNC control, production systems.
 - Database migrations or schema changes (this documentation pass creates none).

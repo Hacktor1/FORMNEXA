@@ -92,6 +92,17 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.locator("#v1 summary").first().press("Enter");
   await page.getByRole("button", { name: "Odvodit tuto verzi" }).click();
   await page.waitForURL("**/cs/workspace/projects/*/edit");
+  await page.getByText("3D Studio · Samostatný díl").click();
+  await page.getByLabel("Šířka (mm)").fill("62");
+  const [model]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
+  const solid=await readFile(await model.path());
+  expect(solid.length).toBe(684);
+  expect(solid.readFloatLE(96)).toBe(-31);
+  const [saved]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Uložit JSON"}).click()]);
+  await page.getByLabel("Šířka (mm)").fill("0");
+  await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
+  await page.getByLabel("Otevřít díl z JSON").setInputFiles(await saved.path());
+  await expect(page.getByLabel("Šířka (mm)")).toHaveValue("62");
   await expect(page.locator('input[name="title"]')).toHaveValue("First frame");
   await expect(page.locator('select[name="license_id"]')).toBeDisabled();
   await expect(page.getByText(/@browser-maker/).first()).toBeVisible();
@@ -134,7 +145,13 @@ test("an older release forks into a private Czech draft with locked attribution"
   await expect(page.locator("#v2")).toContainText("Archiv příloh");
   const editPath = new URL(page.url()).pathname;
   await page.goto(editPath.replace(/^\/cs\//, "/"));
+  await page.getByText("3D Studio · Single part").click();
+  await page.getByLabel("Part shape").selectOption("round");
+  const [round]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
+  const cylinder=await readFile(await round.path());
+  expect(cylinder.readUInt32LE(80)).toBe(252);
   const attachments = [
+    {name:"housing.stl",buffer:cylinder},
     {name:"Lamp.kicad_sch",buffer:Buffer.from('(kicad_sch (version 20231120) (generator "fixture") (lib_symbols))')},
     {name:"Lamp.kicad_mod",buffer:Buffer.from('(footprint "Lamp" (version 20240108) (layer "F.Cu"))')},
     {name:"lamp.hex",buffer:Buffer.from(":0100000000FF\n:00000001FF\n")},

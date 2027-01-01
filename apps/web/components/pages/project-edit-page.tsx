@@ -1,3 +1,4 @@
+import { PartStudio } from "../projects/part-studio";
 import { GuideEditor } from "../projects/build-guide";
 import { BoardEditor } from "../projects/hardware";
 import { ProjectReleases } from "../projects/project-releases";
@@ -59,6 +60,7 @@ export async function ProjectEditPage({
       </div>
       <ProjectReleases project={project} locale={locale} signedIn manage />
       <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
+      <PartStudio slug={project.slug} locale={locale} />
       <BoardEditor project={project} locale={locale} />
       <GuideEditor key={JSON.stringify(project.guide)} project={project} locale={locale} />
       <ProjectForm locale={locale} project={project} />
