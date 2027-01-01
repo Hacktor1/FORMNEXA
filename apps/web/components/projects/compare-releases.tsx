@@ -14,6 +14,23 @@ export function CompareReleases({ entries, locale }: { entries: ProjectRelease[]
   const older = entries.find((v) => v.number === from) ?? entries[1];
   const newer = entries.find((v) => v.number === to) ?? entries[0];
   const changes = releaseChanges(older.files, newer.files);
+  const cs = locale === "cs";
+  const a = older.hardware, b = newer.hardware;
+  const fields = [
+    [cs ? "Revize desky" : "Board revision", a?.revision, b?.revision],
+    ["PCB", a?.pcb, b?.pcb],
+    ["Firmware", a?.firmware, b?.firmware],
+    [cs ? "Cílová platforma" : "Target", a?.target, b?.target],
+    [cs ? "Revize pro firmware" : "Firmware board revision", a?.firmware_revision, b?.firmware_revision],
+    [cs ? "Revize pro návod" : "Guide board revision", older.guide?.revision, newer.guide?.revision],
+  ].filter(([, left, right]) => (left || "") !== (right || ""));
+  const sections = [
+    [cs ? "Kusovník" : "Bill of materials", a?.parts ?? [], b?.parts ?? []],
+    [cs ? "Dokumentace" : "Documentation", a?.documentation ?? "", b?.documentation ?? ""],
+    [cs ? "Návod k sestavení" : "Build guide", older.guide ?? null, newer.guide ?? null],
+  ] as const;
+  const changed = sections.filter(([, left, right]) => JSON.stringify(left) !== JSON.stringify(right));
+  const needsReview = fields.length + changed.length > 0 || (changes.length > 0 && (a || b || older.guide || newer.guide));
   return (
     <details className="rounded-lg border border-border bg-surface-2 p-4 text-sm">
       <summary className="cursor-pointer font-medium">
@@ -31,6 +48,16 @@ export function CompareReleases({ entries, locale }: { entries: ProjectRelease[]
         ))}
       </div>
       <div aria-live="polite">
+        {from !== to && needsReview && (
+          <section className="mb-4 space-y-2 border-l-2 border-accent pl-3 [overflow-wrap:anywhere]">
+            <h4 className="font-medium">{cs ? "Znovu ověřte kompatibilitu" : "Recheck compatibility"} · v{older.number} → v{newer.number}</h4>
+            {fields.map(([label, left, right]) => (
+              <p key={label}>{label} · {left || "—"} → {right || "—"}</p>
+            ))}
+            {changed.length > 0 && <p>{cs ? "Změněné části" : "Changed sections"} · {changed.map(([label]) => label).join(", ")}</p>}
+            <p className="text-muted">{cs ? "Porovnejte osazení, cílovou desku a postup před sestavením." : "Check placement, target board and instructions before assembly."}</p>
+          </section>
+        )}
         {from === to ? t("compare.choose") : changes.length === 0 ? t("compare.same") : (
           <ul className="divide-y divide-border">
             {changes.map((change, i) => (

@@ -70,7 +70,7 @@ test("an older release forks into a private Czech draft with locked attribution"
   const feed = page.getByRole("region", { name: "Sledovaní autoři" });
   await feed.getByRole("link", { name: /Second frame/ }).click();
   await page.waitForURL("**/cs/projects/browser-frame");
-  await page.getByText("Porovnat soubory", { exact: true }).click();
+  await page.getByText("Porovnat vydání", { exact: true }).click();
   await expect(page.getByText("Přidáno", { exact: true })).toBeVisible();
   await page.getByLabel("Výchozí vydání").selectOption("2");
   await page.getByLabel("Cílové vydání").selectOption("1");
@@ -204,6 +204,14 @@ test("an older release forks into a private Czech draft with locked attribution"
     const found=page.locator('a[href="'+prefix+"/projects/"+slug+'#v8"]');
     await expect(found).toContainText("Board-B");
     await found.click();
+    const compare=page.getByText(prefix?"Porovnat vydání":"Compare releases",{exact:true});
+    await compare.click();
+    const review=compare.locator("..");
+    await expect(review).toContainText("Board-B → Board-A");
+    await expect(review).toContainText(prefix?"Znovu ověřte":"Recheck");
+    await review.locator("select").first().selectOption("5");
+    await expect(review).toContainText("Board-A → Board-B");
+    await expect(review).toContainText(prefix?"Kusovník":"Bill of materials");
     for(const version of [7,8]){
       const guide=page.locator("#v"+version);
       await guide.locator("summary").first().click();
