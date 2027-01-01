@@ -21,12 +21,14 @@ def create_app() -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         thread: threading.Thread | None = None
+        stop_event = threading.Event()
         if settings.scan_worker_enabled:
             # The scanner worker owns the quarantine queue.  It is a daemon so
             # an API shutdown cannot hang; the DB lease still recovers rows
             # claimed by a dead process.
             thread = threading.Thread(
                 target=scan_worker_loop,
+                args=(stop_event,),
                 name="formnexa-scan-worker",
                 daemon=True,
             )
@@ -35,6 +37,7 @@ def create_app() -> FastAPI:
             yield
         finally:
             if thread is not None:
+                stop_event.set()
                 thread.join(timeout=5)
 
     # Docs are enabled only outside production/staging so the local

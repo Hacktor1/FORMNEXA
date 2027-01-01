@@ -124,18 +124,20 @@ def _claim(db: Session, model: type[ProjectAsset] | type[ModelFile]) -> object |
 
 def _open_for_scan(row: ProjectAsset | ModelFile) -> BinaryIO:
     storage = get_asset_storage()
-    # Normally the object is in quarantine.  If the process died after moving
-    # a clean blob to approved storage but before committing the state, the
-    # approved copy is the same immutable bytes; scan that instead of failing
-    # forever on a missing quarantine path.
-    if row.storage_root == QUARANTINE and storage.exists(
-        row.storage_key, quarantine=True
-    ):
+    # A legacy upload or a crash between promotion and commit can leave
+    # pending bytes in approved storage. Restore quarantine before scanning
+    # so the normal clean/failed paths always operate on the scanned copy.
+    approved = storage.exists(row.storage_key)
+    quarantined = storage.exists(row.storage_key, quarantine=True)
+    if approved and quarantined:
+        raise ValueError("Ambiguous storage copies require reconciliation")
+    if row.storage_root == QUARANTINE and approved:
+        storage.move(row.storage_key, from_quarantine=False)
+        quarantined = True
+    if quarantined:
         return storage.open(row.storage_key, quarantine=True)
-    if storage.exists(row.storage_key):
+    if approved:
         return storage.open(row.storage_key)
-    if storage.exists(row.storage_key, quarantine=True):
-        return storage.open(row.storage_key, quarantine=True)
     raise FileNotFoundError(row.storage_key)
 
 
@@ -296,15 +298,16 @@ def scan_worker_loop(stop_event=None) -> None:
     DB lease plus scan_id updates make multiple workers safe; if the process
     dies, an expired lease is reclaimed after scan_lease_seconds.
     """
+    pause = stop_event.wait if stop_event is not None else time.sleep
     while stop_event is None or not stop_event.is_set():
         try:
             scanner = get_scanner()
             if not scanner.health():
-                time.sleep(settings.scan_poll_interval_seconds)
+                pause(settings.scan_poll_interval_seconds)
                 continue
             if scan_one_asset(scanner) or scan_one_model_file(scanner):
                 continue
-            time.sleep(settings.scan_poll_interval_seconds)
+            pause(settings.scan_poll_interval_seconds)
         except Exception:
             logger.exception("Scan worker iteration failed")
-            time.sleep(settings.scan_poll_interval_seconds)
+            pause(settings.scan_poll_interval_seconds)
