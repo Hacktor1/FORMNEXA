@@ -205,10 +205,24 @@ class CategorySummary(BaseModel):
 
 class LicenseSummary(BaseModel):
     name: str
-    commercial_use: bool
-    modification_allowed: bool
-    attribution_required: bool
+    commercial_use: bool | None
+    modification_allowed: bool | None
+    attribution_required: bool | None
     source_url: str | None
+
+    @model_validator(mode="after")
+    def known_terms_only(self):
+        terms = {
+            "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
+            "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "CC BY-NC 4.0": "https://creativecommons.org/licenses/by-nc/4.0/",
+            "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/",
+        }
+        if not self.source_url or terms.get(self.name) != self.source_url:
+            self.commercial_use = None
+            self.modification_allowed = None
+            self.attribution_required = None
+        return self
 
 
 class ProjectSummary(BaseModel):
@@ -249,13 +263,8 @@ class CatalogCategory(BaseModel):
     parent_id: int | None
 
 
-class CatalogLicense(BaseModel):
+class CatalogLicense(LicenseSummary):
     id: int
-    name: str
-    commercial_use: bool
-    modification_allowed: bool
-    attribution_required: bool
-    source_url: str | None
 
 
 class CatalogResponse(BaseModel):

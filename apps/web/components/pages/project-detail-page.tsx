@@ -1,3 +1,4 @@
+import { LicenseTerms } from "../ui/license-terms";
 import { ReportContent } from "./report-content";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -188,17 +189,6 @@ export async function ProjectDetailPage({
               {project.license ? (
                 <span className="inline-flex flex-wrap items-center gap-2">
                   {project.license.name}
-                  {project.license.source_url ? (
-                    <a
-                      href={project.license.source_url}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="text-accent-strong hover:underline"
-                    >
-                      {t("projectDetail.license")}
-                      <Icon name="external" className="h-3 w-3" />
-                    </a>
-                  ) : null}
                 </span>
               ) : (
                 t("projectDetail.noLicense")
@@ -225,35 +215,7 @@ export async function ProjectDetailPage({
           </div>
         </dl>
 
-        {project.license ? (
-          <div className="mt-4 rounded-xl border border-border bg-surface-2 p-4">
-            <p className="text-sm font-medium">{project.license.name}</p>
-            <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted">
-              <Badge tone={project.license.commercial_use ? "success" : "neutral"}>
-                {t("projectDetail.licenseCommercial")}:{" "}
-                {project.license.commercial_use
-                  ? t("modelCard.yes")
-                  : t("modelCard.no")}
-              </Badge>
-              <Badge
-                tone={project.license.modification_allowed ? "success" : "neutral"}
-              >
-                {t("projectDetail.licenseModification")}:{" "}
-                {project.license.modification_allowed
-                  ? t("modelCard.yes")
-                  : t("modelCard.no")}
-              </Badge>
-              <Badge
-                tone={project.license.attribution_required ? "warning" : "neutral"}
-              >
-                {t("projectDetail.licenseAttribution")}:{" "}
-                {project.license.attribution_required
-                  ? t("modelCard.yes")
-                  : t("modelCard.no")}
-              </Badge>
-            </div>
-          </div>
-        ) : null}
+        <LicenseTerms license={project.license} locale={locale} />
 
         <div id="description" className="scroll-mt-24 mt-8 border-t border-border pt-6">
           <h2 className="text-h3">{t("projectDetail.description")}</h2>

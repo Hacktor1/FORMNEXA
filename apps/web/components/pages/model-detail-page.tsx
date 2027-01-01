@@ -1,3 +1,4 @@
+import { LicenseTerms } from "../ui/license-terms";
 import { ReportContent } from "./report-content";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -259,59 +260,7 @@ export async function ModelDetailPage({
 
           <section className="rounded-xl border border-border bg-surface p-5">
             <h2 className="text-h3">{t("model.licenseTitle")}</h2>
-            {model.license ? (
-              <>
-                <dl className="mt-3 grid gap-3 text-small sm:grid-cols-2">
-                  <div>
-                    <dt className="text-faint">{t("model.commercialUse")}</dt>
-                    <dd className="mt-0.5">
-                      {model.license.commercial_use
-                        ? t("modelCard.yes")
-                        : t("modelCard.no")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-faint">{t("model.modification")}</dt>
-                    <dd className="mt-0.5">
-                      {model.license.modification_allowed
-                        ? t("modelCard.yes")
-                        : t("modelCard.no")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-faint">{t("model.attribution")}</dt>
-                    <dd className="mt-0.5">
-                      {model.license.attribution_required
-                        ? t("modelCard.yes")
-                        : t("modelCard.no")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-faint">{t("model.licenseName")}</dt>
-                    <dd className="mt-0.5">{model.license.name}</dd>
-                  </div>
-                </dl>
-                {model.license.source_url ? (
-                  <a
-                    href={model.license.source_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-1 text-xs text-accent-strong underline underline-offset-2"
-                  >
-                    {t("model.licenseTerms")}
-                    <Icon name="external" className="h-3.5 w-3.5" />
-                  </a>
-                ) : (
-                  <p className="text-meta mt-3 text-faint">
-                    {t("model.noLicenseLink")}
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="text-small mt-2 text-muted">
-                {t("model.noLicense")}
-              </p>
-            )}
+            <LicenseTerms license={model.license} locale={locale} />
             <ReportContent key={model.slug} kind="model" slug={model.slug} locale={locale} />
           </section>
         </div>

@@ -24,6 +24,7 @@ from app.services.asset_validation import (
     AssetValidationError,
 )
 from app.services.content import ContentConflict, ContentValidation
+from app.schemas.content import LicenseSummary
 from app.services.model_dto import model_file_summaries, owner_model_detail
 from app.services.model_files import (
     ModelFileConflict,
@@ -63,13 +64,7 @@ def _serialize_model(
         "author": model.author.display_name if model.author else None,
         "author_slug": model.author.slug if model.author else None,
         "license": (
-            {
-                "name": model.license.name,
-                "commercial_use": model.license.commercial_use,
-                "modification_allowed": model.license.modification_allowed,
-                "attribution_required": model.license.attribution_required,
-                "source_url": model.license.source_url,
-            }
+            LicenseSummary.model_validate(model.license, from_attributes=True).model_dump()
             if model.license
             else None
         ),

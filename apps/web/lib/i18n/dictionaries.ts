@@ -2,6 +2,8 @@ import type { Locale } from "./types";
 
 const en = {
   "nav.home": "Home",
+  "terms.unknown": "Reuse terms unconfirmed. Ask the creator before using or adapting this work.",
+  "terms.shareAlike": "ShareAlike · If you share an adaptation, use the same or a compatible license.",
   "report.title": "Report content",
   "report.reason": "Reason",
   "report.choose": "Choose a reason",
@@ -776,6 +778,8 @@ export type Messages = Record<MessageKey, string>;
 
 const cs: Messages = {
   "nav.home": "Domů",
+  "terms.unknown": "Podmínky dalšího použití nejsou potvrzené. Před použitím nebo úpravou se zeptej tvůrce.",
+  "terms.shareAlike": "Zachování licence · Upravené dílo sdílej pod stejnou nebo slučitelnou licencí.",
   "report.title": "Nahlásit obsah",
   "report.reason": "Důvod",
   "report.choose": "Vyber důvod",

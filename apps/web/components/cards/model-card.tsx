@@ -1,3 +1,4 @@
+import { LicenseTerms } from "../ui/license-terms";
 import type { ReactNode } from "react";
 import type { ModelCardData } from "../../lib/api";
 import { buildExploreHref } from "../../lib/explore-href";
@@ -95,28 +96,11 @@ export function ModelCard({
           <p className="text-small line-clamp-3">{model.description}</p>
         ) : null}
 
-        {showLicenseTerms && model.license ? (
-          <dl className="mt-auto grid grid-cols-3 gap-2 border-t border-border pt-3 text-meta">
-            <div>
-              <dt className="text-faint">{t("modelCard.commercialUse")}</dt>
-              <dd className="mt-0.5 text-foreground">
-                {model.license.commercial_use ? t("modelCard.yes") : t("modelCard.no")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-faint">{t("modelCard.modification")}</dt>
-              <dd className="mt-0.5 text-foreground">
-                {model.license.modification_allowed ? t("modelCard.yes") : t("modelCard.no")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-faint">{t("modelCard.attribution")}</dt>
-              <dd className="mt-0.5 text-foreground">
-                {model.license.attribution_required ? t("modelCard.yes") : t("modelCard.no")}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
+        {showLicenseTerms && (
+          <div className="mt-auto border-t border-border">
+            <LicenseTerms license={model.license} locale={locale} compact />
+          </div>
+        )}
 
         <div className="mt-1 flex items-center justify-between gap-3">
           {model.category ? (

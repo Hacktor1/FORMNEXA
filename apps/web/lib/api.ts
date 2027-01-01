@@ -10,9 +10,9 @@
 
 export type LicenseInfo = {
   name: string;
-  commercial_use: boolean;
-  modification_allowed: boolean;
-  attribution_required: boolean;
+  commercial_use: boolean | null;
+  modification_allowed: boolean | null;
+  attribution_required: boolean | null;
   source_url: string | null;
 };
 
