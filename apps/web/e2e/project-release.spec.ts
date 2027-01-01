@@ -15,6 +15,18 @@ test("an older release forks into a private Czech draft with locked attribution"
   const login = await page.request.post("/api/auth/login", { data, maxRedirects: 0 });
   expect(login.status()).toBe(200);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cs/models/smart-lock");
+  await page.getByText("Uložit do sbírky", { exact: true }).click();
+  await page.getByLabel("Nová soukromá sbírka").fill("Dílna");
+  await page.getByRole("button", { name: "Vytvořit a uložit" }).click();
+  await expect(page.getByText("Soukromá · 1")).toBeVisible();
+  await page.goto("/cs/workspace");
+  await page.getByText("Moje sbírky", { exact: true }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Zveřejnit na profilu" }).click();
+  await expect(page.getByText("Veřejná · 1")).toBeVisible();
+  await page.goto("/creator/frame-maker");
+  await expect(page.getByRole("link", { name: "Smart Door Lock" })).toBeVisible();
   await page.goto("/cs/creator/browser-maker");
   await page.getByRole("button", { name: "Sledovat autora" }).click();
   await expect(page.getByRole("button", { name: "Přestat sledovat" })).toBeVisible();

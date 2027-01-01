@@ -1147,3 +1147,38 @@ def test_thread_moderation_and_abuse(content_client, content_fake_email):
     for _ in range(10):
         response = c.post(path, headers=h, json={"body": "test"})
     assert response.status_code == 429
+
+
+def test_collection_privacy_and_visibility(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Item", slug="item",
+                                     creator_slug="saved-maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    url = "/api/collections"
+    public = url + "/creator/saved-maker"
+    assert c.post(url, json={"title": "Private"}).status_code == 403
+    cid = c.post(url, headers=h, json={"title": "Private"}).json()["id"]
+    mine = f"{url}/{cid}"
+    assert c.get(public).json() == []
+    for target in ("project/item", "model/smart-lock"):
+        for _ in range(2):
+            assert c.post(mine + "/" + target + "?saved=true", headers=h).status_code == 200
+    assert len(c.get(url + "/me").json()[0]["items"]) == 2
+    assert c.patch(mine, headers=h, json={"public": True}).is_success
+    assert len(c.get(public).json()[0]["items"]) == 2
+    assert c.patch("/api/projects/me/item", headers=h, json={"visibility": "unlisted"}).is_success
+    assert len(c.get(public).json()[0]["items"]) == 1
+    assert c.post(mine + "/project/item?saved=true", headers=h).status_code == 404
+    c.cookies.clear()
+    assert c.get(url + "/me").status_code == 401
+    other = create_verified_content(c, content_fake_email)
+    other_h = {"X-CSRF-Token": other["csrf_token"]}
+    assert c.delete(mine, headers=other_h).status_code == 404
+    assert c.patch(mine, headers=other_h, json={"public": False}).status_code == 404
+    assert c.get(url + "/me").json() == []
+    c.cookies.clear()
+    h = {"X-CSRF-Token": login_as(c, owner)["csrf_token"]}
+    assert c.patch(mine, headers=h, json={"public": False}).is_success
+    assert not c.get(public).json()
+    assert c.delete(mine, headers=h).status_code == 204
+    assert not c.get(url + "/me").json()

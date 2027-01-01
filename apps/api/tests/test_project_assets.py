@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0015_discussions"
+        assert version == "0016_saved_lists"
     finally:
         connection.close()
 

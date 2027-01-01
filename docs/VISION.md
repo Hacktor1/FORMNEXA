@@ -96,7 +96,7 @@ Community is the social and collaborative layer: creator profiles, following, co
 
 Remixing is especially important for a DIY ecosystem: a derivative should be clearly connected to its parent, preserve attribution and respect license compatibility. Community features need moderation, reporting and trust/safety from the beginning, not as an afterthought.
 
-Creator profiles and public portfolios exist. User collections remain schema-only.
+Creator profiles and public portfolios exist. Private collections and optional public creator collections support project and model bookmarks.
 
 ### Learn — education
 

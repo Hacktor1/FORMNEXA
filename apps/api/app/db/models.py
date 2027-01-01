@@ -296,6 +296,7 @@ class Project(Base):
     visibility = Column(String(20), nullable=False, default="private", index=True)
     # Reserved for future fork/lineage support.  RESTRICT keeps an upstream
     # project deletable only when it has no derived projects yet.
+    saved_in = relationship("CollectionProject", cascade="all, delete-orphan")
     comments = relationship("ProjectComment", cascade="all, delete-orphan")
     lineage = Column(JSON, nullable=True)
     releases = relationship("ProjectRelease", order_by="ProjectRelease.number.desc()", cascade="all, delete-orphan")
@@ -672,3 +673,16 @@ class ProjectComment(Base):
     body = Column(String(2000), nullable=False)
     hidden = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+
+class CollectionAccess(Base):
+    __tablename__ = "collection_access"
+    collection_id = Column(BigInteger, ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    public = Column(Boolean, nullable=False, default=False)
+
+
+class CollectionProject(Base):
+    __tablename__ = "collection_projects"
+    collection_id = Column(BigInteger, ForeignKey("collections.id", ondelete="CASCADE"), primary_key=True)
+    project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)

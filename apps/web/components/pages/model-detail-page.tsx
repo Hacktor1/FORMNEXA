@@ -1,3 +1,4 @@
+import { Collections } from "../projects/collections";
 import { LicenseTerms } from "../ui/license-terms";
 import { ReportContent } from "./report-content";
 import Link from "next/link";
@@ -261,6 +262,7 @@ export async function ModelDetailPage({
           <section className="rounded-xl border border-border bg-surface p-5">
             <h2 className="text-h3">{t("model.licenseTitle")}</h2>
             <LicenseTerms license={model.license} locale={locale} />
+        {model.visibility === "public" && <Collections locale={locale} item={{ kind: "model", slug: model.slug }} />}
             <ReportContent key={model.slug} kind="model" slug={model.slug} locale={locale} />
           </section>
         </div>

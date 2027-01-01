@@ -1,3 +1,4 @@
+import { Collections } from "../projects/collections";
 import { Discussion } from "../projects/discussion";
 import { ProjectReleases } from "../projects/project-releases";
 import { LicenseTerms } from "../ui/license-terms";
@@ -218,6 +219,7 @@ export async function ProjectDetailPage({
         </dl>
 
         <LicenseTerms license={project.license} locale={locale} />
+        {project.status === "published" && project.visibility === "public" && <Collections locale={locale} item={{ kind: "project", slug: project.slug }} />}
         <ProjectReleases project={project} locale={locale} signedIn={Boolean(session)} />
 
         <div id="description" className="scroll-mt-24 mt-8 border-t border-border pt-6">
