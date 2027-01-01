@@ -457,6 +457,7 @@ class User(Base):
     """Account holder.  Passwords are stored only as Argon2id hashes."""
 
     __tablename__ = "users"
+    google_sub = Column(String(255), unique=True, index=True, nullable=True)
     __table_args__ = (
         CheckConstraint("length(email) > 0", name="ck_users_email_not_blank"),
         CheckConstraint("length(password_hash) > 0", name="ck_users_password_hash_not_blank"),
@@ -650,3 +651,10 @@ class CreatorFollow(Base):
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     author_id = Column(BigInteger, ForeignKey("authors.id", ondelete="CASCADE"), primary_key=True)
+
+
+class GoogleChallenge(Base):
+    __tablename__ = "google_challenges"
+
+    nonce = Column(String(64), primary_key=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { GoogleSignIn } from "./google-sign-in";
 import { AuthCard } from "./auth-card";
 import { AuthError, AuthSuccess } from "./auth-notice";
 import { AuthInput } from "./auth-input";
@@ -143,6 +144,7 @@ export function LoginForm({ locale, next }: LoginFormProps) {
         </>
       }
     >
+      <GoogleSignIn locale={locale} destination={destination} />
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
           <AuthInput

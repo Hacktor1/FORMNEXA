@@ -13,6 +13,7 @@ from app.services.scan_service import scan_worker_loop
 # Route blueprints (imported directly to avoid circular imports).
 from app.api.health import health_router  # prefix "" -> /healthz
 from app.api.auth import router as auth_router
+from app.api.google_login import router as google_router
 from app.api import api_router  # prefix "/api" -> /api/models
 
 
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     # Authentication routes.  Public auth responses must never be cached by
     # browsers or intermediaries; the session cookie itself is HttpOnly.
     app.include_router(auth_router, prefix="/api/auth")
+    app.include_router(google_router, prefix="/api/auth")
 
     @app.middleware("http")
     async def _no_store_auth_responses(request: Request, call_next):
