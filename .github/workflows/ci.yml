@@ -132,13 +132,19 @@ jobs:
           APP_ENV: test
           EMAIL_MODE: none
           FORMNEXA_SCAN_WORKER_ENABLED: "false"
-          DATABASE_URL: sqlite:////tmp/formnexa-browser.db
-          FORMNEXA_ASSET_STORAGE_ROOT: /tmp/formnexa-browser/assets
+          FORMNEXA_SCANNER_BACKEND: fake
+          FORMNEXA_SCAN_MODE: sync
+          DATABASE_URL: sqlite:///${{ runner.temp }}/fnx-browser/browser.db
+          FORMNEXA_ASSET_STORAGE_ROOT: ${{ runner.temp }}/fnx-browser/assets
+          E2E_GLB_MODEL: browser-triangle
+          E2E_GLB_EXPECTED: ${{ runner.temp }}/fnx-browser/expected.glb
           E2E_BASE_URL: http://127.0.0.1:3000
         run: |
           set -euo pipefail
           cd ../api
+          mkdir "$RUNNER_TEMP/fnx-browser"
           python -m alembic upgrade head
+          PYTHONPATH=. python tests/seed_browser.py
           python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
           API_PID=$!
           trap 'kill "$API_PID"' EXIT

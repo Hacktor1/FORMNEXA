@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test.describe("public model workflow", () => {
@@ -31,6 +32,10 @@ test.describe("public model workflow", () => {
 
   test("public GLB detail, download and preview", async ({ page }) => {
     const slug = process.env.E2E_GLB_MODEL;
+    const expected = process.env.E2E_GLB_EXPECTED;
+    if (process.env.CI && (!slug || !expected)) {
+      throw new Error("CI requires a published GLB and the original fixture bytes");
+    }
     test.skip(!slug, "Set E2E_GLB_MODEL to a published GLB model");
 
     await page.goto(`/models/${slug}`);
@@ -48,12 +53,24 @@ test.describe("public model workflow", () => {
       )
       .toBe(true);
     await expect(
-      page.getByRole("link", { name: /Download/i }).first(),
-    ).toBeVisible();
-    await expect(page.locator('a[href^="/creator/"]').first()).toBeVisible();
-    await expect(
       page.getByText(/could not be loaded|nepodařilo se načíst/i),
     ).toHaveCount(0);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: /Download/i }).first().click(),
+    ]);
+    expect(await download.failure()).toBeNull();
+    const bytes = await readFile(await download.path());
+    expect(bytes.subarray(0, 4).toString()).toBe("glTF");
+    if (expected) expect(bytes.equals(await readFile(expected))).toBe(true);
+
+    await page.locator('a[href^="/creator/"]').first().click();
+    await expect(page).toHaveURL(/\/creator\/[^/]+$/);
+    await expect(page.locator("h1").first()).toBeVisible();
+    if (slug === "browser-triangle") {
+      await expect(page).toHaveURL(/\/creator\/browser-maker$/);
+      await expect(page.locator("h1")).toHaveText("Browser Maker");
+    }
   });
 });
 
