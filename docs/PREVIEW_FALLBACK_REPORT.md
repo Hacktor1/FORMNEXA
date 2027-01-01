@@ -25,3 +25,7 @@ The original seed rows use `https://cdn.formnexa.dev/thumbs/<slug>.jpg`. The HTT
 ## Remaining
 
 The actual CDN deployment needs to be verified separately. Full scanner/ClamAV runtime, PostgreSQL, Docker, account workflow and the unpublished local changes remain pending. No user database or local project archive was touched.
+
+## LAN builds without CDN access
+
+Set `NEXT_PUBLIC_FORMNEXA_OFFLINE_THUMBNAILS=1` at web build time on networks where the seed CDN cannot resolve. Cards immediately render the neutral placeholder for that host and continue to load same-origin previews. Rebuild without the variable once DNS is available. Standard builds and CI keep the normal image and on-error behavior. This option does not modify DNS or stored URLs.

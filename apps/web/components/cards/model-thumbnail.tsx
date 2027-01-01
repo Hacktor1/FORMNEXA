@@ -45,6 +45,9 @@ export function ModelThumbnail({ src, alt, priority, sizes }: Props) {
 
   const onError = () => setFailedSrc(src);
   if (isCdnImage(src)) {
+    if (process.env.NEXT_PUBLIC_FORMNEXA_OFFLINE_THUMBNAILS === "1") {
+      return <ModelPlaceholder />;
+    }
     return (
       <Image
         src={src}

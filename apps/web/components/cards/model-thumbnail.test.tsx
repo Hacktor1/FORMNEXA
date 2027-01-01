@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ModelThumbnail } from "./model-thumbnail";
 
 const props = { alt: "Model preview", priority: false, sizes: "100vw" };
@@ -13,6 +13,23 @@ describe("model thumbnail sources", () => {
       expect(html).not.toContain("<img");
     },
   );
+
+  it("avoids CDN requests while retaining local previews in offline builds", () => {
+    vi.stubEnv("NEXT_PUBLIC_FORMNEXA_OFFLINE_THUMBNAILS", "1");
+    try {
+      const remote = renderToStaticMarkup(
+        <ModelThumbnail {...props} src="https://cdn.formnexa.dev/thumbs/model.jpg" />,
+      );
+      expect(remote).toContain("model-thumbnail-placeholder");
+      expect(remote).not.toContain("<img");
+      const local = renderToStaticMarkup(
+        <ModelThumbnail {...props} src="/api/models/local/files/1/preview" />,
+      );
+      expect(local).toContain('src="/api/models/local/files/1/preview"');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it("preserves optimization for the configured CDN", () => {
     const html = renderToStaticMarkup(
