@@ -46,7 +46,7 @@ const en = {
   "home.title": "Find a model for your next build.",
   "home.lead":
     "Explore the FORMNEXA DIY project ecosystem. Search by model, category or creator, then check the files and license.",
-  "home.searchPlaceholder": "Search a model, category, or author…",
+  "home.searchPlaceholder": "Find a model…",
   "home.searchLabel": "Search models",
   "home.examplePrefix": "e.g.",
   "search.submit": "Search",
@@ -93,7 +93,7 @@ const en = {
   "explore.title": "Search and browse models",
   "explore.subtitle": "Results include public models from the library.",
   "explore.unavailable": "Library unavailable",
-  "explore.searchPlaceholder": "Search models by name, description, or slug…",
+  "explore.searchPlaceholder": "Name or description…",
   "explore.searchLabel": "Search models",
   "explore.all": "All",
   "explore.errorTitle": "Couldn't load library",
@@ -118,7 +118,7 @@ const en = {
   "explore.projectsSubtitle":
     "Search published projects from the FORMNEXA community.",
   "explore.projectsSearchPlaceholder":
-    "Search projects by title, summary, or slug…",
+    "Title or summary…",
   "explore.projectsSearchLabel": "Search projects",
   "explore.projectsUnavailable": "Projects unavailable",
   "explore.projectsErrorDescription": "Check API availability and try again.",
@@ -624,7 +624,7 @@ const en = {
   "projects.subtitle": "Discover public projects from the FORMNEXA community.",
   "projects.browseModels": "Browse models",
   "projects.searchPlaceholder":
-    "Search projects by title, description or creator…",
+    "Title or creator…",
   "projects.searchLabel": "Search projects",
   "projects.creatorLabel": "Creator",
   "projects.search": "Search",
@@ -846,7 +846,7 @@ const cs: Messages = {
   "home.title": "Najdi model pro svůj další projekt.",
   "home.lead":
     "Prozkoumej ekosystém DIY projektů FORMNEXA. Hledej podle modelu, kategorie nebo tvůrce a před tiskem si ověř licenci.",
-  "home.searchPlaceholder": "Hledejte model, kategorii nebo autor…",
+  "home.searchPlaceholder": "Hledat model…",
   "home.searchLabel": "Hledat modely",
   "home.examplePrefix": "Např.:",
   "search.submit": "Hledat",
@@ -894,7 +894,7 @@ const cs: Messages = {
   "explore.title": "Hledejte a procházejte modely",
   "explore.subtitle": "Výsledky obsahují veřejné modely z knihovny.",
   "explore.unavailable": "Knihovna nedostupná",
-  "explore.searchPlaceholder": "Hledejte model podle názvu, popisu nebo slugu…",
+  "explore.searchPlaceholder": "Název nebo popis…",
   "explore.searchLabel": "Hledat model",
   "explore.all": "Všechny",
   "explore.errorTitle": "Nepodařilo se načíst knihovnu",
@@ -918,7 +918,7 @@ const cs: Messages = {
   "explore.projectsTitle": "Objevte veřejné projekty",
   "explore.projectsSubtitle": "Hledejte zveřejněné projekty komunity FORMNEXA.",
   "explore.projectsSearchPlaceholder":
-    "Hledejte projekty podle názvu, popisu nebo slugu…",
+    "Název nebo popis…",
   "explore.projectsSearchLabel": "Hledat projekty",
   "explore.projectsUnavailable": "Projekty nedostupné",
   "explore.projectsErrorDescription":
@@ -1430,7 +1430,7 @@ const cs: Messages = {
   "projects.subtitle": "Objevte veřejné projekty komunity FORMNEXA.",
   "projects.browseModels": "Prohledat modely",
   "projects.searchPlaceholder":
-    "Hledejte projekty podle názvu, popisu nebo tvůrce…",
+    "Název nebo autor…",
   "projects.searchLabel": "Hledat projekty",
   "projects.creatorLabel": "Tvůrce",
   "projects.search": "Hledat",

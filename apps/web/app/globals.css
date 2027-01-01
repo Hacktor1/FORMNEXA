@@ -220,3 +220,17 @@ article:focus-within { border-color: var(--color-accent); }
   background-position: center;
   background-size: 16px 16px;
 }
+
+@keyframes reveal-panel {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  section[aria-labelledby="auth-title"],
+  section[aria-labelledby="following-title"],
+  details[id^="v"][open] > div {
+    animation: reveal-panel 190ms cubic-bezier(.2, .75, .25, 1);
+  }
+  button:enabled:active { scale: .985; }
+  button:enabled { transition-property: background-color, color, border-color, scale; transition-duration: 130ms; }
+}

@@ -18,3 +18,29 @@ for (const path of ["/", "/cs"]) {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 }
+
+test("search hints fit narrow EN and CS views", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  for (const path of ["/", "/cs", "/explore", "/cs/explore", "/explore?view=projects", "/cs/explore?view=projects"]) {
+    await page.goto(path);
+    const field = page.locator('input[name="q"]:visible').first();
+    await expect(field).toBeVisible();
+    expect(await field.evaluate(async (input: HTMLInputElement) => {
+      await document.fonts.ready;
+      const context = document.createElement("canvas").getContext("2d")!;
+      const style = getComputedStyle(input);
+      context.font = style.fontSize + " " + style.fontFamily;
+      return context.measureText(input.placeholder).width <= input.clientWidth -
+        parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }), path).toBe(true);
+  }
+});
+
+test("login panel respects reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/cs/login");
+  const panel = page.locator('section[aria-labelledby="auth-title"]');
+  await expect(panel).toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(panel).toHaveCSS("animation-name", "reveal-panel");
+});
