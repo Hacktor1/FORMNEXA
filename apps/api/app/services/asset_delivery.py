@@ -47,13 +47,23 @@ def _iter_file(fileobj) -> Iterator[bytes]:
         fileobj.close()
 
 
-def stream_asset(asset: ProjectAsset, *, inline: bool) -> StreamingResponse:
+def stream_asset(
+    asset: ProjectAsset,
+    *,
+    inline: bool,
+    allow_quarantine: bool = False,
+) -> StreamingResponse:
     storage = get_asset_storage()
-    if not storage.exists(asset.storage_key):
+    in_quarantine = asset.storage_root == "quarantine"
+    if in_quarantine and not allow_quarantine:
+        raise FileNotFoundError(asset.storage_key)
+    if not storage.exists(asset.storage_key, quarantine=in_quarantine):
         raise FileNotFoundError(asset.storage_key)
     headers = asset_headers(asset, inline=inline)
     return StreamingResponse(
-        _iter_file(storage.open(asset.storage_key)),
+        _iter_file(
+            storage.open(asset.storage_key, quarantine=in_quarantine)
+        ),
         media_type=asset.mime_type,
         headers=headers,
     )

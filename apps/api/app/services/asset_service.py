@@ -32,6 +32,7 @@ from app.services.asset_validation import (
 )
 from app.services.auth import utcnow
 from app.services.quota import acquire_storage_quota_lock, used_storage_bytes
+from app.services.scan_service import PENDING, QUARANTINE, scan_now
 from app.services.storage import (
     StorageLimitExceeded,
     StoredFile,
@@ -40,11 +41,51 @@ from app.services.storage import (
 
 logger = logging.getLogger(__name__)
 
+CLEAN_SCAN = "clean"
+APPROVED_STORAGE = "approved"
+
 
 def _is_publicly_accessible(project: Project) -> bool:
     return (
         project.status == "published"
         and project.visibility in {"public", "unlisted"}
+    )
+
+
+def asset_is_publicly_safe(asset: ProjectAsset) -> bool:
+    """A public asset must be clean and physically in approved storage."""
+    return (
+        asset.scan_state == CLEAN_SCAN
+        and asset.storage_root == APPROVED_STORAGE
+    )
+
+
+def project_assets_publicly_safe(db: Session, project: Project) -> bool:
+    """Every asset of a project must have a completed clean scan.
+
+    Legacy rows are ``pending`` after migration and therefore fail this check;
+    they are re-scanned before the project can be served publicly.
+    """
+    assets = list_owned_assets(db, project)
+    return all(asset_is_publicly_safe(asset) for asset in assets)
+
+
+def project_has_all_clean_assets(db: Session, project_id: int) -> bool:
+    """SQL counterpart used by public list/detail queries (no ORM loading)."""
+    from sqlalchemy import exists, not_
+
+    return db.scalar(
+        select(
+            not_(
+                exists().where(
+                    ProjectAsset.project_id == project_id,
+                    ~(
+                        (ProjectAsset.scan_state == CLEAN_SCAN)
+                        & (ProjectAsset.storage_root == APPROVED_STORAGE)
+                    ),
+                )
+            )
+        )
     )
 
 
@@ -92,6 +133,7 @@ def admin_asset_response(asset: ProjectAsset, project: Project) -> AssetAdmin:
         sha256=asset.sha256,
         sort_order=asset.sort_order,
         created_at=asset.created_at,
+        scan_state=asset.scan_state,
         is_public=_is_publicly_accessible(project),
         download_url=f"/api/projects/me/{project.slug}/assets/{asset.id}/download",
         preview_url=preview_url,
@@ -152,11 +194,13 @@ def get_owned_asset(
     )
 
 
-def _remove_blob(storage, key: str | None, *, context: str) -> None:
+def _remove_blob(
+    storage, key: str | None, *, context: str, quarantine: bool = False
+) -> None:
     if not key:
         return
     try:
-        storage.delete(key)
+        storage.delete(key, quarantine=quarantine)
     except Exception:  # pragma: no cover - depends on backend failure
         # An orphan blob is invisible; log it for reconciliation rather than
         # turning a cleanup failure into a confusing 500.
@@ -191,6 +235,7 @@ def create_asset(
 
     storage = get_asset_storage()
     stored: StoredFile | None = None
+    stored_quarantine = True
     try:
         # Lock first: concurrent uploads for one account queue here, and the
         # quota check below cannot interleave with another commit.
@@ -202,6 +247,7 @@ def create_asset(
                     upload.file,
                     Path(filename).suffix.lower(),
                     settings.asset_max_file_bytes,
+                    quarantine=True,
                 )
             except StorageLimitExceeded as exc:
                 raise AssetValidationError(
@@ -214,7 +260,7 @@ def create_asset(
                 _remove_blob(storage, stored.key, context="empty asset upload")
                 raise AssetValidationError("File is empty.")
 
-            stream = storage.open(stored.key)
+            stream = storage.open(stored.key, quarantine=True)
             try:
                 detection = validate_asset_stream(filename, stream)
             finally:
@@ -250,23 +296,57 @@ def create_asset(
                 display_name=display_name,
                 description=description,
                 sort_order=sort_order,
+                storage_root=QUARANTINE,
+                scan_state=PENDING,
             )
             db.add(asset)
+            db.flush()
+            if settings.scan_mode == "sync":
+                asset = scan_now(db, asset)
+                if asset.scan_state != "clean":
+                    db.delete(asset)
+                    db.commit()
+                    _remove_blob(
+                        storage,
+                        stored.key,
+                        context="sync asset scan not clean",
+                        quarantine=True,
+                    )
+                    raise AssetValidationError(
+                        "File did not pass the security scan.",
+                        422,
+                    )
+                stored_quarantine = False
             db.commit()
         except AssetValidationError:
             db.rollback()
             if stored is not None:
-                _remove_blob(storage, stored.key, context="asset validation")
+                _remove_blob(
+                    storage,
+                    stored.key,
+                    context="asset validation",
+                    quarantine=stored_quarantine,
+                )
             raise
         except AssetQuotaError:
             db.rollback()
             if stored is not None:
-                _remove_blob(storage, stored.key, context="quota")
+                _remove_blob(
+                    storage,
+                    stored.key,
+                    context="quota",
+                    quarantine=stored_quarantine,
+                )
             raise
         except Exception:
             db.rollback()
             if stored is not None:
-                _remove_blob(storage, stored.key, context="commit")
+                _remove_blob(
+                    storage,
+                    stored.key,
+                    context="commit",
+                    quarantine=stored_quarantine,
+                )
             raise
         return asset
     finally:
@@ -295,16 +375,18 @@ def update_asset(
 
 def delete_asset(db: Session, asset: ProjectAsset) -> None:
     storage_key = asset.storage_key
+    quarantine = asset.storage_root == "quarantine"
     try:
         db.delete(asset)
         db.commit()
     except Exception:
         db.rollback()
         raise
-    # Remove the blob after commit.  If deletion fails, an orphan remains but
-    # is invisible; it is never served through an asset ID.
+    # Remove the blob from the root that actually holds it.  If deletion
+    # fails, an orphan remains but is invisible; it is never served through
+    # an asset ID.
     try:
-        get_asset_storage().delete(storage_key)
+        get_asset_storage().delete(storage_key, quarantine=quarantine)
     except Exception:
         pass
 
@@ -315,7 +397,11 @@ def get_public_asset(db: Session, asset_id: int) -> ProjectAsset | None:
         .where(ProjectAsset.id == asset_id)
         .options(joinedload(ProjectAsset.project))
     )
-    if asset is None or not _is_publicly_accessible(asset.project):
+    if (
+        asset is None
+        or not _is_publicly_accessible(asset.project)
+        or not asset_is_publicly_safe(asset)
+    ):
         return None
     return asset
 
@@ -330,7 +416,11 @@ def get_public_project_assets(
             Project.visibility.in_(("public", "unlisted")),
         )
     )
-    if project is None:
+    if project is None or not project_has_all_clean_assets(db, project.id):
         return None
-    assets = list_owned_assets(db, project)
+    assets = [
+        asset
+        for asset in list_owned_assets(db, project)
+        if asset_is_publicly_safe(asset)
+    ]
     return project, assets

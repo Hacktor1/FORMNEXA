@@ -212,7 +212,19 @@ def test_model_detail_returns_file_metadata_without_storage_path():
                 format="glb",
                 size=2048,
                 storage_path="private/robot-arm.glb",
+                storage_key="ab/" + "0" * 32 + ".glb",
                 checksum="0" * 64,
+                # Simulate a pre-existing file that was rescanned after the
+                # migration; the migration itself never marks it clean.
+                scan_state="clean",
+                storage_root="approved",
+                scan_id="test-rescan",
+                scan_engine="test",
+                scan_version="test",
+                scan_result="ok",
+                scan_completed_at=__import__("datetime").datetime.now(
+                    __import__("datetime").timezone.utc
+                ),
             )
         )
         db.commit()
@@ -227,4 +239,4 @@ def test_model_detail_returns_file_metadata_without_storage_path():
     assert body["files"][0]["size"] == 2048
     assert "storage_path" not in body["files"][0]
     assert body["preview3d"]["format"] == "glb"
-    assert body["preview3d"]["url"] is None
+    assert body["preview3d"]["url"] == "/api/models/starter-robot-arm/files/1/preview"

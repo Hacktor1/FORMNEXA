@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import timezone
 from typing import Any
 
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import case, exists, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -233,14 +233,29 @@ def get_owned_project(db: Session, slug: str, user_id: int) -> Project | None:
     )
 
 
+def _all_project_assets_clean_condition():
+    """Correlated predicate: no asset is pending, scanning, infected or failed."""
+    return not_(
+        exists().where(
+            ProjectAsset.project_id == Project.id,
+            ~(
+                (ProjectAsset.scan_state == "clean")
+                & (ProjectAsset.storage_root == "approved")
+            ),
+        )
+    )
+
+
 def get_public_project(db: Session, slug: str) -> Project | None:
-    return db.scalar(
+    project = db.scalar(
         select(Project).where(
             Project.slug == slug,
             Project.status == "published",
             Project.visibility.in_(("public", "unlisted")),
+            _all_project_assets_clean_condition(),
         )
     )
+    return project
 
 
 def _apply_creator_update(
@@ -355,6 +370,22 @@ def update_project(
 
 
 def publish_project(db: Session, project: Project) -> Project:
+    bad_asset_count = db.scalar(
+        select(func.count())
+        .select_from(ProjectAsset)
+        .where(
+            ProjectAsset.project_id == project.id,
+            ~(
+                (ProjectAsset.scan_state == "clean")
+                & (ProjectAsset.storage_root == "approved")
+            ),
+        )
+    )
+    if bad_asset_count:
+        raise ContentConflict(
+            "Project cannot be published: all assets must complete a clean "
+            "security scan first"
+        )
     project.status = "published"
     project.updated_at = utcnow()
     db.commit()
@@ -369,11 +400,11 @@ def unpublish_project(db: Session, project: Project) -> Project:
 
 
 def delete_project(db: Session, project: Project) -> None:
-    asset_keys = list(
-        db.scalars(
-            select(ProjectAsset.storage_key).where(ProjectAsset.project_id == project.id)
+    asset_rows = db.execute(
+        select(ProjectAsset.storage_key, ProjectAsset.storage_root).where(
+            ProjectAsset.project_id == project.id
         )
-    )
+    ).all()
     try:
         db.delete(project)
         db.commit()
@@ -382,12 +413,17 @@ def delete_project(db: Session, project: Project) -> None:
         raise ContentConflict(
             "Project has derived projects and cannot be deleted"
         ) from exc
-    # The database rows are gone.  Remove blobs after commit; a crash between
-    # commit and cleanup leaves an orphan blob, never a dangling database row.
+    # The database rows are gone.  Remove blobs after commit from the correct
+    # root; a crash between commit and cleanup leaves an orphan blob, never a
+    # dangling database row.
     storage = get_asset_storage()
-    for key in asset_keys:
+    for storage_key, storage_root in asset_rows:
+        if not storage_key:
+            continue
         try:
-            storage.delete(key)
+            storage.delete(
+                storage_key, quarantine=storage_root == "quarantine"
+            )
         except Exception:
             # Keep the project deletion successful; the orphan is invisible
             # to the API and is swept by an operational job later.
@@ -404,6 +440,7 @@ def _public_project_statement(
     statement = select(Project).where(
         Project.status == "published",
         Project.visibility == "public",
+        _all_project_assets_clean_condition(),
     )
     if creator_author_id is not None:
         statement = statement.where(

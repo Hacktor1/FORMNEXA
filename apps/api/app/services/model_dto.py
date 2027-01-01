@@ -60,13 +60,21 @@ def _preview(model: Model) -> ModelFile | None:
             if file.purpose == "primary"
             and file.is_current
             and file.format in PREVIEW_3D_FORMATS
+            and file.scan_state == "clean"
+            and file.storage_root == "approved"
         ),
         None,
     )
     if current_primary is not None:
         return current_primary
     return next(
-        (file for file in files if file.format in PREVIEW_3D_FORMATS),
+        (
+            file
+            for file in files
+            if file.format in PREVIEW_3D_FORMATS
+            and file.scan_state == "clean"
+            and file.storage_root == "approved"
+        ),
         None,
     )
 
@@ -100,12 +108,15 @@ def model_file_summaries(model: Model) -> list[ModelFileSummary]:
             is_current=file.is_current,
             superseded_at=file.superseded_at,
             created_at=file.created_at,
+            scan_state=file.scan_state,
             download_url=_file_url(
                 model, file, owner=True, preview=False
             ),
             preview_url=_file_url(
                 model, file, owner=True, preview=True
-            ),
+            )
+            if file.scan_state == "clean" and file.storage_root == "approved"
+            else None,
         )
         for file in sorted(model.model_files, key=lambda item: item.id)
     ]
@@ -127,6 +138,9 @@ def public_model_files(model: Model) -> list[PublicModelFile]:
             ),
         )
         for file in sorted(model.model_files, key=lambda item: item.id)
+        if file.scan_state == "clean"
+        and file.storage_root == "approved"
+        and file.storage_key
     ]
 
 

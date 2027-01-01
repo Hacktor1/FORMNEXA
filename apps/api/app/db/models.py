@@ -177,7 +177,17 @@ class ModelFile(Base):
             "purpose IN ('preview', 'primary', 'thumbnail', 'source')",
             name="ck_model_files_purpose_valid",
         ),
+        CheckConstraint(
+            "scan_state IN ('pending', 'scanning', 'clean', 'infected', 'failed')",
+            name="ck_model_files_scan_state_valid",
+        ),
+        CheckConstraint(
+            "storage_root IN ('approved', 'quarantine')",
+            name="ck_model_files_storage_root_valid",
+        ),
         Index("ix_model_files_purpose_current", "model_id", "purpose", "is_current"),
+        Index("ix_model_files_model_scan", "model_id", "scan_state"),
+        Index("ix_model_files_scan_state_id", "scan_state", "id"),
         Index("uq_model_files_storage_key", "storage_key", unique=True),
     )
 
@@ -198,6 +208,26 @@ class ModelFile(Base):
     purpose = Column(String(20), nullable=False, default="primary")
     is_current = Column(Boolean, nullable=False, default=True)
     superseded_at = Column(DateTime(timezone=True), nullable=True)
+    # PHASE 1.9C malware scanning/quarantine.  Existing rows are migrated to
+    # pending; they are never assumed clean by the migration.
+    scan_state = Column(
+        String(16), nullable=False, default="pending", server_default="pending"
+    )
+    scan_started_at = Column(DateTime(timezone=True), nullable=True)
+    scan_completed_at = Column(DateTime(timezone=True), nullable=True)
+    scan_id = Column(String(64), nullable=True, index=True)
+    scan_engine = Column(String(64), nullable=True)
+    scan_version = Column(String(128), nullable=True)
+    scan_result = Column(String(64), nullable=True)
+    scan_error = Column(String(200), nullable=True)
+    scan_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    scan_next_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    scan_lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    # Approved storage is publicly deliverable; quarantine is private and is
+    # never exposed through a public URL or download endpoint.
+    storage_root = Column(
+        String(16), nullable=False, default="approved", server_default="approved"
+    )
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -329,6 +359,8 @@ class ProjectAsset(Base):
             "sort_order",
             "id",
         ),
+        Index("ix_project_assets_project_scan", "project_id", "scan_state"),
+        Index("ix_project_assets_scan_state_id", "scan_state", "id"),
         Index("ix_project_assets_storage_key", "storage_key", unique=True),
     )
 
@@ -351,6 +383,23 @@ class ProjectAsset(Base):
     display_name = Column(String(220))
     description = Column(Text)
     sort_order = Column(Integer, nullable=False, default=0)
+    # PHASE 1.9C malware scanning/quarantine; see ModelFile for the contract.
+    scan_state = Column(
+        String(16), nullable=False, default="pending", server_default="pending"
+    )
+    scan_started_at = Column(DateTime(timezone=True), nullable=True)
+    scan_completed_at = Column(DateTime(timezone=True), nullable=True)
+    scan_id = Column(String(64), nullable=True, index=True)
+    scan_engine = Column(String(64), nullable=True)
+    scan_version = Column(String(128), nullable=True)
+    scan_result = Column(String(64), nullable=True)
+    scan_error = Column(String(200), nullable=True)
+    scan_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    scan_next_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    scan_lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    storage_root = Column(
+        String(16), nullable=False, default="approved", server_default="approved"
+    )
     created_at = Column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

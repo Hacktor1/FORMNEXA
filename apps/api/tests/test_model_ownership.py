@@ -92,11 +92,24 @@ def _attach_primary_file(model_id: int) -> None:
                 format="glb",
                 size=1024,
                 storage_path="private/owner/part.glb",
+                storage_key="ab/" + "a" * 32 + ".glb",
                 checksum="a" * 64,
                 mime_type="model/gltf-binary",
                 purpose="primary",
                 is_current=True,
                 superseded_at=None,
+                # Unit fixture: the old row predates the scan pipeline, so
+                # mark it explicitly as already rescanned and approved.
+                # New uploads must never receive clean from a migration.
+                scan_state="clean",
+                storage_root="approved",
+                scan_id="test-rescan",
+                scan_engine="test",
+                scan_version="test",
+                scan_result="ok",
+                scan_completed_at=__import__("datetime").datetime.now(
+                    __import__("datetime").timezone.utc
+                ),
             )
         )
         db.commit()

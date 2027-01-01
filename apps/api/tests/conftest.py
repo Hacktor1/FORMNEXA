@@ -36,6 +36,12 @@ else:
     os.environ["DATABASE_URL"] = f"sqlite:///{_TMPDIR / 'test.db'}"
 os.environ["FORMNEXA_ASSET_STORAGE_ROOT"] = str(_TMPDIR / "storage")
 os.environ["CORS_ORIGINS"] = "http://localhost:3000,http://127.0.0.1:3000"
+# Deterministic unit-test scanner: no external antivirus, synchronous scan so
+# every asset/file has a terminal state before the request returns.  Dedicated
+# tests exercise the async worker and fail-closed outcomes separately.
+os.environ["FORMNEXA_SCANNER_BACKEND"] = "fake"
+os.environ["FORMNEXA_SCAN_MODE"] = "sync"
+os.environ["FORMNEXA_SCAN_WORKER_ENABLED"] = "false"
 
 from sqlalchemy import select
 

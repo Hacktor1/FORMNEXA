@@ -112,6 +112,62 @@ class Settings(BaseSettings):
         validation_alias="FORMNEXA_MODEL_MAX_FILE_BYTES",
     )
 
+    # PHASE 1.9C malware scanning.  ClamAV runs as a separate service and the
+    # API streams quarantine objects to it over the internal network.  The
+    # limits below must cover the application upload limits and cap archive
+    # expansion; ambiguous/limited clamd results are never clean.
+    scanner_backend: str = Field(
+        default="clamav",
+        validation_alias="FORMNEXA_SCANNER_BACKEND",
+    )
+    clamav_host: str = Field(
+        default="clamav",
+        validation_alias="FORMNEXA_CLAMAV_HOST",
+    )
+    clamav_port: int = Field(
+        default=3310,
+        validation_alias="FORMNEXA_CLAMAV_PORT",
+    )
+    clamav_timeout_seconds: float = Field(
+        default=120.0,
+        validation_alias="FORMNEXA_CLAMAV_TIMEOUT_SECONDS",
+    )
+    clamav_max_file_size: int = Field(
+        default=100 * 1024 * 1024,
+        validation_alias="FORMNEXA_CLAMAV_MAX_FILE_SIZE",
+    )
+    clamav_max_scan_size: int = Field(
+        default=200 * 1024 * 1024,
+        validation_alias="FORMNEXA_CLAMAV_MAX_SCAN_SIZE",
+    )
+    clamav_max_scan_depth: int = Field(
+        default=16,
+        validation_alias="FORMNEXA_CLAMAV_MAX_SCAN_DEPTH",
+    )
+    # Async is the production default: uploads commit in quarantine and a
+    # worker claims them with a lease, so API/scanner restarts and multiple
+    # API workers are safe.  "sync" exists for tests and small deployments.
+    scan_mode: str = Field(
+        default="async",
+        validation_alias="FORMNEXA_SCAN_MODE",
+    )
+    scan_worker_enabled: bool = Field(
+        default=True,
+        validation_alias="FORMNEXA_SCAN_WORKER_ENABLED",
+    )
+    scan_poll_interval_seconds: float = Field(
+        default=1.0,
+        validation_alias="FORMNEXA_SCAN_POLL_INTERVAL_SECONDS",
+    )
+    scan_lease_seconds: int = Field(
+        default=300,
+        validation_alias="FORMNEXA_SCAN_LEASE_SECONDS",
+    )
+    scan_max_attempts: int = Field(
+        default=5,
+        validation_alias="FORMNEXA_SCAN_MAX_ATTEMPTS",
+    )
+
     # E-mail delivery.  "none" is a safe default but registration/reset
     # then fail with 503 instead of pretending a message was sent.
     email_mode: str = "none"  # none | console_file | smtp
@@ -203,6 +259,57 @@ class Settings(BaseSettings):
         if value is not None and value < 1:
             raise ValueError("asset_request_max_bytes must be a positive integer")
         return value
+
+    @field_validator("scanner_backend")
+    @classmethod
+    def _validate_scanner_backend(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"clamav", "fake"}:
+            raise ValueError("SCANNER_BACKEND must be 'clamav' or 'fake'")
+        return value
+
+    @field_validator("scan_mode")
+    @classmethod
+    def _validate_scan_mode(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in {"async", "sync"}:
+            raise ValueError("SCAN_MODE must be 'async' or 'sync'")
+        return value
+
+    @field_validator(
+        "clamav_timeout_seconds",
+        "clamav_max_file_size",
+        "clamav_max_scan_size",
+        "clamav_max_scan_depth",
+        "scan_poll_interval_seconds",
+        "scan_lease_seconds",
+        "scan_max_attempts",
+    )
+    @classmethod
+    def _validate_scanner_limits(cls, value: float | int) -> float | int:
+        if value < 1:
+            raise ValueError("scanner limits must be positive")
+        return int(value) if isinstance(value, int) else value
+
+    @model_validator(mode="after")
+    def _validate_scanner_limits_against_uploads(self) -> "Settings":
+        if self.clamav_max_file_size < max(
+            self.asset_max_file_bytes, self.model_max_file_bytes
+        ):
+            raise ValueError(
+                "CLAMAV_MAX_FILE_SIZE must be at least the largest upload limit"
+            )
+        if self.clamav_max_scan_size < max(
+            self.asset_max_file_bytes, self.model_max_file_bytes
+        ):
+            raise ValueError(
+                "CLAMAV_MAX_SCAN_SIZE must be at least the largest upload limit"
+            )
+        if self.scan_lease_seconds < int(self.clamav_timeout_seconds) + 30:
+            raise ValueError(
+                "SCAN_LEASE_SECONDS must exceed the scanner timeout plus 30s"
+            )
+        return self
 
     @model_validator(mode="after")
     def _validate_asset_request_limit(self) -> "Settings":

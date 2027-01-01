@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, exists, func, not_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.ids import next_id
 from app.core.slugs import unique_slug
-from app.db.models import Category, License, Model, User
+from app.db.models import Category, License, Model, ModelFile, User
 from app.schemas.content import Visibility
 from app.schemas.models import ModelCreateRequest, ModelPublishRequest
 from app.services.model_dto import (
@@ -32,6 +32,19 @@ logger = logging.getLogger(__name__)
 
 PREVIEW_3D_FORMATS = ("glb", "gltf")
 PUBLISHED_PUBLIC = ("public", "unlisted")
+
+
+def _all_model_files_clean_condition():
+    """Correlated predicate: no model file is pending, scanning, infected/failed."""
+    return not_(
+        exists().where(
+            ModelFile.model_id == Model.id,
+            ~(
+                (ModelFile.scan_state == "clean")
+                & (ModelFile.storage_root == "approved")
+            ),
+        )
+    )
 
 
 def _owned_statement(slug: str | None = None, user_id: int | None = None):
@@ -190,13 +203,21 @@ def publish_model(
             "Model cannot be published: a valid current primary model file is required"
         )
     storage = get_asset_storage()
+    for file in model.model_files:
+        if (
+            file.scan_state != "clean"
+            or file.storage_root != "approved"
+            or not file.storage_key
+            or (file.size or 0) <= 0
+            or not storage.exists(file.storage_key)
+        ):
+            raise ContentConflict(
+                "Model cannot be published: every model file must complete "
+                "a clean security scan and be present in approved storage"
+            )
     if current_primary.format not in {"stl", "3mf", "glb"}:
         raise ContentConflict(
             "Model cannot be published: the current primary must be STL, 3MF or GLB"
-        )
-    if not storage.exists(current_primary.storage_key):
-        raise ContentConflict(
-            "Model cannot be published: the stored primary file is missing"
         )
     model.status = "published"
     model.visibility = visibility
@@ -216,9 +237,11 @@ def unpublish_model(db: Session, model: Model) -> Model:
 
 
 def delete_model(db: Session, model: Model) -> None:
-    storage_keys = [
-        file.storage_key for file in model.model_files if file.storage_key
-    ]
+    file_rows = db.execute(
+        select(ModelFile.storage_key, ModelFile.storage_root).where(
+            ModelFile.model_id == model.id
+        )
+    ).all()
     db.delete(model)
     try:
         db.commit()
@@ -227,13 +250,17 @@ def delete_model(db: Session, model: Model) -> None:
         logger.exception("Failed to delete model %s; blobs left intact", model.id)
         raise
     storage = get_asset_storage()
-    for key in storage_keys:
+    for storage_key, storage_root in file_rows:
+        if not storage_key:
+            continue
         try:
-            storage.delete(key)
+            storage.delete(
+                storage_key, quarantine=storage_root == "quarantine"
+            )
         except Exception:
             # The database row is gone and public access is revoked.  Log the
             # opaque key so an orphan cleanup job can recover the blob.
-            logger.exception("Failed to delete model blob %s after DB delete", key)
+            logger.exception("Failed to delete model blob %s after DB delete", storage_key)
 
 
 def list_public_models(
@@ -247,6 +274,7 @@ def list_public_models(
     statement = select(Model).where(
         Model.status == "published",
         Model.visibility == "public",
+        _all_model_files_clean_condition(),
     )
     if category:
         statement = statement.join(Category, Model.category_id == Category.id).where(
@@ -294,5 +322,6 @@ def get_public_model(db: Session, slug: str) -> Model | None:
             Model.slug == slug,
             Model.status == "published",
             Model.visibility.in_(PUBLISHED_PUBLIC),
+            _all_model_files_clean_condition(),
         )
     )

@@ -407,7 +407,9 @@ def download_public_model_file(
     model = get_public_model(db, slug)
     if model is None:
         raise HTTPException(status_code=404, detail="Model not found")
-    file, stream = open_model_file(db, model, file_id, preview=False)
+    file, stream = open_model_file(
+        db, model, file_id, preview=False, public=True
+    )
     return file_response(file, stream, inline=False)
 
 
@@ -423,7 +425,9 @@ def preview_public_model_file(
     model = get_public_model(db, slug)
     if model is None:
         raise HTTPException(status_code=404, detail="Model not found")
-    file, stream = open_model_file(db, model, file_id, preview=True)
+    file, stream = open_model_file(
+        db, model, file_id, preview=True, public=True
+    )
     return file_response(file, stream, inline=True)
 
 

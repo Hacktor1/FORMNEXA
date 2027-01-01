@@ -1,9 +1,13 @@
 """FastAPI application factory for FORMNEXA (PHASE 1.4)."""
+from contextlib import asynccontextmanager
+import threading
+
 from fastapi import FastAPI, Request
 
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings, validate_email_startup
 from app.core.middleware import add_middleware
+from app.services.scan_service import scan_worker_loop
 
 # Route blueprints (imported directly to avoid circular imports).
 from app.api.health import health_router  # prefix "" -> /healthz
@@ -14,12 +18,37 @@ from app.api import api_router  # prefix "/api" -> /api/models
 def create_app() -> FastAPI:
     validate_email_startup()
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        thread: threading.Thread | None = None
+        if settings.scan_worker_enabled:
+            # The scanner worker owns the quarantine queue.  It is a daemon so
+            # an API shutdown cannot hang; the DB lease still recovers rows
+            # claimed by a dead process.
+            thread = threading.Thread(
+                target=scan_worker_loop,
+                name="formnexa-scan-worker",
+                daemon=True,
+            )
+            thread.start()
+        try:
+            yield
+        finally:
+            if thread is not None:
+                thread.join(timeout=5)
+
+    # Docs are enabled only outside production/staging so the local
+    # verification and development builds expose OpenAPI, while production
+    # stays closed.  The root endpoint reports the actual state.
+    docs_enabled = settings.app_env not in {"production", "staging"}
+
     app = FastAPI(
         title="FORMNEXA API",
         description="3D Model Discovery Platform – PHASE 0 foundation",
         version="0.1.0",
-        docs_url=None,
+        docs_url="/docs" if docs_enabled else None,
         redoc_url=None,
+        lifespan=lifespan,
     )
 
     # ── middleware (CORS, timeouts, request id) ─────────────────
@@ -50,7 +79,8 @@ def create_app() -> FastAPI:
             "name": "FORMNEXA",
             "version": "0.1.0",
             "environment": settings.app_env,
-            "docs": "/docs (disabled) – OpenAPI + /healthz",
+            "docs": "/docs" if settings.app_env not in {"production", "staging"} else "/docs (disabled)",
+            "health": "/healthz",
         }
 
     # Outermost cap: no middleware above it may consume or buffer the body

@@ -31,6 +31,7 @@ from app.services.asset_validation import (
     validate_model_file,
 )
 from app.services.quota import acquire_storage_quota_lock, used_storage_bytes
+from app.services.scan_service import PENDING, QUARANTINE, scan_now
 from app.services.storage import StorageLimitExceeded, get_asset_storage
 
 logger = logging.getLogger(__name__)
@@ -69,11 +70,12 @@ def _remove_blob(
     key: str | None,
     *,
     context: str,
+    quarantine: bool = False,
 ) -> None:
     if not key:
         return
     try:
-        storage.delete(key)
+        storage.delete(key, quarantine=quarantine)
     except Exception:  # pragma: no cover - depends on backend failure
         logger.exception(
             "Failed to remove model blob %s during %s; orphan cleanup required",
@@ -83,7 +85,7 @@ def _remove_blob(
 
 
 def _read_blob(storage, key: str) -> bytes:
-    stream = storage.open(key)
+    stream = storage.open(key, quarantine=True)
     try:
         return stream.read()
     finally:
@@ -126,6 +128,7 @@ def upload_model_file(
 
     storage = get_asset_storage()
     acquire_storage_quota_lock(db, model.owner_user_id)
+    stored_quarantine = True
     try:
         if declared_size is not None:
             used = used_storage_bytes(db, model.owner_user_id)
@@ -137,6 +140,7 @@ def upload_model_file(
                 upload.file,
                 extension,
                 settings.model_max_file_bytes,
+                quarantine=True,
             )
         except StorageLimitExceeded as exc:
             raise AssetValidationError(
@@ -146,26 +150,26 @@ def upload_model_file(
             ) from exc
 
         if stored.size == 0:
-            _remove_blob(storage, stored.key, context="empty model upload")
+            _remove_blob(storage, stored.key, context="empty model upload", quarantine=stored_quarantine)
             raise AssetValidationError("File is empty.")
 
         try:
             data = _read_blob(storage, stored.key)
         except Exception:
-            _remove_blob(storage, stored.key, context="blob read")
+            _remove_blob(storage, stored.key, context="blob read", quarantine=stored_quarantine)
             raise
         if len(data) != stored.size or hashlib.sha256(data).hexdigest() != stored.sha256:
-            _remove_blob(storage, stored.key, context="blob verification")
+            _remove_blob(storage, stored.key, context="blob verification", quarantine=stored_quarantine)
             raise AssetStorageError("Stored model file failed verification.")
 
         try:
             detection = validate_model_file(filename, data)
         except Exception:
-            _remove_blob(storage, stored.key, context="model validation")
+            _remove_blob(storage, stored.key, context="model validation", quarantine=stored_quarantine)
             raise
 
         if purpose == "preview" and detection.format not in _PREVIEW_FORMATS:
-            _remove_blob(storage, stored.key, context="preview validation")
+            _remove_blob(storage, stored.key, context="preview validation", quarantine=stored_quarantine)
             raise AssetValidationError(
                 "Preview files must be GLB.",
                 422,
@@ -173,7 +177,7 @@ def upload_model_file(
 
         used = used_storage_bytes(db, model.owner_user_id)
         if used + stored.size > settings.asset_max_account_bytes:
-            _remove_blob(storage, stored.key, context="quota check")
+            _remove_blob(storage, stored.key, context="quota check", quarantine=stored_quarantine)
             raise AssetQuotaError("Storage quota exceeded.")
 
         try:
@@ -205,6 +209,8 @@ def upload_model_file(
                 is_current=purpose == "primary",
                 superseded_at=None if purpose == "primary" else _utcnow(),
                 created_at=_utcnow(),
+                storage_root=QUARANTINE,
+                scan_state=PENDING,
             )
             # The expression above is intentionally explicit; keep the
             # semantics obvious: only swapped primaries carry superseded_at.
@@ -213,6 +219,22 @@ def upload_model_file(
             )
             db.add(model_file)
             db.flush()
+            if settings.scan_mode == "sync":
+                model_file = scan_now(db, model_file)
+                if model_file.scan_state != "clean":
+                    db.delete(model_file)
+                    db.commit()
+                    _remove_blob(
+                        storage,
+                        stored.key,
+                        context="sync model scan not clean",
+                        quarantine=True,
+                    )
+                    raise AssetValidationError(
+                        "File did not pass the security scan.",
+                        422,
+                    )
+                stored_quarantine = False
             db.commit()
             # The route reloads the owner after commit; expire the identity map
             # entry so its model_files collection is re-read instead of reused
@@ -220,13 +242,13 @@ def upload_model_file(
             db.expire(model)
         except IntegrityError as exc:
             db.rollback()
-            _remove_blob(storage, stored.key, context="primary conflict")
+            _remove_blob(storage, stored.key, context="primary conflict", quarantine=stored_quarantine)
             raise ModelFileConflict(
                 "Concurrent primary file change; retry the upload."
             ) from exc
         except Exception:
             db.rollback()
-            _remove_blob(storage, stored.key, context="model upload commit")
+            _remove_blob(storage, stored.key, context="model upload commit", quarantine=stored_quarantine)
             raise
         return model_file
     except Exception:
@@ -264,6 +286,7 @@ def delete_model_file(db: Session, model: Model, file_id: int) -> None:
     """
     file = _get_owned_file(db, model, file_id)
     storage_key = file.storage_key
+    quarantine = file.storage_root == "quarantine"
     was_current_primary = (
         file.purpose == "primary" and file.is_current
     )
@@ -288,7 +311,7 @@ def delete_model_file(db: Session, model: Model, file_id: int) -> None:
     storage = get_asset_storage()
     if storage_key:
         try:
-            storage.delete(storage_key)
+            storage.delete(storage_key, quarantine=quarantine)
         except Exception:
             logger.exception(
                 "Failed to delete model blob %s after DB row deletion", storage_key
@@ -308,19 +331,40 @@ def open_model_file(
     file_id: int,
     *,
     preview: bool,
+    public: bool = False,
 ) -> tuple[ModelFile, object]:
-    """Return a file row and an open read stream for owner/public delivery."""
+    """Return a file row and an open read stream for owner/public delivery.
+
+    Owner downloads are allowed for every owned file so the UI can show and
+    delete blocked items.  Preview and every public delivery are fail-closed:
+    the row must be clean and physically in approved storage.
+    """
     file = _get_owned_file(db, model, file_id)
     if preview and file.format not in _PREVIEW_FORMATS:
         raise HTTPException(
             status_code=404,
             detail="Preview is not available for this file format.",
         )
+    if public or preview:
+        if (
+            file.scan_state != "clean"
+            or file.storage_root != "approved"
+            or not file.storage_key
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail="Model file is not available",
+            )
+    elif file.scan_state == "infected":
+        # Infected content is never downloadable, not even by its owner.
+        raise HTTPException(status_code=404, detail="Model file is not available")
     if not file.storage_key:
         raise HTTPException(status_code=404, detail="Model file not found")
     storage = get_asset_storage()
     try:
-        stream = storage.open(file.storage_key)
+        stream = storage.open(
+            file.storage_key, quarantine=file.storage_root == "quarantine"
+        )
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=404, detail="Model file not found") from exc
     return file, stream

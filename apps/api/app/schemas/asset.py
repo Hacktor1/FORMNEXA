@@ -30,6 +30,7 @@ class AssetBase(BaseModel):
 class AssetAdmin(AssetBase):
     """Owner-only metadata plus non-sensitive, same-origin delivery URLs."""
 
+    scan_state: str
     is_public: bool
     download_url: str
     preview_url: str | None

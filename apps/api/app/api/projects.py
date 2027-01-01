@@ -251,7 +251,14 @@ def download_my_project_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found")
     try:
-        return stream_asset(asset, inline=False)
+        # Owner access is private, but infected content is blocked even for
+        # the owner.  Pending/failed rows remain visible so the owner can
+        # diagnose or delete the item; public endpoints never use this flag.
+        return stream_asset(
+            asset,
+            inline=False,
+            allow_quarantine=asset.scan_state in {"pending", "failed"},
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found") from exc
 
@@ -305,7 +312,10 @@ def publish_my_project(
     project = get_owned_project(db, slug, session.user.id)
     if project is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-    return project_detail(publish_project(db, project))
+    try:
+        return project_detail(publish_project(db, project))
+    except ContentConflict as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail)
 
 
 @router.post("/me/{slug}/unpublish", response_model=ProjectDetail)

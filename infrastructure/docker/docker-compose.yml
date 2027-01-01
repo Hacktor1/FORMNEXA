@@ -7,8 +7,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-formnexa}
       POSTGRES_USER: ${POSTGRES_USER:-formnexa}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required. Copy .env.example to .env and set a strong, unique password.}
-    ports:
-      - "127.0.0.1:5432:5432"
+    # No host port: PostgreSQL is reachable only by the API on the Compose
+    # internal network.  Never publish the database port.
     volumes:
       - formnexa_pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,6 +17,39 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+
+  clamav:
+    image: clamav/clamav:stable
+    container_name: formnexa-clamav
+    restart: unless-stopped
+    # No host ports and no Docker socket: clamd is reachable only on the
+    # Compose internal network by the API service.  The CLAMD_CONF_* values
+    # are written into clamd.conf; they cap stream length, scan size, file
+    # size and decompression depth (16) and must remain compatible with the
+    # API upload limits (100 MiB file / 200 MiB scan size).
+    environment:
+      MAX_FILE_SIZE: 104857600
+      MAX_SCAN_SIZE: 209715200
+      MAX_SCAN_TIME: 300
+      MAX_SCAN_DEPTH: 16
+      CLAMD_CONF_MaxFileSize: 104857600
+      CLAMD_CONF_MaxScanSize: 209715200
+      CLAMD_CONF_StreamMaxLength: 104857600
+      # ClamAV's recursive archive-entry limit is MaxRecursion; the older
+      # StreamMaxDepth name is not a valid clamd.conf option.
+      CLAMD_CONF_MaxRecursion: "16"
+      CLAMD_CONF_MaxScanTime: 300000  # milliseconds
+      FRESHCLAM_CHECKS: "24"
+    volumes:
+      - formnexa_clamav_db:/var/lib/clamav
+    healthcheck:
+      # clamdcheck is not installed in the official image; clamdscan --ping
+      # exercises the daemon over its local socket and fails if it is down.
+      test: ["CMD", "clamdscan", "--ping=1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
 
   api:
     build:
@@ -33,13 +66,26 @@ services:
       # Project asset bytes live outside the web root and survive container
       # recreation. Metadata stays in PostgreSQL.
       FORMNEXA_ASSET_STORAGE_ROOT: /app/storage/assets
+      # PHASE 1.9C: internal-only clamd service, quarantine/scan pipeline.
+      FORMNEXA_CLAMAV_HOST: clamav
+      FORMNEXA_CLAMAV_PORT: "3310"
+      FORMNEXA_CLAMAV_TIMEOUT_SECONDS: "120"
+      FORMNEXA_CLAMAV_MAX_FILE_SIZE: "104857600"
+      FORMNEXA_CLAMAV_MAX_SCAN_SIZE: "209715200"
+      FORMNEXA_CLAMAV_MAX_SCAN_DEPTH: "16"
+      FORMNEXA_SCAN_MODE: async
+      FORMNEXA_SCAN_WORKER_ENABLED: "true"
+      FORMNEXA_SCAN_LEASE_SECONDS: "300"
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - formnexa_assets:/app/storage/assets
+      - formnexa_quarantine:/app/storage/quarantine
     depends_on:
       postgres:
+        condition: service_healthy
+      clamav:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
@@ -51,3 +97,5 @@ services:
 volumes:
   formnexa_pg_data:
   formnexa_assets:
+  formnexa_quarantine:
+  formnexa_clamav_db:

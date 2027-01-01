@@ -149,6 +149,7 @@ class ModelFileSummary(BaseModel):
     is_current: bool
     superseded_at: datetime | None
     created_at: datetime | None
+    scan_state: str
     download_url: str | None = None
     preview_url: str | None = None
 
