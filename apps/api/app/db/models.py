@@ -665,6 +665,7 @@ class GoogleChallenge(Base):
 
 
 class ProjectComment(Base):
+    kind = Column(String(16), nullable=False, default="comment", server_default="comment")
     __tablename__ = "project_comments"
     id = Column(Integer, primary_key=True)
     project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)

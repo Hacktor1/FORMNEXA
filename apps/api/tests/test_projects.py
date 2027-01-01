@@ -1222,3 +1222,21 @@ def test_private_inbox(content_client, content_fake_email):
     assert release["version"] == 2
     assert c.post(url, headers=h, json=dict(prefs, releases=False)).is_success
     assert not c.get(url).json()["items"]
+
+
+def test_contribution_filters_and_moderation(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Frame", slug="frame",
+                                     creator_slug="maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    url = "/api/projects/frame/comments"
+    for kind in ("suggestion", "correction", "translation"):
+        data = {"body": "Proposed text", "kind": kind, "version": 1}
+        root = c.post(url, headers=h, json=data).json()["id"]
+        assert c.post(url, headers=h, json=dict(data, parent_id=root)).status_code == 422
+        c.post(url, headers=h, json={"parent_id": root, "body": "Thanks"}).raise_for_status()
+        item, = c.get(url, params={"kind": kind}).json()["threads"]
+        assert item["kind"] == kind and item["replies"][0]["body"] == "Thanks"
+    assert c.get(url + "?kind=other").status_code == 422
+    assert c.delete(f"{url}/{root}", headers=h).is_success
+    assert not c.get(url + "?kind=translation").json()["threads"]

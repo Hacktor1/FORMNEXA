@@ -1,4 +1,5 @@
 """Public threads, one reply level. All author identities come from the session."""
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -13,7 +14,11 @@ from app.services.content import creator_summary, get_creator_for_user, get_publ
 router = APIRouter(prefix="/projects/{slug}/comments", tags=["discussion"])
 
 
+Kind = Literal["comment", "suggestion", "correction", "translation"]
+
+
 class Message(BaseModel):
+    kind: Kind = "comment"
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     body: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]*$")
     parent_id: int | None = Field(default=None, gt=0, le=2147483647)
@@ -40,6 +45,7 @@ def visible(db, comment_id):
 
 @router.get("")
 def discussion(slug: str, request: Request, offset: int = Query(0, ge=0, le=1000000),
+               kind: Kind | None = None,
                db: Session = Depends(get_db)):
     project = public(db, slug)
     raw = request.cookies.get(_cookie_name())
@@ -47,13 +53,14 @@ def discussion(slug: str, request: Request, offset: int = Query(0, ge=0, le=1000
     uid = current[1].id if current else None
     query = select(Comment).options(joinedload(Comment.author)).where(
         Comment.project_id == project.id, Comment.hidden.is_(False))
-    roots = db.scalars(query.where(Comment.parent_id.is_(None)).order_by(
+    threads = query.where(Comment.kind == kind) if kind else query
+    roots = db.scalars(threads.where(Comment.parent_id.is_(None)).order_by(
         Comment.id.desc()).offset(offset).limit(11)).all()
     replies = db.scalars(query.where(Comment.parent_id.in_([r.id for r in roots[:10]]))
                          .order_by(Comment.id)).all()
 
     def dto(row):
-        return dict(id=row.id, body=row.body, version=row.version, created_at=row.created_at,
+        return dict(id=row.id, kind=row.kind, body=row.body, version=row.version, created_at=row.created_at,
                     creator=creator_summary(row.author),
                     can_hide=bool(uid and uid in (project.owner_user_id, row.author.user_id)))
     return {"more": len(roots) > 10, "threads": [
@@ -71,6 +78,8 @@ def post(slug: str, payload: Message, db: Session = Depends(get_db),
     _rate_limit([(f"discussion:{session.user.id}", 10, 60)])
     version = payload.version
     if payload.parent_id:
+        if payload.kind != "comment":
+            raise HTTPException(422, "Only root messages can be contributions")
         parent = visible(db, payload.parent_id)
         if not parent or parent.project_id != project.id or parent.parent_id:
             raise HTTPException(404, "Thread unavailable")
@@ -80,7 +89,7 @@ def post(slug: str, payload: Message, db: Session = Depends(get_db),
             raise HTTPException(409, "Thread full")
     if version and not db.get(ProjectRelease, (project.id, version)):
         raise HTTPException(404, "Release unavailable")
-    row = Comment(project_id=project.id, author_id=author.id, parent_id=payload.parent_id,
+    row = Comment(kind=payload.kind, project_id=project.id, author_id=author.id, parent_id=payload.parent_id,
                   body=payload.body, version=version)
     db.add(row)
     db.flush()

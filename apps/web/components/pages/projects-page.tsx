@@ -105,6 +105,7 @@ export async function ProjectsPage({
   };
 
   const hasPrevious = offset > 0;
+  const creators = new Map(data.projects.map(({ creator }) => [creator.slug, creator.display_name]));
   const hasNext = offset + data.projects.length < data.total;
   const outOfBounds = data.total > 0 && offset >= data.total;
 
@@ -213,6 +214,17 @@ export async function ProjectsPage({
         </div>
       ) : (
         <>
+          <details className="mt-5 rounded-xl border border-border bg-surface p-4">
+            <summary className="cursor-pointer">{locale === "cs" ? "Autoři na této stránce" : "Creators on this page"} · {creators.size}</summary>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {Array.from(creators, ([slug, name]) => (
+                <Link key={slug} className="flex items-center gap-2 break-all rounded-lg border border-border px-3 py-2 text-sm hover:text-accent-strong motion-safe:transition-colors"
+                  href={localizedPath("/creator/" + slug, locale)}>
+                  <Icon name="user" className="size-4" />{name}
+                </Link>
+              ))}
+            </div>
+          </details>
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {data.projects.map((project) => (
               <ProjectCard key={project.id} locale={locale} project={project} />

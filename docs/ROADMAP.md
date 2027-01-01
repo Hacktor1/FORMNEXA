@@ -123,7 +123,8 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 - Migration 0017 adds release comparisons, quota-counted archives, verified historical downloads and explicit licensed imports into private forks.
 - Migration 0018 adds owner notes, release deprecation and restoration as a new public version.
 - Migration 0019 adds private Workspace notifications for followed releases and discussions. Both categories default off. Disabling clears that category. The inbox checks current visibility and shows eligible items among the latest 50 deliveries. No mail or tracking.
-- Privacy tools, contributions, analytics and broader moderation remain open.
+- Migration 0020 adds filterable public suggestions, corrections and translations to moderated project threads. The projects directory lists the creators of current results. Contributions never edit a release automatically.
+- Privacy tools, analytics and broader moderation remain open.
 
 ### 2.1 Creator Studio
 

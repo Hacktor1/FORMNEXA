@@ -55,9 +55,12 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.getByLabel("Cílové vydání").selectOption("1");
   await expect(page.getByText("Odebráno", { exact: true })).toBeVisible();
   const discussion = page.getByRole("region", { name: "Diskuse" });
+  await discussion.getByLabel("Typ příspěvku").selectOption("suggestion");
   await discussion.locator('select[name="version"]').selectOption("1");
   await discussion.locator("textarea[name=body]").fill("Jaký materiál?");
   await discussion.getByRole("button", { name: "Odeslat komentář" }).click();
+  await expect(discussion.locator("span").filter({ hasText: /^Návrh$/ })).toBeVisible();
+  await discussion.getByLabel("Zobrazit příspěvky").selectOption("suggestion");
   await discussion.getByRole("button", { name: "Odpovědět" }).click();
   await discussion.locator("textarea[name=body]").fill("Materiál PLA");
   await discussion.getByRole("button", { name: "Odeslat komentář" }).click();
