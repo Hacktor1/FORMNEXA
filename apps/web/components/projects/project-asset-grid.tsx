@@ -32,17 +32,17 @@ export function ProjectAssetGrid({
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {assets.map((asset) => {
         const title = asset.display_name ?? asset.filename;
         const previewable = asset.preview_url !== null;
         return (
           <article
             key={asset.id}
-            className="rounded-xl border border-border bg-surface p-4 shadow-sm"
+            className="min-w-0 rounded-xl border border-border bg-surface p-4 shadow-sm [overflow-wrap:anywhere]"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 basis-full">
                 <h3 className="truncate text-sm font-semibold">{title}</h3>
                 <p className="mt-0.5 truncate text-xs text-muted">
                   {asset.filename} · {asset.format.toUpperCase()}
@@ -81,7 +81,7 @@ export function ProjectAssetGrid({
                 />
               </a>
             ) : (
-              <div className="mt-3 grid aspect-square place-items-center rounded-xl border border-border bg-surface-2">
+              <div className="mt-3 grid w-full grid-cols-1 aspect-square place-items-center rounded-xl border border-border bg-surface-2">
                 <Icon name="cube" className="h-8 w-8 text-faint" />
                 <p className="text-xs mt-2 text-muted">
                   {t("projectAssets.noPreviewNote")}
