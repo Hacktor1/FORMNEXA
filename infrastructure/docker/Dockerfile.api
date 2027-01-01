@@ -16,7 +16,8 @@ COPY requirements.lock.txt /app/requirements.lock.txt
 RUN pip install --upgrade pip \
     && pip install -r /app/requirements.lock.txt \
     && pip uninstall -y setuptools wheel \
-    && pip check
+    && pip check \
+    && python -m pip uninstall -y pip
 
 COPY apps/api/alembic.ini /app/alembic.ini
 COPY apps/api/app/ /app/app/
