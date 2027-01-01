@@ -98,6 +98,10 @@ function statusBadge(
   return null;
 }
 
+function isScanning(state: string | undefined) {
+  return state === "pending" || state === "scanning";
+}
+
 export function ModelFileManager({
   locale,
   model,
@@ -117,7 +121,7 @@ export function ModelFileManager({
 
   const files = model.files;
   useEffect(() => {
-    if (uploading || deletingId !== null || !model.files.some((file) => file.scan_state === "pending")) return;
+    if (uploading || deletingId !== null || !model.files.some((file) => isScanning(file.scan_state))) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
@@ -371,7 +375,7 @@ export function ModelFileManager({
                       ) : null}
                       <span role="status" className="text-xs text-muted">
                         {file.scan_state === "clean" ? t("modelFiles.clean")
-                          : file.scan_state === "pending" ? t("modelFiles.pending")
+                          : isScanning(file.scan_state) ? t("modelFiles.pending")
                           : file.scan_state === "infected" ? t("modelFiles.infected")
                           : t("modelFiles.failed")}
                       </span>

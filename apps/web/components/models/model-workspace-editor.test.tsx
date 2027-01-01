@@ -111,7 +111,7 @@ describe("Model workspace editor", () => {
 });
 
 describe("ModelPublishPanel", () => {
-  it.each(["pending", "failed", "infected", undefined])("blocks a secondary file with scan state %s", (scan_state) => {
+  it.each(["pending", "scanning", "failed", "infected", undefined])("blocks a secondary file with scan state %s", (scan_state) => {
     const html = renderToStaticMarkup(
       <ModelPublishPanel locale="en" model={model([
         file(1, "main.glb", "glb", "primary", true),
