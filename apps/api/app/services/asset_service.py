@@ -388,7 +388,7 @@ def delete_asset(db: Session, asset: ProjectAsset) -> None:
     try:
         get_asset_storage().delete(storage_key, quarantine=quarantine)
     except Exception:
-        pass
+        logger.error("Project asset cleanup failed after commit. Run storage reconciliation.")
 
 
 def get_public_asset(db: Session, asset_id: int) -> ProjectAsset | None:
