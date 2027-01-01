@@ -3,7 +3,7 @@
 # FORMNEXA backend (FastAPI). Production image: non-root, no build toolchain
 # required (psycopg ships binary wheels), migrations run on boot.
 
-FROM python:3.11-slim-bookworm
+FROM python:3.11-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -14,7 +14,9 @@ WORKDIR /app
 
 COPY requirements.lock.txt /app/requirements.lock.txt
 RUN pip install --upgrade pip \
-    && pip install -r /app/requirements.lock.txt
+    && pip install -r /app/requirements.lock.txt \
+    && pip uninstall -y setuptools wheel \
+    && pip check
 
 COPY apps/api/alembic.ini /app/alembic.ini
 COPY apps/api/app/ /app/app/
