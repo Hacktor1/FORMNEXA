@@ -1,7 +1,7 @@
 # FORMNEXA — Product Vision
 
 **Status:** long-term product vision, with the current implementation called out separately.
-**Current build:** a read-only 3D model library with a design system, search/filter/pagination, model detail pages and a prepared 3D preview slot. Accounts, uploads, publishing, creator profiles, PCB/firmware support, AI, marketplace and manufacturing are **not implemented**.
+**Current build** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews. Public release readiness remains under review.
 **Scope of this document:** product vision and architectural direction. It does not authorize or describe new code.
 
 ---
@@ -88,7 +88,7 @@ Explore is where people find work. It should surface complete projects, 3D model
 
 Users need categories, filters, search, tags and recommendations. Discovery should work for both “I want a bracket” and “I want a complete smart-lock build”. Search should be honest about what it covers; recommendations should be explainable and not fake engagement.
 
-**Current state:** `/explore` provides server-side search over slug/title/description, a category filter, pagination and a grid of 4 seed models. There are no accounts, recommendations, component/firmware facets or project pages yet.
+Explore supports model and project search, filters and pagination. Recommendations are planned.
 
 ### Community — people and collaboration
 
@@ -96,7 +96,7 @@ Community is the social and collaborative layer: creator profiles, following, co
 
 Remixing is especially important for a DIY ecosystem: a derivative should be clearly connected to its parent, preserve attribution and respect license compatibility. Community features need moderation, reporting and trust/safety from the beginning, not as an afterthought.
 
-**Current state:** none. The `collections` tables exist in the schema, but they are empty, have no owner/visibility model and have no API or UI. Accounts and profiles are not implemented.
+Creator profiles and public portfolios exist. User collections remain schema-only.
 
 ### Learn — education
 
@@ -112,13 +112,13 @@ Create is the single entry point for making something: uploading a 3D model, cre
 
 The interface should reveal advanced options progressively. A first-time user should be able to publish a simple 3D model in a few steps. An advanced creator should be able to add assets, versions, components, guides and production metadata without leaving the project. Future built-in editors are independent modules, not a single monolithic “create” application.
 
-**Current state:** no create UI, uploads or publishing. The API is read-only.
+Creators can create, edit, upload and publish models and projects.
 
 ### My Workspace — a personal creator workspace
 
 My Workspace is where a creator manages drafts, published projects, uploaded assets, versions, analytics, project management and collaboration. It should be a workspace, not a second public catalog: private by default where appropriate, with clear states for draft, in review, published, archived and rejected.
 
-**Current state:** none.
+Workspace manages drafts and published content with ownership controls.
 
 ---
 
@@ -147,18 +147,18 @@ Manufacturing is an outcome, not the library. It should stay a separate directio
 
 ## 7. Current product vs long-term ambition
 
-This is the honesty boundary. If something is not in the “Implemented now” column, it is not built.
+The table summarizes the current product. See ROADMAP.md for release criteria.
 
 | Area | Implemented now | Planned next | Long-term vision |
 |---|---|---|---|
-| Catalog | 4 seed models; read-only `GET /api/models` and `GET /api/models/{slug}`; `/explore` with search/category/pagination; detail pages | Accounts, uploads, publishing, drafts, own workspace, real file serving | A global, multilingual project ecosystem with recommendations and complete project pages |
-| 3D | Design system; model cards; detail page; `@google/model-viewer` slot; no real files (`preview3d.url` is `null`) | Upload/serve 3D files; working previews; more formats | Browser-based 3D Studio; AI-assisted design; advanced CAM/export paths |
-| Community | None; `collections` schema-only and empty | Profiles, following, comments/Q&A, collections/bookmarks, remixes, moderation | A global, moderated community that collaborates and attributes derivatives |
+| Catalog | Search, categories, pagination, account workspace, uploads, draft and publish flows | More discovery filters | Multilingual project ecosystem |
+| 3D | Controlled downloads and GLB previews with fallback | Thumbnail generation | Browser-based 3D Studio |
+| Community | Creator profiles and reporting | Bookmarks, following, comments and permission-aware remixes | Moderated collaboration |
 | Learn | None as a dedicated area | Tutorials, guides, practical projects linked to projects | Structured education across 3D, electronics, PCB and firmware |
 | PCB/firmware | None | Project assets for PCB, firmware, components, BOM, datasheets, guides; import/integration | PCB Studio and an AI assistant that work across asset types |
 | Marketplace | None | Digital product sales, licensing, payments, payouts, bundles | Bundles, physical products and manufacturing services later |
 | Manufacturing | None | Production specifications and partner/quote concepts (far future) | A manufacturing network with quotes, fulfillment and quality |
-| Language | Czech UI copy; English seed metadata; hard-coded `cs-CZ` date formatting; no i18n layer | English default + Czech, proper i18n architecture, more languages over time | Global platform with localized UI, content and commerce |
+| Language | English default, Czech routes and locale switch | Additional locales | Localized content and commerce |
 
 ---
 
@@ -197,7 +197,7 @@ This requires a proper localization architecture from the beginning, not manual 
 - a translation workflow (human review, terminology, fallback) rather than automatic guessing for public-facing copy;
 - currency and tax planning for the future marketplace, using ISO 4217 currencies and minor units.
 
-**Current state:** the UI is Czech-only; seed metadata is English; date formatting is hard-coded to `cs-CZ`; a pluralization helper exists; there is no i18n routing, catalog or locale switching. This is a known gap, not an implemented capability. The architecture must introduce i18n before more UI copy is added, not after.
+The UI defaults to English and has Czech routes under /cs. Creator content stays in its original language.
 
 ---
 
