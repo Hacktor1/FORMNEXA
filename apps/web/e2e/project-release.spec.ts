@@ -34,6 +34,11 @@ test("an older release forks into a private Czech draft with locked attribution"
   const feed = page.getByRole("region", { name: "Sledovaní autoři" });
   await feed.getByRole("link", { name: /Second frame/ }).click();
   await page.waitForURL("**/cs/projects/browser-frame");
+  await page.getByText("Porovnat soubory", { exact: true }).click();
+  await expect(page.getByText("Přidáno", { exact: true })).toBeVisible();
+  await page.getByLabel("Výchozí vydání").selectOption("2");
+  await page.getByLabel("Cílové vydání").selectOption("1");
+  await expect(page.getByText("Odebráno", { exact: true })).toBeVisible();
   const discussion = page.getByRole("region", { name: "Diskuse" });
   await discussion.locator('select[name="version"]').selectOption("1");
   await discussion.locator("textarea[name=body]").fill("Jaký materiál?");

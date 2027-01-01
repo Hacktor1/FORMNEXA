@@ -47,6 +47,7 @@ def seed():
     from app.services.email import get_email_sender
     from content_helpers import ContentFakeEmailSender, content_headers
     from content_helpers import create_verified_content, create_creator_via_api, create_project_via_api
+    from test_project_assets import _upload as upload_asset
     from test_model_files import _maker, _create_model, _upload
 
     sender = ContentFakeEmailSender()
@@ -71,6 +72,7 @@ def seed():
         edit = "/api/projects/me/browser-frame"
         client.patch(edit, json={"visibility": "public"}, headers=headers).raise_for_status()
         client.post(edit + "/publish", headers=headers).raise_for_status()
+        upload_asset(client, owner, "browser-frame", "bracket.glb", data).raise_for_status()
         client.patch(edit, json={"title": "Second frame"}, headers=headers).raise_for_status()
         client.cookies.clear()
         guest = create_verified_content(client, sender, password=secrets.token_urlsafe(32) + "4!Ab")

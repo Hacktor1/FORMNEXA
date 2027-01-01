@@ -1,5 +1,6 @@
 "use client";
 
+import { CompareReleases } from "./compare-releases";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -64,6 +65,7 @@ export function ProjectReleases({ project, locale, signedIn }: {
         </div>
       )}
       {releases.length > 0 && <h2 className="text-h3">{t("release.title")}</h2>}
+      {releases.length > 1 && <CompareReleases entries={releases} locale={locale} />}
       {releases.map((entry) => (
         <details className="scroll-mt-24 rounded-lg border border-border motion-safe:transition-colors hover:border-accent"
           key={entry.number} id={`v${entry.number}`}>
