@@ -209,10 +209,11 @@ export type WorkspaceResponse = {
   recent: ProjectSummary[];
 };
 
-export type AssetType = "3d_model" | "image";
-export type AssetFormat = "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
+export type AssetType = "3d_model" | "image" | "pcb" | "firmware";
+export type AssetFormat = "hex" | "kicad_pcb" | "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
 
 export type ProjectAsset = {
+  scan_state?: string;
   archived?: boolean;
   can_archive?: boolean;
   id: number;

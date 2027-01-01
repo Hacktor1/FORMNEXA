@@ -354,11 +354,11 @@ class ProjectAsset(Base):
             "length(sha256) = 64", name="ck_project_assets_sha256_length"
         ),
         CheckConstraint(
-            "asset_type IN ('3d_model', 'image')",
+            "asset_type IN ('3d_model', 'image', 'pcb', 'firmware')",
             name="ck_project_assets_asset_type_valid",
         ),
         CheckConstraint(
-            "format IN ('stl', '3mf', 'glb', 'jpg', 'png', 'webp')",
+            "format IN ('stl', '3mf', 'glb', 'jpg', 'png', 'webp', 'kicad_pcb', 'hex')",
             name="ck_project_assets_format_valid",
         ),
         Index(

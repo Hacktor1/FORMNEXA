@@ -7,8 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-AssetType = Literal["3d_model", "image"]
-AssetFormat = Literal["stl", "3mf", "glb", "jpg", "png", "webp"]
+AssetType = Literal["3d_model", "image", "pcb", "firmware"]
+AssetFormat = Literal["stl", "3mf", "glb", "jpg", "png", "webp", "kicad_pcb", "hex"]
 
 
 class AssetBase(BaseModel):

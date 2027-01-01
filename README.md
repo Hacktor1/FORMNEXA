@@ -10,7 +10,7 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
 
 **Current implementation** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews.
 
-Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 starts with manual electronics records and revision-specific bills of materials. Public release readiness remains under review.
+Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 includes revision-bound bills of materials, local CSV preview and mapping, per-release component search and approved KiCad layout and Intel HEX downloads. Public release readiness remains under review.
 
 ## What is implemented
 

@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0022_hardware"
+        assert version == "0023_board_assets"
     finally:
         connection.close()
 
@@ -1567,3 +1567,38 @@ def test_removal_preserves_fork_and_revokes_historical_files(content_client, con
     surviving = c.get("/api/projects/me/" + fork["slug"]).json()
     assert surviving["lineage"] == fork["lineage"]
     assert surviving["license"] == fork["license"]
+
+
+def test_inert_electronics_download(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_project(c, content_fake_email, slug="desk-light", title="Light", visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    board = b'(kicad_pcb (version 20240108) (generator "fixture") (layers (0 "F.Cu" signal)))'
+    firmware = b":0100000000FF\n:00000001FF\n"
+    for name, raw in (("lamp.hex", board), ("lamp.hex", firmware.replace(b"00FF", b"00FE")),
+                      ("lamp.kicad_pcb", board[:-1]), ("lamp.kicad_pcb", board+b"extra")):
+        assert _upload(c, owner, "desk-light", name, raw).status_code == 422
+    files = []
+    for name, raw, kind in (("lamp.hex", firmware, "firmware"), ("lamp.kicad_pcb", board, "pcb")):
+        response = _upload(c, owner, "desk-light", name, raw)
+        response.raise_for_status()
+        asset = response.json()
+        assert asset["asset_type"] == kind and not asset["preview_url"]
+        assert c.get(asset["download_url"]).content == raw
+        files.append((asset, raw))
+    c.post("/api/projects/me/desk-light/publish", headers=h).raise_for_status()
+    c.cookies.clear()
+    for asset, raw in files:
+        path = f"/api/assets/{asset['id']}/download"
+        response = c.get(path)
+        assert response.content == raw and response.headers["content-type"] == "application/octet-stream"
+        assert response.headers["content-disposition"].startswith("attachment")
+        assert c.get(asset["download_url"]).status_code == 401
+    with SessionLocal.begin() as db:
+        db.get(ProjectAsset, asset["id"]).sha256 = "0"*64
+    assert c.get(path).status_code == 404
+    with SessionLocal.begin() as db:
+        db.get(ProjectAsset, asset["id"]).scan_state = "pending"
+    assert c.get(path).status_code == 404
+    login_as(c, owner)
+    assert c.get(asset["download_url"]).status_code == 404

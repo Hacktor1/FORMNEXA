@@ -422,3 +422,15 @@ Operator access continues through the trusted local CLI. For example, run
 from apps/api to filter open reports. Continue after the last ID. Filter with
 `--status dismissed` or `--status unpublished` for audited outcomes.
 Review content before a decision. Reports alone do not change publication.
+
+### Board and firmware files
+
+Project attachments accept limited KiCad layouts and Intel HEX, up to 8 MiB each.
+Layout checks cover a dated KiCad root, layers, balanced quoting and bounded
+nesting. Intel HEX checks include line lengths, record types, checksums and EOF.
+These are structural checks. No CAD application, compiler or flasher is invoked.
+Files are inert downloads with attachment disposition, octet-stream type and
+nosniff. Quarantine, account quota and authorization apply. Even owners must
+wait for clean approved storage. Download rechecks the digest. A clean scan
+does not establish design correctness or make firmware safe to install.
+Downgrade is blocked while these file types exist.

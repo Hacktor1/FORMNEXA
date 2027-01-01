@@ -706,11 +706,11 @@ const en = {
     "This page does not exist. The list contains {total}.",
   "projects.lastPage": "Go to last page",
   "projectAssets.title": "Project assets",
-  "projectAssets.subtitle": "Upload 3D models and images for this project.",
+  "projectAssets.subtitle": "Upload models, images, PCB layouts and firmware.",
   "projectAssets.count": "{count} assets",
   "projectAssets.fileLabel": "File",
   "projectAssets.accepted":
-    "Accepted: STL, 3MF, GLB, JPEG, PNG or WebP. Maximum 50 MB.",
+    "Accepted: STL, 3MF, GLB, JPEG, PNG or WebP up to 50 MB. KiCad board (.kicad_pcb) and Intel HEX (.hex) up to 8 MiB, download only after scanning.",
   "projectAssets.displayNameLabel": "Display name",
   "projectAssets.displayNamePlaceholder": "Optional friendly name",
   "projectAssets.descriptionLabel": "Description",
@@ -720,7 +720,7 @@ const en = {
   "projectAssets.privateNote":
     "Private to your project until you publish it and set visibility to public.",
   "projectAssets.emptyTitle": "No assets yet",
-  "projectAssets.emptyDescription": "Upload your first model or image.",
+  "projectAssets.emptyDescription": "Upload your first project file.",
   "projectAssets.image": "Image",
   "projectAssets.model": "3D model",
   "projectAssets.noPreview": "No preview available",
@@ -1580,11 +1580,11 @@ const cs: Messages = {
   "projects.lastPage": "Přejít na poslední stranu",
   "projectAssets.title": "Projektní soubory",
   "projectAssets.subtitle":
-    "Nahrajte 3D modely nebo obrázky pro tento projekt.",
+    "Nahrajte modely, obrázky, desky plošných spojů nebo firmware.",
   "projectAssets.count": "{count} souborů",
   "projectAssets.fileLabel": "Soubor",
   "projectAssets.accepted":
-    "Přijímané formáty: STL, 3MF, GLB, JPEG, PNG nebo WebP. Maximálně 50 MB.",
+    "Přijímané formáty: STL, 3MF, GLB, JPEG, PNG nebo WebP do 50 MB. Deska KiCad (.kicad_pcb) a Intel HEX (.hex) do 8 MiB, pouze ke stažení po kontrole.",
   "projectAssets.displayNameLabel": "Název na obrazovce",
   "projectAssets.displayNamePlaceholder": "Volitelný přátelský název",
   "projectAssets.descriptionLabel": "Popis",
@@ -1594,7 +1594,7 @@ const cs: Messages = {
   "projectAssets.privateNote":
     "Součást projektu dokud ho nezveřejníte a nenastavíte viditelnost na public.",
   "projectAssets.emptyTitle": "Zatím žádné soubory",
-  "projectAssets.emptyDescription": "Nahraďte svůj první model nebo obrázek.",
+  "projectAssets.emptyDescription": "Nahrajte první soubor projektu.",
   "projectAssets.image": "Obrázek",
   "projectAssets.model": "3D model",
   "projectAssets.noPreview": "Náhled není dostupný",

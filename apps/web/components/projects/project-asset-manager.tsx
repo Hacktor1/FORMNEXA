@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, type ProjectAsset } from "../../lib/api";
 import {
@@ -30,6 +30,7 @@ export function ProjectAssetManager({
 }) {
   const t = getT(locale);
   const router = useRouter();
+  const [refreshing, startTransition] = useTransition();
   const [assets, setAssets] = useState<ProjectAsset[]>(initialAssets);
   const [file, setFile] = useState<File | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -68,10 +69,12 @@ export function ProjectAssetManager({
       setFile(null);
       setDisplayName("");
       setDescription("");
-      router.refresh();
+      startTransition(() => router.refresh());
     } catch (caught) {
       setError(
-        caught instanceof ApiError
+        /\.(?:hex|kicad_pcb)$/i.test(file.name) && caught instanceof ApiError && caught.status===422
+          ? (locale==="cs" ? "Zkontrolujte formát desky KiCad nebo Intel HEX a limit 8 MiB." : "Check KiCad or Intel HEX format and the 8 MiB limit.")
+          : caught instanceof ApiError
           ? caught.message
           : t("projectAssets.uploadError"),
       );
@@ -90,7 +93,7 @@ export function ProjectAssetManager({
         { method: "POST" },
       );
       setAssets((items) => items.map((item) => item.id === asset.id ? updated : item));
-      router.refresh();
+      startTransition(() => router.refresh());
     } catch {
       setError(t("archive.failed"));
     } finally {
@@ -109,7 +112,7 @@ export function ProjectAssetManager({
       await clientDeleteProjectAsset(slug, asset.id);
       setAssets((current) => current.filter((item) => item.id !== asset.id));
       setMessage(t("projectAssets.deleteSuccess"));
-      router.refresh();
+      startTransition(() => router.refresh());
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -187,7 +190,8 @@ export function ProjectAssetManager({
             <input
               type="file"
               name="file"
-              accept=".stl,.3mf,.glb,.jpg,.jpeg,.png,.webp"
+              disabled={busy !== null || refreshing}
+              accept=".stl,.3mf,.glb,.jpg,.jpeg,.png,.webp,.hex,.kicad_pcb"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               required
               className="rounded-md border border-border bg-bg px-3 py-2 text-xs text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
@@ -222,7 +226,7 @@ export function ProjectAssetManager({
           </label>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button type="submit" disabled={busy !== null || file === null}>
+          <Button type="submit" disabled={busy !== null || refreshing || file === null}>
             <Icon name="upload" className="h-4 w-4" />
             {busy === "upload"
               ? t("projectAssets.uploading")
@@ -279,7 +283,7 @@ export function ProjectAssetManager({
                     </p>
                   </div>
                   <Badge tone="neutral">
-                    {asset.asset_type === "image"
+                    {asset.asset_type === "pcb" ? "PCB" : asset.asset_type === "firmware" ? "Firmware" : asset.asset_type === "image"
                       ? t("projectAssets.image")
                       : t("projectAssets.model")}
                   </Badge>
@@ -368,13 +372,16 @@ export function ProjectAssetManager({
                   </div>
                 ) : (
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <a
+                    {(asset.asset_type==="pcb" || asset.asset_type==="firmware") && asset.scan_state!=="clean" ?
+                      <button type="button" className="text-sm text-accent-strong" onClick={()=>window.location.reload()}>
+                        {locale==="cs"?"Soubor není schválen · obnovit stav":"File not approved · refresh status"}
+                      </button> : <a
                       href={asset.download_url}
                       className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-2"
                     >
                       <Icon name="download" className="h-3.5 w-3.5" />
                       {t("projectAssets.download")}
-                    </a>
+                    </a>}
                     <Button
                       type="button"
                       size="sm"

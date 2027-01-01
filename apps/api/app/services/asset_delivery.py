@@ -53,6 +53,24 @@ def stream_asset(
     inline: bool,
     allow_quarantine: bool = False,
 ) -> StreamingResponse:
+    if asset.asset_type in ("firmware", "pcb"):
+        from hashlib import file_digest
+        from fastapi import HTTPException
+        if inline or asset.scan_state != "clean" or asset.storage_root != "approved":
+            raise HTTPException(404, "Asset unavailable")
+        try:
+            source = get_asset_storage().open(asset.storage_key)
+        except OSError:
+            raise HTTPException(404, "Asset unavailable") from None
+        try:
+            if file_digest(source, "sha256").hexdigest() != asset.sha256:
+                raise HTTPException(404, "Asset unavailable")
+            source.seek(0)
+            return StreamingResponse(_iter_file(source), media_type="application/octet-stream",
+                                     headers=asset_headers(asset, inline=False))
+        except Exception:
+            source.close()
+            raise
     storage = get_asset_storage()
     in_quarantine = asset.storage_root == "quarantine"
     if in_quarantine and not allow_quarantine:

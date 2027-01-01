@@ -132,6 +132,16 @@ test("an older release forks into a private Czech draft with locked attribution"
   await expect(page.locator("#v2")).toContainText("Archiv příloh");
   const editPath = new URL(page.url()).pathname;
   await page.goto(editPath.replace(/^\/cs\//, "/"));
+  const attachments = [
+    {name:"lamp.hex",buffer:Buffer.from(":0100000000FF\n:00000001FF\n")},
+    {name:"Lamp.kicad_pcb",buffer:Buffer.from('(kicad_pcb (version 20240108) (generator "fixture") (layers (0 "F.Cu" signal)))')},
+  ];
+  for(const attachment of attachments){
+    await expect(page.locator('input[type=file][name=file]')).toBeEnabled();
+    await page.locator('input[type=file][name=file]').setInputFiles({...attachment,mimeType:"application/octet-stream"});
+    await page.getByRole("button",{name:"Upload",exact:true}).click();
+    await expect(page.getByText(attachment.name+" · ",{exact:false}).first()).toBeVisible();
+  }
   await page.getByText("Electronics and BOM", { exact: true }).click();
   await page.getByLabel("Board revision").fill("Board-A");
   await page.getByLabel("Firmware", { exact: true }).fill("lamp-v1");
@@ -189,6 +199,13 @@ test("an older release forks into a private Czech draft with locked attribution"
     await current.locator("summary").first().click();
     await expect(current).toContainText("Board-B");
     await expect(current).toContainText("LED-xZ");
+    if(!prefix){
+      await old.getByText(/File manifest/).click();
+      for(const attachment of attachments){
+        const [download]=await Promise.all([page.waitForEvent("download"),old.getByRole("link",{name:new RegExp(attachment.name)}).click()]);
+        expect((await readFile(await download.path())).equals(attachment.buffer)).toBe(true);
+      }
+    }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

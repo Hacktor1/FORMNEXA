@@ -51,7 +51,7 @@ def build_archive(db, uid, metadata):
                         entry["excluded"] = "integrity"
                         continue
                     verified.seek(0)
-                    ext = row.format if re.fullmatch("[a-z0-9]{1,12}", row.format) else "bin"
+                    ext = row.format if re.fullmatch("[a-z0-9_]{1,12}", row.format) else "bin"
                     path = f"{group}/{row.id}.{ext}"
                     with result.open(path, "w", force_zip64=True) as output:
                         shutil.copyfileobj(verified, output)

@@ -291,7 +291,7 @@ def _content_type_filter(
         return statement.where(has("image"))
     if content_type == "mixed":
         return statement.where(has("3d_model"), has("image"))
-    return statement.where(~has("3d_model"), ~has("image"))
+    return statement.where(~has("3d_model"), ~has("image"), ~has("pcb"), ~has("firmware"))
 
 
 def get_owned_project(db: Session, slug: str, user_id: int) -> Project | None:

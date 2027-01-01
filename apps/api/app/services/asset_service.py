@@ -250,7 +250,7 @@ def create_asset(
             try:
                 stored = storage.save_stream(
                     upload.file,
-                    Path(filename).suffix.lower(),
+                    ".pcb" if filename.lower().endswith(".kicad_pcb") else Path(filename).suffix.lower(),
                     settings.asset_max_file_bytes,
                     quarantine=True,
                 )
