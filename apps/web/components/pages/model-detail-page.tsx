@@ -1,3 +1,4 @@
+import { ReportContent } from "./report-content";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ModelMedia } from "../../components/cards/model-card";
@@ -311,6 +312,7 @@ export async function ModelDetailPage({
                 {t("model.noLicense")}
               </p>
             )}
+            <ReportContent key={model.slug} kind="model" slug={model.slug} locale={locale} />
           </section>
         </div>
       </div>

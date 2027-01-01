@@ -1,0 +1,51 @@
+"""Reports are write-only over HTTP. Review requires operator database access."""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.auth import require_csrf_session
+from app.db.models import AuthSession, ContentReport
+from app.db.session import get_db
+from app.services.content import get_public_project
+from app.services.model_lifecycle import get_public_model
+from app.services.rate_limit import rate_limiter
+
+router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+class ReportInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: Literal["model", "project"]
+    slug: str = Field(min_length=1, max_length=256)
+    reason: Literal["spam", "rights", "unsafe", "other"]
+    details: str = Field(default="", max_length=1000, pattern=r"^[^\x00]*$")
+
+
+@router.post("", status_code=202)
+def report(payload: ReportInput, db: Session = Depends(get_db),
+           session: AuthSession = Depends(require_csrf_session)):
+    if not session.user.email_verified_at:
+        raise HTTPException(403, "Verify your email first")
+    uid = session.user.id
+    allowed, retry = rate_limiter.try_consume([(f"report:{uid}", 10, 3600)])
+    if not allowed:
+        raise HTTPException(429, "Too many reports", headers={"Retry-After": str(retry)})
+    lookup = get_public_model if payload.kind == "model" else get_public_project
+    target = lookup(db, payload.slug)
+    if not target:
+        raise HTTPException(404, "Content unavailable")
+    fields = dict(reporter_id=uid, kind=payload.kind, target_id=target.id, status="open")
+    existing = select(ContentReport.id).filter_by(**fields)
+    if db.scalar(existing) is None:
+        db.add(ContentReport(**fields, slug=target.slug, reason=payload.reason, details=payload.details))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            if db.scalar(existing) is None:
+                raise
+    return {"accepted": True}

@@ -53,6 +53,7 @@ from app.services.rate_limit import rate_limiter
 
 from app.db.models import (
     AuthAuditEvent,
+    ContentReport,
     AuthSession,
     AuthToken,
     Author,
@@ -99,6 +100,7 @@ def content_fake_email(monkeypatch):
 def _clear_content_data() -> None:
     with SessionLocal() as db:
         db.execute(delete(AuthAuditEvent))
+        db.execute(delete(ContentReport))
         db.execute(delete(AuthSession))
         db.execute(delete(AuthToken))
         db.execute(delete(ProjectAsset))

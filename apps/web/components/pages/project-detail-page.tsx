@@ -1,3 +1,4 @@
+import { ReportContent } from "./report-content";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ApiError, type ProjectAsset } from "../../lib/api";
@@ -378,6 +379,7 @@ export async function ProjectDetailPage({
           </span>
         </div>
 
+        {!isOwner && <ReportContent key={project.slug} kind="project" slug={project.slug} locale={locale} />}
         {isOwner ? (
           <div className="mt-6 border-t border-border pt-5">
             <ProjectActions

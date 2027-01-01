@@ -616,3 +616,19 @@ class AuthAuditEvent(Base):
     )
 
     user = relationship("User", back_populates="audit_events")
+
+
+class ContentReport(Base):
+    __tablename__ = "content_reports"
+
+    id = Column(Integer, primary_key=True)
+    reporter_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"))
+    kind = Column(String(12), nullable=False)
+    target_id = Column(BigInteger, nullable=False)
+    slug = Column(String(256), nullable=False)
+    reason = Column(String(20), nullable=False)
+    details = Column(String(1000), nullable=False)
+    status = Column(String(16), nullable=False, default="open")
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    reviewed_at = Column(DateTime(timezone=True))
+    reviewer = Column(String(100))
