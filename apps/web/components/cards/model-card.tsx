@@ -1,4 +1,3 @@
-import Image from "next/image";
 import type { ReactNode } from "react";
 import type { ModelCardData } from "../../lib/api";
 import { buildExploreHref } from "../../lib/explore-href";
@@ -11,17 +10,7 @@ import { Badge } from "../ui/badge";
 import { ButtonLink } from "../ui/button-link";
 import { Icon } from "../ui/icon";
 
-function isHttpUrl(value: string | null | undefined): value is string {
-  return Boolean(value && /^https?:\/\//i.test(value));
-}
-
-function ModelPlaceholder() {
-  return (
-    <div className="grid h-full w-full place-items-center bg-surface-2 text-faint">
-      <Icon name="cube" className="h-8 w-8" />
-    </div>
-  );
-}
+import { ModelThumbnail } from "./model-thumbnail";
 
 export function ModelMedia({
   model,
@@ -34,30 +23,13 @@ export function ModelMedia({
   priority: boolean;
   sizes: string;
 }) {
-  if (!model.thumbnail) {
-    return <ModelPlaceholder />;
-  }
-
-  if (isHttpUrl(model.thumbnail)) {
-    return (
-      <Image
-        src={model.thumbnail}
-        alt={getT(locale)("modelCard.preview", { title: model.title })}
-        fill
-        sizes={sizes}
-        priority={priority}
-        className="object-cover"
-      />
-    );
-  }
-
   return (
-    <img
+    <ModelThumbnail
+      key={model.thumbnail ?? ""}
       src={model.thumbnail}
       alt={getT(locale)("modelCard.preview", { title: model.title })}
-      loading={priority ? "eager" : "lazy"}
-      decoding="async"
-      className="h-full w-full object-cover"
+      priority={priority}
+      sizes={sizes}
     />
   );
 }
