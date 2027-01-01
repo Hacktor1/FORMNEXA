@@ -32,9 +32,9 @@ function ModelPlaceholder() {
     <div
       data-testid="model-thumbnail-placeholder"
       aria-hidden="true"
-      className="grid h-full w-full place-items-center bg-surface-2 text-faint"
+      className="grid h-full w-full place-items-center bg-surface-2 text-muted model-placeholder"
     >
-      <Icon name="cube" className="h-8 w-8" />
+      <span className="grid h-20 w-20 place-items-center rounded-xl border border-border-strong bg-surface"><Icon name="cube" className="h-10 w-10" strokeWidth={1.2} /></span>
     </div>
   );
 }

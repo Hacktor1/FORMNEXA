@@ -17,7 +17,7 @@ const en = {
   "nav.browseModels": "Browse models",
 
   "footer.description":
-    "A modern platform for discovering 3D models today and a growing DIY project ecosystem for the future.",
+    "An open DIY project ecosystem for sharing models and documenting builds.",
   "footer.phase":
     "The 3D model library is live; the project ecosystem is in preparation.",
   "footer.product": "Product",
@@ -25,10 +25,10 @@ const en = {
   "footer.copyright": "© 2026 FORMNEXA — for makers",
   "footer.stack": "FastAPI · PostgreSQL · Next.js",
 
-  "home.eyebrow": "3D models today, a connected DIY ecosystem next",
-  "home.title": "Discover models that work.",
+  "home.eyebrow": "3D model library",
+  "home.title": "Find a model for your next build.",
   "home.lead":
-    "FORMNEXA starts with a searchable 3D model library and grows into a connected DIY project ecosystem — models, documents, firmware, components and more. Browse what exists today.",
+    "Explore the FORMNEXA DIY project ecosystem. Search by model, category or creator, then check the files and license.",
   "home.searchPlaceholder": "Search a model, category, or author…",
   "home.searchLabel": "Search models",
   "home.examplePrefix": "e.g.",
@@ -776,7 +776,7 @@ const cs: Messages = {
   "nav.browseModels": "Prohledat modely",
 
   "footer.description":
-    "Moderní platforma pro objevování 3D modelů dnes a pro rostoucí ekosystém DIY projektů v budoucnu.",
+    "Otevřený ekosystém pro sdílení 3D modelů a dokumentaci DIY projektů.",
   "footer.phase":
     "Knihovna 3D modelů je živá; ekosystém projektů se připravuje.",
   "footer.product": "Produkt",
@@ -784,10 +784,10 @@ const cs: Messages = {
   "footer.copyright": "© 2026 FORMNEXA — pro tvůrce",
   "footer.stack": "FastAPI · PostgreSQL · Next.js",
 
-  "home.eyebrow": "Dnes 3D modely, zítra propojený ekosystém DIY",
-  "home.title": "Objevujte modely, které dělají práci.",
+  "home.eyebrow": "Knihovna 3D modelů",
+  "home.title": "Najdi model pro svůj další projekt.",
   "home.lead":
-    "FORMNEXA začíná prohledatelnou knihovnou 3D modelů a roste do propojeného ekosystému DIY projektů — modely, dokumenty, firmware, komponenty a další. Prohlédněte si, co dnes existuje.",
+    "Prozkoumej ekosystém DIY projektů FORMNEXA. Hledej podle modelu, kategorie nebo tvůrce a před tiskem si ověř licenci.",
   "home.searchPlaceholder": "Hledejte model, kategorii nebo autor…",
   "home.searchLabel": "Hledat modely",
   "home.examplePrefix": "Např.:",

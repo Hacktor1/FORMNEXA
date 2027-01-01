@@ -2,34 +2,28 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { Badge } from "../ui/badge";
-import { ButtonLink } from "../ui/button-link";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../ui/icon";
 import { cx } from "../../lib/cx";
-import { getT, type MessageKey } from "../../lib/i18n/dictionaries";
+import { getT } from "../../lib/i18n/dictionaries";
 import { localizedPath, localeFromPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
 import { LanguageSwitcher } from "./language-switcher";
 import { SessionActions } from "./session-actions";
 
-const futureItems: Array<{ key: string; labelKey: MessageKey }> = [
-  { key: "collections", labelKey: "nav.collections" },
-  { key: "creator", labelKey: "nav.creatorStudio" },
-  { key: "assistant", labelKey: "nav.aiAssistant" },
-];
 
 function navLinkClass(active: boolean): string {
   return cx(
-    "rounded-md px-3 py-2 text-sm transition-colors",
+    "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
     active
-      ? "bg-surface-2 text-foreground"
+      ? "bg-accent/10 text-accent-strong"
       : "text-muted hover:bg-surface-2 hover:text-foreground",
   );
 }
 
 export function SiteHeader({ locale }: { locale: Locale }) {
   const t = getT(locale);
+  const toggle = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -46,8 +40,18 @@ export function SiteHeader({ locale }: { locale: Locale }) {
   const isProjects = path === "/projects";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-bg/85 backdrop-blur">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <header
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") {
+          setOpen(false);
+          toggle.current?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      className="sticky top-0 z-50 border-b border-border bg-bg/85 backdrop-blur">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
         <div className="flex items-center gap-3">
           <Link
             href={homeHref}
@@ -68,7 +72,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
                 <path d="M12 12v9" />
               </svg>
             </span>
-            <span className="hidden text-sm font-semibold tracking-tight min-[400px]:inline sm:text-base">
+            <span className="hidden text-sm font-semibold tracking-tight min-[520px]:inline sm:text-base">
               FORMNEXA
             </span>
           </Link>
@@ -83,51 +87,33 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             aria-current={isHome ? "page" : undefined}
             className={navLinkClass(isHome)}
           >
-            {t("nav.home")}
+            <Icon name="grid" className="h-4 w-4" /> {t("nav.home")}
           </Link>
           <Link
             href={exploreHref}
             aria-current={isExplore ? "page" : undefined}
             className={navLinkClass(isExplore)}
           >
-            {t("nav.explore")}
+            <Icon name="search" className="h-4 w-4" /> {t("nav.explore")}
           </Link>
           <Link
             href={projectsHref}
             aria-current={isProjects ? "page" : undefined}
             className={navLinkClass(isProjects)}
           >
-            {t("nav.projects")}
+            <Icon name="folder" className="h-4 w-4" /> {t("nav.projects")}
           </Link>
-          <span className="mx-2 h-5 w-px bg-border" aria-hidden="true" />
-          {futureItems.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              disabled
-              title={t("nav.comingSoon")}
-              className="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm text-faint hover:bg-surface-2 disabled:cursor-not-allowed"
-            >
-              {t(item.labelKey)}
-              <Badge tone="neutral" className="px-1.5 py-0.5 text-[10px]">
-                {t("nav.comingSoon")}
-              </Badge>
-            </button>
-          ))}
         </nav>
 
         <div className="flex items-center gap-2">
           <SessionActions locale={locale} />
-          <LanguageSwitcher locale={locale} />
-          <div className="hidden lg:block">
-            <ButtonLink href={exploreHref} variant="primary" size="sm">
-              {t("nav.explore")}
-            </ButtonLink>
-          </div>
+          <div className="hidden sm:block"><LanguageSwitcher locale={locale} /></div>
+
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
+            ref={toggle}
             aria-controls="mobile-navigation"
             aria-label={open ? t("nav.closeMenu") : t("nav.openMenu")}
             className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-surface text-foreground lg:hidden"
@@ -148,64 +134,41 @@ export function SiteHeader({ locale }: { locale: Locale }) {
               onClick={() => setOpen(false)}
               aria-current={isHome ? "page" : undefined}
               className={cx(
-                "rounded-md px-3 py-2.5 text-sm",
+                "inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-sm",
                 isHome
-                  ? "bg-surface-2 text-foreground"
+                  ? "bg-accent/10 text-accent-strong"
                   : "text-muted hover:bg-surface-2 hover:text-foreground",
               )}
             >
-              {t("nav.home")}
+              <Icon name="grid" className="h-4 w-4" /> {t("nav.home")}
             </Link>
             <Link
               href={exploreHref}
               onClick={() => setOpen(false)}
               aria-current={isExplore ? "page" : undefined}
               className={cx(
-                "rounded-md px-3 py-2.5 text-sm",
+                "inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-sm",
                 isExplore
-                  ? "bg-surface-2 text-foreground"
+                  ? "bg-accent/10 text-accent-strong"
                   : "text-muted hover:bg-surface-2 hover:text-foreground",
               )}
             >
-              {t("nav.explore")}
+              <Icon name="search" className="h-4 w-4" /> {t("nav.explore")}
             </Link>
             <Link
               href={projectsHref}
               onClick={() => setOpen(false)}
               aria-current={isProjects ? "page" : undefined}
               className={cx(
-                "rounded-md px-3 py-2.5 text-sm",
+                "inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-sm",
                 isProjects
-                  ? "bg-surface-2 text-foreground"
+                  ? "bg-accent/10 text-accent-strong"
                   : "text-muted hover:bg-surface-2 hover:text-foreground",
               )}
             >
-              {t("nav.projects")}
+              <Icon name="folder" className="h-4 w-4" /> {t("nav.projects")}
             </Link>
-            <div className="my-2 h-px bg-border" aria-hidden="true" />
-            {futureItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                disabled
-                title={t("nav.comingSoon")}
-                className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm text-faint disabled:cursor-not-allowed"
-              >
-                {t(item.labelKey)}
-                <Badge tone="neutral" className="px-1.5 py-0.5 text-[10px]">
-                  {t("nav.comingSoon")}
-                </Badge>
-              </button>
-            ))}
-            <ButtonLink
-              href={exploreHref}
-              variant="primary"
-              size="sm"
-              onClick={() => setOpen(false)}
-              className="mt-2 w-full"
-            >
-              {t("nav.browseModels")}
-            </ButtonLink>
+            <div className="mt-2 border-t border-border pt-3 sm:hidden"><LanguageSwitcher locale={locale} /></div>
           </nav>
         </div>
       ) : null}

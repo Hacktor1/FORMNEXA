@@ -212,7 +212,7 @@ export function SessionMenu({
           role="menu"
           aria-label={t("account.menu")}
           onKeyDown={handleMenuKeyDown}
-          className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1.5 shadow-lg"
+          className="fixed right-4 top-14 sm:absolute sm:right-0 sm:top-full mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1.5 shadow-lg"
         >
           <div className="px-3 py-2">
             <p className="truncate text-sm font-medium">{displayName}</p>

@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #080a0d;
-  --color-surface: #0f1318;
-  --color-surface-2: #151b22;
-  --color-elevated: #1c242d;
-  --color-border: #26303a;
+  --color-bg: #0b0d10;
+  --color-surface: #11151a;
+  --color-surface-2: #171c22;
+  --color-elevated: #1d242c;
+  --color-border: #29313a;
   --color-border-strong: #3a4855;
-  --color-foreground: #f2f5f8;
-  --color-muted: #9ba8b5;
-  --color-faint: #71808f;
-  --color-accent: #6fb3ff;
+  --color-foreground: #f1f4f7;
+  --color-muted: #98a3af;
+  --color-faint: #8996a5;
+  --color-accent: #65a9ff;
   --color-accent-strong: #93c5ff;
   --color-accent-foreground: #061018;
   --color-success: #62d99a;
@@ -191,4 +191,32 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+html { scroll-padding-top: 5rem; }
+h1, h2, h3 { overflow-wrap: anywhere; }
+header nav [aria-current="true"] { background: var(--color-elevated); }
+main :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+article:focus-within { border-color: var(--color-accent); }
+
+@keyframes reveal-menu {
+  from { opacity: 0; transform: translateY(-5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #mobile-navigation, #account-menu { animation: reveal-menu 150ms ease-out; }
+  article.group { transition: transform 180ms ease, border-color 180ms ease; }
+  @media (hover: hover) {
+    article.group:hover { transform: translateY(-3px); }
+  }
+}
+
+.model-placeholder {
+  background-image: radial-gradient(var(--color-border-strong) 0.8px, transparent 1px);
+  background-position: center;
+  background-size: 16px 16px;
 }

@@ -65,10 +65,10 @@ export async function HomePage({ locale }: { locale: Locale }) {
           className="pointer-events-none absolute inset-0 bg-linear-to-b from-bg/90 via-bg/70 to-bg"
           aria-hidden="true"
         />
-        <div className="relative mx-auto w-full max-w-7xl px-4 py-14 sm:px-6 sm:py-20 lg:py-28">
+        <div className="relative mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:py-16">
           <div className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
             <div>
-              <p className="text-eyebrow">{t("home.eyebrow")}</p>
+              <p className="text-eyebrow flex items-center gap-3"><span aria-hidden="true" className="h-px w-8 bg-accent" />{t("home.eyebrow")}</p>
               <h1 className="text-display mt-4 max-w-3xl">{t("home.title")}</h1>
               <p className="text-lead mt-5 max-w-2xl">{t("home.lead")}</p>
 

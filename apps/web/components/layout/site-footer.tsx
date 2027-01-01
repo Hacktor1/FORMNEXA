@@ -1,18 +1,12 @@
 import Link from "next/link";
-import { Badge } from "../ui/badge";
 import { getT, type MessageKey } from "../../lib/i18n/dictionaries";
 import { localizedPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
 
-const productLinks: Array<{ labelKey: MessageKey }> = [
-  { labelKey: "nav.home" },
-  { labelKey: "nav.explore" },
-];
-
-const preparedItems: Array<{ labelKey: MessageKey }> = [
-  { labelKey: "nav.collections" },
-  { labelKey: "nav.creatorStudio" },
-  { labelKey: "nav.aiAssistant" },
+const productLinks: Array<{ labelKey: MessageKey; path: string }> = [
+  { labelKey: "nav.home", path: "/" },
+  { labelKey: "nav.explore", path: "/explore" },
+  { labelKey: "nav.projects", path: "/projects" },
 ];
 
 export function SiteFooter({ locale }: { locale: Locale }) {
@@ -41,7 +35,6 @@ export function SiteFooter({ locale }: { locale: Locale }) {
               <span className="text-sm font-semibold tracking-tight">FORMNEXA</span>
             </div>
             <p className="text-small mt-3 max-w-sm">{t("footer.description")}</p>
-            <p className="text-meta mt-3">{t("footer.phase")}</p>
           </div>
 
           <div>
@@ -50,11 +43,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
               {productLinks.map((link) => (
                 <li key={link.labelKey}>
                   <Link
-                    href={
-                      link.labelKey === "nav.home"
-                        ? localizedPath("/", locale)
-                        : localizedPath("/explore", locale)
-                    }
+                    href={localizedPath(link.path, locale)}
                     className="text-muted transition-colors hover:text-foreground"
                   >
                     {t(link.labelKey)}
@@ -65,16 +54,10 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           </div>
 
           <div>
-            <h2 className="text-eyebrow">{t("footer.prepared")}</h2>
-            <ul className="mt-3 space-y-2 text-sm text-faint">
-              {preparedItems.map((item) => (
-                <li key={item.labelKey} className="flex items-center gap-2">
-                  {t(item.labelKey)}
-                  <Badge tone="neutral" className="px-1.5 py-0.5 text-[10px]">
-                    {t("nav.comingSoon")}
-                  </Badge>
-                </li>
-              ))}
+            <h2 className="text-eyebrow">{t("workspace.title")}</h2>
+            <ul className="mt-3 space-y-2 text-sm text-muted">
+              <li><Link className="hover:text-foreground" href={localizedPath("/workspace", locale)}>{t("nav.workspace")}</Link></li>
+              <li><Link className="hover:text-foreground" href={localizedPath("/account", locale)}>{t("account.menu.accountSettings")}</Link></li>
             </ul>
           </div>
         </div>
