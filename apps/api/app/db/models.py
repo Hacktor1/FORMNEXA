@@ -643,3 +643,10 @@ class ProjectRelease(Base):
     project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
     number = Column(Integer, primary_key=True)
     snapshot = Column(JSON, nullable=False)
+
+
+class CreatorFollow(Base):
+    __tablename__ = "creator_follows"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    author_id = Column(BigInteger, ForeignKey("authors.id", ondelete="CASCADE"), primary_key=True)

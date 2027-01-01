@@ -749,3 +749,13 @@ def fork_release(db: Session, user: User, slug: str, number: int) -> Project | N
     )
     return create_project(db, user, payload, upstream=source.id,
                           lineage=[*(source.lineage or []), attribution])
+
+
+def followed_updates(db: Session, author_ids: list[int]) -> list[ProjectSummary]:
+    if not author_ids:
+        return []
+    statement = _public_project_statement(
+        query=None, creator_slug=None, creator_author_id=None, category_slug=None
+    ).where(Project.creator_author_id.in_(author_ids))
+    rows = db.scalars(statement.order_by(Project.updated_at.desc(), Project.id.desc()).limit(8))
+    return [project_summary(row) for row in rows]

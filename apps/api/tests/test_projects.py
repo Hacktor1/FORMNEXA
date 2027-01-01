@@ -1077,3 +1077,36 @@ def test_uncertain_and_hidden_releases_cannot_be_forked(content_client, content_
         result = c.patch(edit, headers=h, json={"visibility": visibility})
         assert result.json()["releases"] == []
         assert c.post(path.format(4), headers=h).status_code == 404
+
+
+def test_private_follows_exclude_hidden_updates(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Watch", slug="watch",
+                                     creator_slug="watched", visibility="public", status="published")
+    target = "/api/creators/watched/follow"
+    feed = "/api/creators/me/following"
+    assert c.post(target, headers={"X-CSRF-Token": owner["csrf_token"]}).status_code == 409
+    c.cookies.clear()
+    assert c.get(feed).status_code == 401
+    assert c.get(target).status_code == 401
+    member = create_verified_content(c, content_fake_email, name="Follower")
+    h = {"X-CSRF-Token": member["csrf_token"]}
+    assert c.post(target).status_code == 403
+    for _ in range(2):
+        assert c.post(target, headers=h).json() == {"following": True}
+    assert c.get(target).json()["following"]
+    result = c.get(feed).json()
+    assert len(result["creators"]) == 1
+    assert [x["slug"] for x in result["projects"]] == ["watch"]
+    assert "followers" not in c.get("/api/creators/watched").json()
+    c.cookies.clear()
+    owner = login_as(c, owner)
+    assert c.get(feed).json()["creators"] == []
+    assert c.patch("/api/projects/me/watch", json={"visibility": "unlisted"},
+                   headers={"X-CSRF-Token": owner["csrf_token"]}).is_success
+    c.cookies.clear()
+    member = login_as(c, member)
+    assert c.get(feed).json()["projects"] == []
+    assert c.delete(target).status_code == 403
+    assert c.delete(target, headers={"X-CSRF-Token": member["csrf_token"]}).json() == {"following": False}
+    assert c.get(feed).json()["creators"] == []

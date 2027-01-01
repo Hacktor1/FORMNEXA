@@ -1,3 +1,4 @@
+import { Following } from "../projects/following";
 import Link from "next/link";
 import { Badge } from "../ui/badge";
 import { ButtonLink } from "../ui/button-link";
@@ -60,6 +61,7 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
         <p className="text-eyebrow">{t("workspace.title")}</p>
+        <Following locale={locale} />
         <EmptyState
           icon={<Icon name="user" className="h-5 w-5" />}
           title={t("workspace.noCreatorTitle")}
@@ -184,6 +186,7 @@ export async function WorkspacePage({ locale }: { locale: Locale }) {
         </dl>
       </section>
 
+      <Following locale={locale} />
       <section
         aria-labelledby="workspace-recent"
         className="mt-8 rounded-2xl border border-border bg-surface p-6 shadow-sm"

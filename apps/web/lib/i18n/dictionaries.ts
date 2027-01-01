@@ -302,6 +302,14 @@ const en = {
   "common.close": "Close",
 
   "creator.title": "Creator profile",
+  "following.start": "Follow creator",
+  "following.stop": "Unfollow",
+  "following.private": "Only you can see who you follow.",
+  "following.error": "Could not load or update your follows.",
+  "following.title": "Following",
+  "following.updates": "Latest public projects",
+  "following.back": "Previous creators",
+  "following.next": "More creators",
   "creator.notFoundTitle": "Creator not found",
   "creator.notFoundDescription":
     "This public creator profile does not exist or has been removed.",
@@ -1097,6 +1105,14 @@ const cs: Messages = {
   "common.close": "Zavřít",
 
   "creator.title": "Profil tvůrce",
+  "following.start": "Sledovat autora",
+  "following.stop": "Přestat sledovat",
+  "following.private": "Koho sleduješ, vidíš jen ty.",
+  "following.error": "Sledování se nepodařilo načíst nebo změnit.",
+  "following.title": "Sledovaní autoři",
+  "following.updates": "Nejnovější veřejné projekty",
+  "following.back": "Předchozí autoři",
+  "following.next": "Další autoři",
   "creator.notFoundTitle": "Tvůrce nenalezen",
   "creator.notFoundDescription":
     "Tento veřejný profil tvůrce neexistuje nebo byl odstraněn.",

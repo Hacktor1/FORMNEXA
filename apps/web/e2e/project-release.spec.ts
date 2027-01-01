@@ -15,7 +15,13 @@ test("an older release forks into a private Czech draft with locked attribution"
   const login = await page.request.post("/api/auth/login", { data, maxRedirects: 0 });
   expect(login.status()).toBe(200);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/cs/projects/browser-frame");
+  await page.goto("/cs/creator/browser-maker");
+  await page.getByRole("button", { name: "Sledovat autora" }).click();
+  await expect(page.getByRole("button", { name: "Přestat sledovat" })).toBeVisible();
+  await page.goto("/cs/workspace");
+  const feed = page.getByRole("region", { name: "Sledovaní autoři" });
+  await feed.getByRole("link", { name: /Second frame/ }).click();
+  await page.waitForURL("**/cs/projects/browser-frame");
   await page.locator("#v1 summary").first().press("Enter");
   await page.getByRole("button", { name: "Odvodit tuto verzi" }).click();
   await page.waitForURL("**/cs/workspace/projects/*/edit");

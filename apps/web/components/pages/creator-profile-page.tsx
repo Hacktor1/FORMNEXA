@@ -1,3 +1,4 @@
+import { FollowButton } from "../projects/following";
 import { notFound } from "next/navigation";
 import { ApiError } from "../../lib/api";
 import { CreatorProfile } from "../creator/creator-profile";
@@ -63,6 +64,7 @@ export async function CreatorProfilePage({
         <p className="text-small text-muted">{t("creator.title")}</p>
       </div>
       <CreatorProfile locale={locale} creator={creator} editable={isOwner} />
+      {session && !isOwner && <FollowButton key={slug} slug={slug} locale={locale} />}
 
       <section
         aria-labelledby="creator-portfolio"
