@@ -56,3 +56,21 @@ test.describe("public model workflow", () => {
     ).toHaveCount(0);
   });
 });
+
+test("home search retains the search term and category when switching to Czech", async ({ page }) => {
+  await page.goto("/");
+  const search = page.locator("input[name=q]").first();
+  await search.fill("robot");
+  await search.press("Enter");
+  await page.waitForURL("**/explore?**");
+  await page.locator('a[href*="category="]:visible').first().click();
+  await page.waitForURL("**/*category=*");
+  const before = new URL(page.url()).searchParams;
+  expect(before.get("category")).toBeTruthy();
+  expect(before.get("q")).toBe("robot");
+  await page.locator('header a[href^="/cs/explore"]:visible').first().click();
+  await page.waitForURL("**/cs/explore?**");
+  const after = new URL(page.url()).searchParams;
+  expect(after.get("category")).toBe(before.get("category"));
+  expect(after.get("q")).toBe("robot");
+});
