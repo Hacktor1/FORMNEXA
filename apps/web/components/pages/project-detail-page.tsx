@@ -1,3 +1,4 @@
+import { GuideView } from "../projects/build-guide";
 import { Board } from "../projects/hardware";
 import { Collections } from "../projects/collections";
 import { Discussion } from "../projects/discussion";
@@ -222,6 +223,7 @@ export async function ProjectDetailPage({
         <LicenseTerms license={project.license} locale={locale} />
         {project.status === "published" && project.visibility === "public" && <Collections locale={locale} item={{ kind: "project", slug: project.slug }} />}
         <Board data={project.hardware} locale={locale} />
+        <GuideView guide={project.guide} hardware={project.hardware} locale={locale} version={project.releases?.[0]?.number} />
         <ProjectReleases project={project} locale={locale} signedIn={Boolean(session)} />
 
         <div id="description" className="scroll-mt-24 mt-8 border-t border-border pt-6">

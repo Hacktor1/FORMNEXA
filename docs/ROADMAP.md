@@ -33,15 +33,18 @@ Stage 2 includes immutable project releases, licensed forks, creator follows, pr
 - ✅ **1.9C and 1.10** — quarantine and scan recovery, account menu and settings, credential changes and session revocation. Audit follow-ups include private reports (0010), archive limits and restore tooling. Migration 0011 corrects CC permission metadata without reassignment.
 
 
+Structured guides now snapshot ordered steps, tools, duration, skill level, safety notes, references and optional board revision per release. Checkmarks last for the page session. Firmware target revisions are author declarations, not verified compatibility.
+
 **What is not implemented**
 
 - Automated model conversion and thumbnail generation, signed object storage and model versions.
-- Shared component catalog, structured build guides and production specifications.
+- Cross-project component search, step media and production specifications.
+
 - Learn and advanced multi-creator collaboration.
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
-**Current position** — Stage 3 manual electronics records. Production release review is separate.
+**Current position** — Stage 3 electronics and versioned build guides. Production release review is separate.
 
 ---
 

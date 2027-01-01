@@ -143,9 +143,12 @@ export type ProjectSummary = {
 };
 
 export type Placement = { description?: string; specs?: string; substitute?: string; datasheet?: string; lifecycle?: "unknown"|"active"|"nrnd"|"obsolete"; references: string; part: string; quantity: number; manufacturer: string; dnp: boolean };
-export type Hardware = { revision: string; pcb: string; firmware: string; target: string; documentation: string; parts: Placement[] };
+export type BuildStep = {title:string; text:string; tools:string; safety:string; references:string; minutes:number};
+export type Guide = {level:"beginner"|"intermediate"|"advanced"; revision:string; steps:BuildStep[]};
+export type Hardware = { firmware_revision?: string; revision: string; pcb: string; firmware: string; target: string; documentation: string; parts: Placement[] };
 export type ProjectRelease = {
   hardware?: Hardware | null;
+  guide?: Guide | null;
   deprecated?: boolean;
   note?: string;
   restored_from?: number | null;
@@ -162,6 +165,7 @@ export type ProjectRelease = {
 
 export type ProjectDetail = ProjectSummary & {
   hardware?: Hardware | null;
+  guide?: Guide | null;
   releases?: ProjectRelease[];
   lineage?: (Pick<ProjectRelease, "number" | "title" | "creator" | "license"> & { slug: string })[];
   description: string | null;

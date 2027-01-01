@@ -1,4 +1,5 @@
 "use client";
+import { GuideView } from "./build-guide";
 import { Board } from "./hardware";
 
 import { CompareReleases } from "./compare-releases";
@@ -82,6 +83,7 @@ export function ProjectReleases({ project, locale, signedIn, manage = false }: {
             {entry.note && <p className="whitespace-pre-line rounded-md bg-surface-2 p-3">{entry.note}</p>}
             {entry.summary && <p>{entry.summary}</p>}
             <Board data={entry.hardware} locale={locale} />
+            <GuideView guide={entry.guide} hardware={entry.hardware} locale={locale} version={entry.number} />
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
             {entry.files.length > 0 && (
               <details>

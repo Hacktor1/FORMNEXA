@@ -150,7 +150,8 @@ def restore(slug: str, number: int, expected: int, db: Session = Depends(get_db)
         raise conflict
     assets = {a.id: a for a in project.assets}
     active = {a.id for a in assets.values() if not a.archived}
-    if (latest.snapshot.get("hardware") != project.hardware
+    if (latest.snapshot.get("guide") != project.guide
+            or latest.snapshot.get("hardware") != project.hardware
             or active != {item.get("asset_id") for item in latest.snapshot["files"]}
             or any(latest.snapshot[key] != getattr(project, key)
                    for key in ("title", "summary", "description"))):
@@ -163,13 +164,15 @@ def restore(slug: str, number: int, expected: int, db: Session = Depends(get_db)
         with verified_file(asset):
             pass
         selected.add(asset.id)
-    if (selected == active and data.get("hardware") == project.hardware and all(data[key] == getattr(project, key)
+    if (selected == active and data.get("guide") == project.guide
+            and data.get("hardware") == project.hardware and all(data[key] == getattr(project, key)
                                     for key in ("title", "summary", "description"))):
         raise conflict
     if any(a.scan_state != "clean" or a.storage_root != "approved" for a in assets.values()):
         raise conflict
     for asset in assets.values():
         asset.archived = asset.id not in selected
+    project.guide = data.get("guide")
     project.hardware = data.get("hardware")
     project.title, project.summary, project.description = data["title"], data["summary"], data["description"]
     project.updated_at = utcnow()

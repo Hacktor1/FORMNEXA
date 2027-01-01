@@ -195,6 +195,7 @@ class Hardware(BaseModel):
     revision: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f]+$")
     pcb: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f]*$")
     firmware: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f]*$")
+    firmware_revision: str = Field(default="", max_length=64, pattern=r"^[^\x00-\x1f]*$")
     target: str = Field(default="", max_length=100, pattern=r"^[^\x00-\x1f]*$")
     documentation: str = Field(default="", max_length=6000, pattern=r"^[^\x00]*$")
     parts: list[Component] = Field(default_factory=list, max_length=100)
@@ -218,7 +219,25 @@ class Hardware(BaseModel):
         return self
 
 
+class BuildStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=100, pattern=r"^[^\x00-\x1f]+$")
+    text: str = Field(min_length=1, max_length=1800, pattern=r"^[^\x00]+$")
+    tools: str = Field(default="", max_length=240, pattern=r"^[^\x00]*$")
+    safety: str = Field(default="", max_length=600, pattern=r"^[^\x00]*$")
+    references: str = Field(default="", max_length=240, pattern=r"^[^\x00]*$")
+    minutes: int = Field(ge=1, le=1440)
+
+
+class Guide(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    level: Literal["beginner", "intermediate", "advanced"]
+    revision: str = Field(default="", max_length=64, pattern=r"^[^\x00-\x1f]*$")
+    steps: list[BuildStep] = Field(min_length=1, max_length=40)
+
+
 class ProjectUpdateRequest(BaseModel):
+    guide: Guide | None = None
     hardware: Hardware | None = None
     model_config = ConfigDict(extra="forbid")
 
@@ -308,6 +327,7 @@ class ReleaseFile(BaseModel):
 
 
 class Release(BaseModel):
+    guide: Guide | None = None
     hardware: Hardware | None = None
     deprecated: bool = False
     note: str = ""
@@ -324,6 +344,7 @@ class Release(BaseModel):
 
 
 class ProjectDetail(ProjectSummary):
+    guide: Guide | None = None
     hardware: Hardware | None = None
     lineage: list[Attribution] = Field(default_factory=list)
     releases: list[Release] = Field(default_factory=list)

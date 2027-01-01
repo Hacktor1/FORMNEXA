@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 
 test("an older release forks into a private Czech draft with locked attribution", async ({ page, baseURL }) => {
+  test.setTimeout(75000);
+  page.setDefaultTimeout(10000);
   test.skip(!process.env.CI && !process.env.E2E_FORK_FIXTURE, "Requires the disposable browser fixture");
   if (!baseURL || new URL(baseURL).hostname !== "127.0.0.1" || !process.env.RUNNER_TEMP) {
     throw new Error("Only the isolated loopback browser app can use the fixture");
@@ -145,7 +147,7 @@ test("an older release forks into a private Czech draft with locked attribution"
     await expect(page.getByText(attachment.name+" · ",{exact:false}).first()).toBeVisible();
   }
   await page.getByText("Electronics and BOM", { exact: true }).click();
-  await page.getByLabel("Board revision").fill("Board-A");
+  await page.getByLabel("Board revision",{exact:true}).fill("Board-A");
   await page.getByLabel("Firmware", { exact: true }).fill("lamp-v1");
   await page.getByRole("button", {name:"Save electronics"}).click();
   await expect(page.getByText(/Check revision and firmware target/)).toBeVisible();
@@ -180,13 +182,31 @@ test("an older release forks into a private Czech draft with locked attribution"
   await saveBoard.click();
   await expect(page.locator("#v5")).toBeVisible();
   await expect(page.getByText("Změny uloženy", {exact:true})).toBeVisible();
+  await page.getByLabel("Revize pro firmware").fill("Board-B");
   await page.getByLabel("Revize desky").fill("Board-B");
   await applyCsv("fusion",["Designators","Part Number","Count","Not fitted"]);
   await expect(page.getByLabel("Označení dílu",{exact:true})).toHaveValue("LED-xZ");
   await saveBoard.click();
   await expect(page.locator("#v6")).toBeVisible();
+  for(const [version,board] of [[7,"Board-B"],[8,"Board-A"]] as const){
+    await page.getByText("Návod k sestavení",{exact:true}).first().click();
+    await page.getByLabel("Revize pro návod").fill(board);
+    await page.getByLabel("Název kroku").fill("LED · "+board);
+    await page.getByRole("textbox",{name:"Postup",exact:true}).fill("Zkontrolujte LED");
+    await page.getByRole("button",{name:"Uložit návod"}).click();
+    await expect(page.locator("#v"+version)).toBeVisible();
+  }
   for(const prefix of ["", "/cs"]){
     await page.goto(prefix+"/projects/"+slug);
+    for(const version of [7,8]){
+      const guide=page.locator("#v"+version);
+      await guide.locator("summary").first().click();
+      await expect(guide).toContainText((prefix?"Návod k sestavení":"Build guide")+" · v"+version);
+      const step=guide.getByRole("checkbox",{name:version===7?/LED · Board-B/:/LED · Board-A/});
+      await step.check();
+      await expect(step).toBeChecked();
+      await expect(guide.getByText(prefix?/Revize návodu/:/Guide revision/)).toHaveCount(version===7?0:1);
+    }
     const old=page.locator("#v5");
     await old.locator("summary").first().click();
     for(const label of [prefix?"Kusovník":"Bill of materials",prefix?"Neosazovat":"Do not populate","Board-A","Kontrola LED · note 1","r1, R2","LED-xY","Lamp.kicad_pcb","lamp-v1"]){

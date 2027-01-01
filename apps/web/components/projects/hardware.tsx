@@ -36,6 +36,7 @@ export function Board({
         </p>
       )}
       {data.firmware && <p>Firmware · {data.firmware}</p>}
+      {(data.firmware || data.firmware_revision) && <p>{cs ? "Revize pro firmware" : "Firmware board revision"} · {data.firmware_revision || (cs ? "neuvedena" : "unspecified")} {data.firmware_revision !== data.revision && <strong className="text-warning">{cs ? "Ověřte kompatibilitu." : "Check compatibility."}</strong>}</p>}
       {data.parts.length > 0 && (
         <>
           <h4 className="my-3 font-medium text-muted">
@@ -196,6 +197,7 @@ function BoardFields({
             revision: value("revision"),
             pcb: value("pcb"),
             target: value("target"),
+            firmware_revision: value("firmware_revision"),
             firmware: value("firmware"),
             documentation: value("documentation"),
             parts,
@@ -210,6 +212,7 @@ function BoardFields({
                 ["pcb", "PCB", 160],
                 ["target", cs ? "Cílová platforma" : "Target", 100],
                 ["firmware", "Firmware", 160],
+                ["firmware_revision", cs ? "Revize pro firmware" : "Firmware board revision", 64],
               ] as const
             ).map(([name, label, max]) => (
               <label key={name}>

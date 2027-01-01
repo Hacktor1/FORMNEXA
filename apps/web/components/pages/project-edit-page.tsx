@@ -1,3 +1,4 @@
+import { GuideEditor } from "../projects/build-guide";
 import { BoardEditor } from "../projects/hardware";
 import { ProjectReleases } from "../projects/project-releases";
 import { notFound, redirect } from "next/navigation";
@@ -59,6 +60,7 @@ export async function ProjectEditPage({
       <ProjectReleases project={project} locale={locale} signedIn manage />
       <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
       <BoardEditor project={project} locale={locale} />
+      <GuideEditor key={JSON.stringify(project.guide)} project={project} locale={locale} />
       <ProjectForm locale={locale} project={project} />
       {release && <ImportFiles locale={locale} source={release} slug={slug} assets={assets} />}
       <ProjectAssetManager

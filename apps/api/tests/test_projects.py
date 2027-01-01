@@ -116,7 +116,7 @@ def test_create_project_defaults_to_private_draft_and_returns_public_shape(
     )
     assert response.status_code == 201, response.text
     body = response.json()
-    assert set(body) == PROJECT_KEYS | {"lineage", "releases", "hardware"}
+    assert set(body) == PROJECT_KEYS | {"lineage", "releases", "hardware", "guide"}
     assert body["hardware"] is None
     assert body["slug"] == "line-follower"
     assert body["title"] == "Line Follower"
@@ -1330,3 +1330,28 @@ def test_hardware_bom_version_binding(content_client, content_fake_email):
     other = create_verified_content(c, content_fake_email)
     assert c.patch(edit, headers={"X-CSRF-Token": other["csrf_token"]},
                    json={"hardware": None}).status_code == 404
+
+
+def test_optional_versioned_build_guide(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Tray", slug="tray",
+                                     creator_slug="maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/tray"
+    step = dict(title="Fit", text="Check the lid", tools="Ruler", minutes=2, safety="Round edges")
+    guide = dict(level="beginner", steps=[step])
+    for steps in ([], [dict(step, minutes=0)], [dict(step, text=" ")], [step]*41):
+        assert c.patch(edit, headers=h, json={"guide": dict(guide, steps=steps)}).status_code == 422
+    assert c.patch(edit, json={"guide": guide}).status_code == 403
+    for title in ("Fit", "Measure"):
+        step["title"] = title
+        c.patch(edit, headers=h, json={"guide": guide}).raise_for_status()
+    rows = c.get("/api/projects/tray").json()["releases"]
+    assert not rows[2]["guide"] and not rows[0]["hardware"]
+    assert [r["guide"]["steps"][0]["title"] for r in rows[:2]] == ["Measure", "Fit"]
+    c.post(edit + "/releases/2/restore?expected=3", headers=h).raise_for_status()
+    assert c.get("/api/projects/tray").json()["guide"] == rows[1]["guide"]
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email)
+    assert c.patch(edit, headers={"X-CSRF-Token": other["csrf_token"]},
+                   json={"guide": None}).status_code == 404
