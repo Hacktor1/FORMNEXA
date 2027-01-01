@@ -332,7 +332,7 @@ def _validate_glb(data: bytes) -> str:
         _fail("GLB JSON chunk is not an object.")
         return "glb"  # unreachable
     asset = document.get("asset")
-    if not isinstance(asset, dict) or asset.get("version") != "2":
+    if not isinstance(asset, dict) or asset.get("version") not in ("2", "2.0"):
         _fail("GLB asset version is not 2.")
         return "glb"  # unreachable
     return "glb"
@@ -687,7 +687,7 @@ def _validate_glb_stream(stream, size: int) -> str:
                 if not isinstance(document, dict):
                     _fail("GLB JSON chunk is not an object.")
                 asset = document.get("asset")
-                if not isinstance(asset, dict) or asset.get("version") != "2":
+                if not isinstance(asset, dict) or asset.get("version") not in ("2", "2.0"):
                     _fail("GLB asset version is not 2.")
                 saw_json = True
         elif chunk_type == b"BIN\0":

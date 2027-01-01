@@ -73,9 +73,9 @@ def _chunk(chunk_type: bytes, data: bytes, padding: bytes = b"\0") -> bytes:
     return struct.pack("<I4s", len(padded), chunk_type) + padded
 
 
-def _glb() -> bytes:
+def _glb(version: str = "2") -> bytes:
     payload = json.dumps(
-        {"asset": {"version": "2"}, "scenes": [{"nodes": []}], "nodes": []}
+        {"asset": {"version": version}, "scenes": [{"nodes": []}], "nodes": []}
     ).encode()
     json_chunk = _chunk(b"JSON", payload, b" ")
     bin_chunk = _chunk(b"BIN\0", b"\0" * 8)
@@ -1320,3 +1320,19 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         assert version == "0009_scan_quarantine"
     finally:
         connection.close()
+
+@pytest.mark.parametrize("version", ["2", "2.0", "1.0", "2.1"])
+def test_glb_asset_version_in_memory_and_stream(version: str):
+    from app.services.asset_validation import (
+        AssetValidationError, validate_asset_stream, validate_model_file,
+    )
+
+    data = _glb(version)
+    if version in ("2", "2.0"):
+        assert validate_model_file("mesh.glb", data).format == "glb"
+        assert validate_asset_stream("mesh.glb", io.BytesIO(data)).format == "glb"
+    else:
+        with pytest.raises(AssetValidationError):
+            validate_model_file("mesh.glb", data)
+        with pytest.raises(AssetValidationError):
+            validate_asset_stream("mesh.glb", io.BytesIO(data))
