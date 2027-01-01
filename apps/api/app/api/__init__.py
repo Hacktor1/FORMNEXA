@@ -9,6 +9,7 @@ from app.api.collections import router as collections_router
 from app.api.release_files import router as release_files_router
 from app.api.discussion import router as discussion_router
 from app.api.inbox import router as inbox_router
+from app.api.privacy import router as privacy_router
 from app.api.reports import router as reports_router
 from app.api.workspace import router as workspace_router
 
@@ -21,6 +22,7 @@ api_router.include_router(assets_router, tags=["assets"])
 api_router.include_router(reports_router)
 api_router.include_router(discussion_router)
 api_router.include_router(inbox_router)
+api_router.include_router(privacy_router)
 api_router.include_router(release_files_router)
 api_router.include_router(collections_router)
 

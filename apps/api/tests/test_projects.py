@@ -1240,3 +1240,31 @@ def test_contribution_filters_and_moderation(content_client, content_fake_email)
     assert c.get(url + "?kind=other").status_code == 422
     assert c.delete(f"{url}/{root}", headers=h).is_success
     assert not c.get(url + "?kind=translation").json()["threads"]
+
+
+def test_personal_export_and_scoped_clear(content_client, content_fake_email):
+    c = content_client
+    url = "/api/privacy/export"
+    clear = "/api/privacy/clear-activity"
+    owner, _ = _account_with_project(c, content_fake_email, title="Watch", slug="watch",
+                                     creator_slug="watched", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    auth = {"password": owner["password"]}
+    assert c.post(url, json=auth).status_code == 403
+    assert c.post(clear, headers=h, json={"password": "wrong"}).status_code == 403
+    response = c.post(url, headers=h, json=auth)
+    assert "no-store" in response.headers["cache-control"]
+    assert response.json()["projects"][0]["slug"] == "watch"
+    assert not any(x in response.text for x in ("password", "token", "google_sub", "argon2"))
+    c.cookies.clear()
+    assert c.post(clear, json=auth).status_code == 401
+    member = create_verified_content(c, content_fake_email)
+    h = {"X-CSRF-Token": member["csrf_token"]}
+    auth = {"password": member["password"]}
+    c.post("/api/creators/watched/follow", headers=h).raise_for_status()
+    data = c.post(url, headers=h, json=auth).json()
+    assert data["following"] == ["watched"] and data["projects"] == []
+    assert c.post(clear, headers=h, json={**auth, "user_id": 1}).status_code == 422
+    assert c.post(clear, headers=h, json=auth).status_code == 204
+    assert not c.post(url, headers=h, json=auth).json()["following"]
+    assert c.get("/api/projects/watch").is_success

@@ -1,3 +1,4 @@
+import { PersonalData } from "./personal-data";
 import { redirect } from "next/navigation";
 import { Badge } from "../ui/badge";
 import { ButtonLink } from "../ui/button-link";
@@ -172,6 +173,7 @@ export async function AccountPage({ locale }: AccountPageProps) {
               <SignOutButton locale={locale} />
             </div>
           </section>
+          <PersonalData locale={locale} />
         </aside>
       </div>
     </div>

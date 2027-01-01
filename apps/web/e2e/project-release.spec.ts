@@ -22,6 +22,16 @@ test("an older release forks into a private Czech draft with locked attribution"
   const login = await page.request.post("/api/auth/login", { data, maxRedirects: 0 });
   expect(login.status()).toBe(200);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cs/account");
+  await page.getByText("Osobní údaje", { exact: true }).click();
+  await page.getByLabel("Aktuální heslo k účtu").fill(data.password);
+  const exported = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Stáhnout JSON" }).click();
+  const file = await exported;
+  const metadata = JSON.parse(await readFile(await file.path(), "utf8"));
+  expect(metadata.email === data.email).toBe(true);
+  expect(Object.keys(metadata)).not.toContain("password_hash");
+  await file.delete();
   await page.goto("/cs/models/smart-lock");
   await page.getByText("Uložit do sbírky", { exact: true }).click();
   await page.getByLabel("Nová soukromá sbírka").fill("Dílna");
