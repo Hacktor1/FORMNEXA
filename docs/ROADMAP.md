@@ -182,6 +182,8 @@ Saving changes on a published public project creates an immutable release when f
 
 The CSV preview supports single-line UTF-8 records with comma or semicolon delimiters, quoted values and up to 100 component rows (256 KiB). Map reference, part, quantity and DNP columns explicitly, optionally map manufacturer, review and replace form rows. Save separately after checking the board revision. The original CSV stays local. Example KiCad and Fusion headers are in apps/web/e2e/fixtures.
 
+Each current or historical hardware record has a searchable component catalog. Matching manufacturer and part numbers share lifecycle, description, specification, proposed substitute and optional HTTPS datasheet. Fitted and DNP totals are separate. Values are creator-supplied and no supplier or datasheet service is queried automatically.
+
 ### 3.1 Project assets for the ecosystem
 
 - PCB assets: schematic, layout, Gerbers/ODB++, BOM data, board 3D/mechanical data where available.

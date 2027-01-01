@@ -142,7 +142,7 @@ export type ProjectSummary = {
   updated_at: string | null;
 };
 
-export type Placement = { references: string; part: string; quantity: number; manufacturer: string; dnp: boolean };
+export type Placement = { description?: string; specs?: string; substitute?: string; datasheet?: string; lifecycle?: "unknown"|"active"|"nrnd"|"obsolete"; references: string; part: string; quantity: number; manufacturer: string; dnp: boolean };
 export type Hardware = { revision: string; pcb: string; firmware: string; target: string; documentation: string; parts: Placement[] };
 export type ProjectRelease = {
   hardware?: Hardware | null;

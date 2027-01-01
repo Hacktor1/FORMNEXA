@@ -1,4 +1,5 @@
 "use client";
+import { ComponentCatalog, CatalogFields } from "./component-catalog";
 import { BomImport } from "./bom-import";
 
 import { useState } from "react";
@@ -66,6 +67,7 @@ export function Board({
               </li>
             ))}
           </ul>
+          <ComponentCatalog parts={data.parts} cs={cs} />
         </>
       )}
       {data.documentation && (
@@ -126,8 +128,8 @@ function BoardFields({
   const published =
     project.status === "published" && project.visibility === "public";
   const invalid = cs
-    ? "Zkontrolujte revizi a cílovou platformu firmwaru. Každá pozice musí být jedinečná a počet pozic musí odpovídat množství."
-    : "Check revision and firmware target. Each reference must be unique and the reference count must match the quantity.";
+    ? "Zkontrolujte revizi a cílovou platformu firmwaru. Každá pozice musí být jedinečná a počet pozic musí odpovídat množství. U stejného dílu použijte shodné údaje a odkazy HTTPS bez přihlašovacích údajů."
+    : "Check revision and firmware target. Each reference must be unique and the reference count must match the quantity. Use consistent part details and HTTPS links without credentials.";
   async function save(hardware: Hardware | null) {
     if (busy) return;
     if (
@@ -183,6 +185,12 @@ function BoardFields({
             quantity: Number(value("qty" + i)),
             manufacturer: value("maker" + i),
             dnp: form.has("dnp" + i),
+            description: value("description" + i),
+            specs: value("specs" + i),
+            substitute: value("substitute" + i),
+            datasheet: value("datasheet" + i),
+            lifecycle: value("lifecycle" + i) as
+              "unknown" | "active" | "nrnd" | "obsolete",
           }));
           void save({
             revision: value("revision"),
@@ -293,6 +301,7 @@ function BoardFields({
                     maxLength={100}
                   />
                 </label>
+                <CatalogFields row={row} i={i} cs={cs} />
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"

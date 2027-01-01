@@ -173,6 +173,21 @@ class Component(BaseModel):
     manufacturer: str = Field(default="", max_length=100, pattern=r"^[^\x00-\x1f]*$")
     quantity: int = Field(ge=1, le=10000)
     dnp: bool = False
+    description: str = Field(default="", max_length=300, pattern=r"^[^\x00-\x1f]*$")
+    specs: str = Field(default="", max_length=300, pattern=r"^[^\x00-\x1f]*$")
+    substitute: str = Field(default="", max_length=100, pattern=r"^[^\x00-\x1f]*$")
+    lifecycle: Literal["unknown", "active", "nrnd", "obsolete"] = "unknown"
+    datasheet: str = Field(default="", max_length=500)
+
+    @field_validator("datasheet")
+    @classmethod
+    def safe_datasheet(cls, value):
+        if value:
+            parsed = HttpUrl(value)
+            if (parsed.scheme != "https" or parsed.username or parsed.password
+                    or not value.startswith("https://") or any(c.isspace() for c in value)):
+                raise ValueError("Use a public HTTPS link without credentials")
+        return value
 
 
 class Hardware(BaseModel):
@@ -187,7 +202,12 @@ class Hardware(BaseModel):
     @model_validator(mode="after")
     def validate_parts(self):
         seen = set()
+        catalog = {}
         for part in self.parts:
+            key = (part.manufacturer.casefold(), part.part.casefold())
+            record = part.model_dump(exclude={"references", "quantity", "dnp", "part", "manufacturer"})
+            if catalog.setdefault(key, record) != record:
+                raise ValueError("Conflicting catalog records")
             refs = [ref.strip().upper() for ref in part.references.split(",")]
             if len(refs) != part.quantity or len(set(refs)) != len(refs) or seen.intersection(refs):
                 raise ValueError("List each placement once and match quantity")

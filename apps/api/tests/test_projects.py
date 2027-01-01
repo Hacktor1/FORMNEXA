@@ -1304,11 +1304,17 @@ def test_hardware_bom_version_binding(content_client, content_fake_email):
                     dict(board, target=""), dict(board, storage_key="x"), dict(board, revision=" ")):
         assert c.patch(edit, headers=h, json={"hardware": invalid}).status_code == 422
     assert c.patch(edit, json={"hardware": board}).status_code == 403
+    for unsafe in ("javascript:alert(1)", "http://example.org", "https://name@example.org/data"):
+        assert c.patch(edit, headers=h, json={"hardware": dict(board, parts=[dict(part, datasheet=unsafe)])}).status_code == 422
+    conflicting = dict(part, references="C1", quantity=1, lifecycle="obsolete")
+    assert c.patch(edit, headers=h, json={"hardware": dict(board, parts=[part, conflicting])}).status_code == 422
     for revision in ("A", "B", "B"):
+        part["lifecycle"] = "active" if revision == "A" else "obsolete"
         c.patch(edit, headers=h, json={"hardware": dict(board, revision=revision)}).raise_for_status()
     releases = c.get("/api/projects/lamp").json()["releases"]
     assert len(releases) == 3 and releases[2]["hardware"] is None
     assert [r["hardware"]["revision"] for r in releases[:2]] == ["B", "A"]
+    assert [r["hardware"]["parts"][0]["lifecycle"] for r in releases[:2]] == ["obsolete", "active"]
     assert releases[1]["hardware"]["parts"][0]["references"] == "r1, R2"
     assert releases[1]["hardware"]["parts"][0]["dnp"] is True
     restore = edit + "/releases/2/restore?expected="

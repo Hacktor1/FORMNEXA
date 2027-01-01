@@ -161,6 +161,9 @@ test("an older release forks into a private Czech draft with locked attribution"
     await page.getByRole("button",{name:"Nahradit řádky ve formuláři"}).click();
   };
   await applyCsv("kicad",["Reference","Value","Qty","DNP","Manufacturer"]);
+  await page.getByText("Katalogové údaje",{exact:true}).click();
+  await page.getByLabel("Parametry",{exact:true}).fill("Warm white · 3 V");
+  await page.getByLabel("Životní cyklus").selectOption("active");
   await expect(page.getByLabel("Počet kusů",{exact:true})).toHaveValue("2");
   await saveBoard.click();
   await expect(page.locator("#v5")).toBeVisible();
@@ -178,6 +181,10 @@ test("an older release forks into a private Czech draft with locked attribution"
       await expect(old).toContainText(label);
     }
     await expect(old).not.toContainText("LED-xZ");
+    await old.getByText(prefix ? /Katalog součástek/ : /Component catalog/).click();
+    await old.getByRole("searchbox").fill("Demo, Lab");
+    await expect(old.getByRole("article")).toContainText("Warm white · 3 V");
+    await expect(old.getByRole("article")).toContainText("DNP 2");
     const current=page.locator("#v6");
     await current.locator("summary").first().click();
     await expect(current).toContainText("Board-B");
