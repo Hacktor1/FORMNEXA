@@ -49,7 +49,7 @@ export function ProjectAssetGrid({
                 </p>
               </div>
               <Badge tone="neutral">
-                {asset.asset_type === "pcb" ? "PCB" : asset.asset_type === "firmware" ? "Firmware" : asset.asset_type === "image"
+                {asset.asset_type === "pcb" ? asset.format === "kicad_sch" ? (locale==="cs" ? "Schéma" : "Schematic") : asset.format === "kicad_mod" ? (locale==="cs" ? "Pouzdro" : "Footprint") : "PCB" : asset.asset_type === "firmware" ? "Firmware" : asset.asset_type === "image"
                   ? t("projectAssets.image")
                   : t("projectAssets.model")}
               </Badge>

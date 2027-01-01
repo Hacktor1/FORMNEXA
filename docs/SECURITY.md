@@ -425,8 +425,8 @@ Review content before a decision. Reports alone do not change publication.
 
 ### Board and firmware files
 
-Project attachments accept limited KiCad layouts and Intel HEX, up to 8 MiB each.
-Layout checks cover a dated KiCad root, layers, balanced quoting and bounded
+Project attachments accept limited KiCad layouts, schematics, footprints and Intel HEX, up to 8 MiB each.
+Layout checks cover a dated KiCad root, type-specific layers or symbol sections, balanced quoting and bounded
 nesting. Intel HEX checks include line lengths, record types, checksums and EOF.
 These are structural checks. No CAD application, compiler or flasher is invoked.
 Files are inert downloads with attachment disposition, octet-stream type and

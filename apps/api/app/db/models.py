@@ -358,7 +358,7 @@ class ProjectAsset(Base):
             name="ck_project_assets_asset_type_valid",
         ),
         CheckConstraint(
-            "format IN ('stl', '3mf', 'glb', 'jpg', 'png', 'webp', 'kicad_pcb', 'hex')",
+            "format IN ('stl', '3mf', 'glb', 'jpg', 'png', 'webp', 'kicad_pcb', 'hex', 'kicad_sch', 'kicad_mod')",
             name="ck_project_assets_format_valid",
         ),
         Index(

@@ -710,7 +710,7 @@ const en = {
   "projectAssets.count": "{count} assets",
   "projectAssets.fileLabel": "File",
   "projectAssets.accepted":
-    "Accepted: STL, 3MF, GLB, JPEG, PNG or WebP up to 50 MB. KiCad board (.kicad_pcb) and Intel HEX (.hex) up to 8 MiB, download only after scanning.",
+    "Accepted: STL, 3MF, GLB, JPEG, PNG or WebP up to 50 MB. KiCad (.kicad_pcb, .kicad_sch, .kicad_mod) and Intel HEX (.hex) up to 8 MiB, download only after scanning.",
   "projectAssets.displayNameLabel": "Display name",
   "projectAssets.displayNamePlaceholder": "Optional friendly name",
   "projectAssets.descriptionLabel": "Description",
@@ -1584,7 +1584,7 @@ const cs: Messages = {
   "projectAssets.count": "{count} souborů",
   "projectAssets.fileLabel": "Soubor",
   "projectAssets.accepted":
-    "Přijímané formáty: STL, 3MF, GLB, JPEG, PNG nebo WebP do 50 MB. Deska KiCad (.kicad_pcb) a Intel HEX (.hex) do 8 MiB, pouze ke stažení po kontrole.",
+    "Přijímané formáty: STL, 3MF, GLB, JPEG, PNG nebo WebP do 50 MB. KiCad (.kicad_pcb, .kicad_sch, .kicad_mod) a Intel HEX (.hex) do 8 MiB, pouze ke stažení po kontrole.",
   "projectAssets.displayNameLabel": "Název na obrazovce",
   "projectAssets.displayNamePlaceholder": "Volitelný přátelský název",
   "projectAssets.descriptionLabel": "Popis",

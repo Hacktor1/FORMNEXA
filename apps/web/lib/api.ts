@@ -210,7 +210,7 @@ export type WorkspaceResponse = {
 };
 
 export type AssetType = "3d_model" | "image" | "pcb" | "firmware";
-export type AssetFormat = "hex" | "kicad_pcb" | "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
+export type AssetFormat = "hex" | "kicad_sch" | "kicad_mod" | "kicad_pcb" | "stl" | "3mf" | "glb" | "jpg" | "png" | "webp";
 
 export type ProjectAsset = {
   scan_state?: string;

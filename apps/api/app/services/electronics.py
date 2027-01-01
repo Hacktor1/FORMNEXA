@@ -21,15 +21,21 @@ def valid_hex(data: bytes) -> bool:
     return eof and content
 
 
-def valid_board(data: bytes) -> bool:
+def valid_board(data: bytes, fmt: str = "kicad_pcb") -> bool:
     try:
         text = data.decode("utf-8-sig").strip()
     except UnicodeDecodeError:
         return False
-    if not re.match(r"^\(kicad_pcb\s+\(version\s+[0-9]{8}\)", text):
+    headers = {
+        "kicad_pcb": r"^\(kicad_pcb\s+\(version\s+[0-9]{8}\)",
+        "kicad_sch": r"^\(kicad_sch\s+\(version\s+[0-9]{8}\)",
+        "kicad_mod": r'^\(footprint\s+"[^"\r\n]{1,200}"\s+\(version\s+[0-9]{8}\)',
+    }
+    if fmt not in headers or not re.match(headers[fmt], text):
         return False
+    marker = {"kicad_pcb": "(layers", "kicad_sch": "(lib_symbols", "kicad_mod": "(layer"}[fmt]
     depth = 0
-    quoted = escaped = layers = False
+    quoted = escaped = section = False
     for i, char in enumerate(text):
         if ord(char) < 32 and char not in "\t\r\n":
             return False
@@ -40,8 +46,9 @@ def valid_board(data: bytes) -> bool:
         elif char == '"':
             quoted = not quoted
         elif not quoted and char == "(":
-            if depth == 1 and text.startswith("(layers", i) and text[i+7:i+8].isspace():
-                layers = True
+            if depth == 1 and text.startswith(marker, i):
+                end = i + len(marker)
+                section |= end < len(text) and (text[end].isspace() or text[end] == ")")
             depth += 1
             if depth > 128:
                 return False
@@ -49,4 +56,4 @@ def valid_board(data: bytes) -> bool:
             depth -= 1
             if depth <= 0 and i != len(text)-1:
                 return False
-    return depth == 0 and layers and not quoted
+    return depth == 0 and section and not quoted

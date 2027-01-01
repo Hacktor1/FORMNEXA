@@ -133,6 +133,8 @@ test("an older release forks into a private Czech draft with locked attribution"
   const editPath = new URL(page.url()).pathname;
   await page.goto(editPath.replace(/^\/cs\//, "/"));
   const attachments = [
+    {name:"Lamp.kicad_sch",buffer:Buffer.from('(kicad_sch (version 20231120) (generator "fixture") (lib_symbols))')},
+    {name:"Lamp.kicad_mod",buffer:Buffer.from('(footprint "Lamp" (version 20240108) (layer "F.Cu"))')},
     {name:"lamp.hex",buffer:Buffer.from(":0100000000FF\n:00000001FF\n")},
     {name:"Lamp.kicad_pcb",buffer:Buffer.from('(kicad_pcb (version 20240108) (generator "fixture") (layers (0 "F.Cu" signal)))')},
   ];

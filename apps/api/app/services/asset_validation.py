@@ -66,6 +66,8 @@ class AssetDetection:
 
 _EXTENSIONS: dict[str, tuple[str, str, str]] = {
     ".kicad_pcb": ("pcb", "kicad_pcb", "application/octet-stream"),
+    ".kicad_sch": ("pcb", "kicad_sch", "application/octet-stream"),
+    ".kicad_mod": ("pcb", "kicad_mod", "application/octet-stream"),
     ".hex": ("firmware", "hex", "application/octet-stream"),
     ".stl": ("3d_model", "stl", "model/stl"),
     ".3mf": ("3d_model", "3mf", "model/3mf"),
@@ -462,7 +464,7 @@ def _validate_filename(
         if allowed is _EXTENSIONS:
             _fail(
                 "Unsupported file type. Allowed extensions: .stl, .3mf, .glb, "
-                ".jpg, .jpeg, .png, .webp, .kicad_pcb, .hex."
+                ".jpg, .jpeg, .png, .webp, .kicad_pcb, .kicad_sch, .kicad_mod, .hex."
             )
         else:
             _fail("Unsupported model file type. Allowed extensions: .stl, .3mf, .glb.")
@@ -841,8 +843,9 @@ def validate_asset_stream(filename: str, stream) -> AssetDetection:
         if size > 8 * 1024 * 1024 or '"' in name:
             _fail("Invalid electronics filename or size over 8 MiB.")
         stream.seek(0)
-        if not (valid_board if asset_type == "pcb" else valid_hex)(stream.read(size)):
-            _fail("Invalid KiCad board or Intel HEX file.")
+        data = stream.read(size)
+        if not (valid_board(data, expected_format) if asset_type == "pcb" else valid_hex(data)):
+            _fail("Invalid KiCad document or Intel HEX file.")
         return AssetDetection(asset_type, expected_format, mime_type)
     validator = {
         "stl": _validate_stl_stream,

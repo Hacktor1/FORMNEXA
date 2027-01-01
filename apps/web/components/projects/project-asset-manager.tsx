@@ -72,8 +72,8 @@ export function ProjectAssetManager({
       startTransition(() => router.refresh());
     } catch (caught) {
       setError(
-        /\.(?:hex|kicad_pcb)$/i.test(file.name) && caught instanceof ApiError && caught.status===422
-          ? (locale==="cs" ? "Zkontrolujte formát desky KiCad nebo Intel HEX a limit 8 MiB." : "Check KiCad or Intel HEX format and the 8 MiB limit.")
+        /\.(?:hex|kicad_pcb|kicad_sch|kicad_mod)$/i.test(file.name) && caught instanceof ApiError && caught.status===422
+          ? (locale==="cs" ? "Zkontrolujte formát souboru KiCad nebo Intel HEX a limit 8 MiB." : "Check KiCad or Intel HEX format and the 8 MiB limit.")
           : caught instanceof ApiError
           ? caught.message
           : t("projectAssets.uploadError"),
@@ -191,7 +191,7 @@ export function ProjectAssetManager({
               type="file"
               name="file"
               disabled={busy !== null || refreshing}
-              accept=".stl,.3mf,.glb,.jpg,.jpeg,.png,.webp,.hex,.kicad_pcb"
+              accept=".stl,.3mf,.glb,.jpg,.jpeg,.png,.webp,.hex,.kicad_pcb,.kicad_sch,.kicad_mod"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               required
               className="rounded-md border border-border bg-bg px-3 py-2 text-xs text-foreground outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
@@ -283,7 +283,7 @@ export function ProjectAssetManager({
                     </p>
                   </div>
                   <Badge tone="neutral">
-                    {asset.asset_type === "pcb" ? "PCB" : asset.asset_type === "firmware" ? "Firmware" : asset.asset_type === "image"
+                    {asset.asset_type === "pcb" ? asset.format === "kicad_sch" ? (locale==="cs" ? "Schéma" : "Schematic") : asset.format === "kicad_mod" ? (locale==="cs" ? "Pouzdro" : "Footprint") : "PCB" : asset.asset_type === "firmware" ? "Firmware" : asset.asset_type === "image"
                       ? t("projectAssets.image")
                       : t("projectAssets.model")}
                   </Badge>

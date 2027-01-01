@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0023_board_assets"
+        assert version == "0024_kicad"
     finally:
         connection.close()
 
@@ -1575,11 +1575,16 @@ def test_inert_electronics_download(content_client, content_fake_email):
     h = {"X-CSRF-Token": owner["csrf_token"]}
     board = b'(kicad_pcb (version 20240108) (generator "fixture") (layers (0 "F.Cu" signal)))'
     firmware = b":0100000000FF\n:00000001FF\n"
-    for name, raw in (("lamp.hex", board), ("lamp.hex", firmware.replace(b"00FF", b"00FE")),
+    schematic = b'(kicad_sch (version 20231120) (generator "fixture") (lib_symbols))'
+    footprint = b'(footprint "Lamp" (version 20240108) (layer "F.Cu"))'
+    for name, raw in (("lamp.kicad_mod", schematic), ("lamp.kicad_sch", board),
+                      ("lamp.kicad_sch", schematic+b"()"), ("lamp.kicad_mod", footprint[:-1]),
+                      ("lamp.hex", board), ("lamp.hex", firmware.replace(b"00FF", b"00FE")),
                       ("lamp.kicad_pcb", board[:-1]), ("lamp.kicad_pcb", board+b"extra")):
         assert _upload(c, owner, "desk-light", name, raw).status_code == 422
     files = []
-    for name, raw, kind in (("lamp.hex", firmware, "firmware"), ("lamp.kicad_pcb", board, "pcb")):
+    for name, raw, kind in (("lamp.hex", firmware, "firmware"), ("lamp.kicad_pcb", board, "pcb"),
+                            ("lamp.kicad_mod", footprint, "pcb"), ("lamp.kicad_sch", schematic, "pcb")):
         response = _upload(c, owner, "desk-light", name, raw)
         response.raise_for_status()
         asset = response.json()
