@@ -98,9 +98,12 @@ def content_fake_email(monkeypatch):
 
 
 def _clear_content_data() -> None:
+    from app.db.models import RetiredSlug, PendingPurge
     with SessionLocal() as db:
         db.execute(delete(AuthAuditEvent))
         db.execute(delete(ContentReport))
+        db.execute(delete(RetiredSlug))
+        db.execute(delete(PendingPurge))
         db.execute(delete(AuthSession))
         db.execute(delete(AuthToken))
         db.execute(delete(ProjectAsset))
