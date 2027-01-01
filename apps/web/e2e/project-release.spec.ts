@@ -22,6 +22,17 @@ test("an older release forks into a private Czech draft with locked attribution"
   const feed = page.getByRole("region", { name: "Sledovaní autoři" });
   await feed.getByRole("link", { name: /Second frame/ }).click();
   await page.waitForURL("**/cs/projects/browser-frame");
+  const discussion = page.getByRole("region", { name: "Diskuse" });
+  await discussion.locator('select[name="version"]').selectOption("1");
+  await discussion.locator("textarea[name=body]").fill("Jaký materiál?");
+  await discussion.getByRole("button", { name: "Odeslat komentář" }).click();
+  await discussion.getByRole("button", { name: "Odpovědět" }).click();
+  await discussion.locator("textarea[name=body]").fill("Materiál PLA");
+  await discussion.getByRole("button", { name: "Odeslat komentář" }).click();
+  await expect(discussion.getByText("Materiál PLA")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await discussion.getByRole("button", { name: "Skrýt" }).first().click();
+  await expect(discussion.getByText("Začněte diskusi.")).toBeVisible();
   await page.locator("#v1 summary").first().press("Enter");
   await page.getByRole("button", { name: "Odvodit tuto verzi" }).click();
   await page.waitForURL("**/cs/workspace/projects/*/edit");

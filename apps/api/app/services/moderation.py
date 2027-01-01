@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select, update
 
-from app.db.models import ContentReport, Model, Project
+from app.db.models import ContentReport, Model, Project, ProjectComment
 from app.db.session import SessionLocal
 
 
@@ -21,6 +21,14 @@ def resolve(db, report_id, action, reviewer):
         raise ValueError("No open report")
     if action == "unpublished":
         report = db.get(ContentReport, report_id)
+        if report.kind == "comment":
+            changed = db.execute(update(ProjectComment).where(
+                ProjectComment.id == report.target_id, ProjectComment.hidden.is_(False),
+                ProjectComment.created_at <= report.created_at,
+            ).values(hidden=True))
+            if changed.rowcount != 1:
+                raise ValueError("Comment changed or unavailable")
+            return
         target = Model if report.kind == "model" else Project
         changed = db.execute(update(target).where(
             target.id == report.target_id, target.slug == report.slug,
@@ -40,8 +48,11 @@ def main():
             for row in db.scalars(select(ContentReport).where(
                 ContentReport.status == "open"
             ).order_by(ContentReport.id).limit(100)):
-                print(json.dumps({key: getattr(row, key) for key in
-                                  ("id", "kind", "slug", "reason", "details")}))
+                item = {key: getattr(row, key) for key in ("id", "kind", "slug", "reason", "details")}
+                if row.kind == "comment":
+                    comment = db.get(ProjectComment, row.target_id)
+                    item["comment"] = comment.body if comment else None
+                print(json.dumps(item))
         elif args.id:
             resolve(db, args.id, args.action, getpass.getuser())
         else:

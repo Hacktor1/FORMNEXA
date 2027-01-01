@@ -296,6 +296,7 @@ class Project(Base):
     visibility = Column(String(20), nullable=False, default="private", index=True)
     # Reserved for future fork/lineage support.  RESTRICT keeps an upstream
     # project deletable only when it has no derived projects yet.
+    comments = relationship("ProjectComment", cascade="all, delete-orphan")
     lineage = Column(JSON, nullable=True)
     releases = relationship("ProjectRelease", order_by="ProjectRelease.number.desc()", cascade="all, delete-orphan")
     upstream_project_id = Column(
@@ -658,3 +659,16 @@ class GoogleChallenge(Base):
 
     nonce = Column(String(64), primary_key=True)
     expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class ProjectComment(Base):
+    __tablename__ = "project_comments"
+    id = Column(Integer, primary_key=True)
+    project_id = Column(BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    author_id = Column(BigInteger, ForeignKey("authors.id", ondelete="CASCADE"), nullable=False)
+    author = relationship("Author")
+    parent_id = Column(Integer, ForeignKey("project_comments.id", ondelete="CASCADE"), index=True)
+    version = Column(Integer)
+    body = Column(String(2000), nullable=False)
+    hidden = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

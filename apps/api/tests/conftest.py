@@ -104,7 +104,8 @@ def _clear_content_data() -> None:
         db.execute(delete(AuthSession))
         db.execute(delete(AuthToken))
         db.execute(delete(ProjectAsset))
-        from app.db.models import ProjectRelease, CreatorFollow
+        from app.db.models import ProjectRelease, CreatorFollow, ProjectComment
+        db.execute(delete(ProjectComment))
         db.execute(delete(CreatorFollow))
         db.execute(delete(ProjectRelease))
         db.execute(delete(Project))

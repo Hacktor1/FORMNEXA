@@ -5,6 +5,7 @@ from app.api.assets import router as assets_router
 from app.api.creators import router as creators_router
 from app.api.models import models_router
 from app.api.projects import router as projects_router
+from app.api.discussion import router as discussion_router
 from app.api.reports import router as reports_router
 from app.api.workspace import router as workspace_router
 
@@ -15,5 +16,6 @@ api_router.include_router(projects_router, tags=["projects"])
 api_router.include_router(workspace_router, tags=["workspace"])
 api_router.include_router(assets_router, tags=["assets"])
 api_router.include_router(reports_router)
+api_router.include_router(discussion_router)
 
 __all__ = ["api_router"]

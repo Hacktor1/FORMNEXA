@@ -1,3 +1,4 @@
+import { Discussion } from "../projects/discussion";
 import { ProjectReleases } from "../projects/project-releases";
 import { LicenseTerms } from "../ui/license-terms";
 import { ReportContent } from "./report-content";
@@ -343,6 +344,9 @@ export async function ProjectDetailPage({
           </span>
         </div>
 
+        {project.visibility === "public" && project.status === "published" && (
+          <Discussion key={project.slug} project={project} locale={locale} signedIn={Boolean(session)} />
+        )}
         {!isOwner && <ReportContent key={project.slug} kind="project" slug={project.slug} locale={locale} />}
         {isOwner ? (
           <div className="mt-6 border-t border-border pt-5">

@@ -1110,3 +1110,40 @@ def test_private_follows_exclude_hidden_updates(content_client, content_fake_ema
     assert c.delete(target).status_code == 403
     assert c.delete(target, headers={"X-CSRF-Token": member["csrf_token"]}).json() == {"following": False}
     assert c.get(feed).json()["creators"] == []
+
+
+def test_thread_moderation_and_abuse(content_client, content_fake_email):
+    from app.services.moderation import resolve
+    from app.db.models import ContentReport
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Thread", slug="thread",
+                                     creator_slug="author-one", visibility="public", status="published")
+    path = "/api/projects/thread/comments"
+    headers = {"X-CSRF-Token": owner["csrf_token"]}
+    assert c.post(path, json={"body": "test"}).status_code == 403
+    assert c.post(path, headers=headers, json={"body": "  "}).status_code == 422
+    assert c.post(path, headers=headers, json={"body": "x", "version": 99}).status_code == 404
+    root = c.post(path, headers=headers, json={"body": "Question", "version": 1}).json()["id"]
+    c.cookies.clear()
+    assert not c.get(path).json()["threads"][0]["can_hide"]
+    assert c.post(path, json={"body": "x"}).status_code == 401
+    member = create_verified_content(c, content_fake_email)
+    h = {"X-CSRF-Token": member["csrf_token"]}
+    assert c.post(path, headers=h, json={"body": "x"}).status_code == 403
+    _ensure_creator(c, member["csrf_token"], slug="replier", display_name="Replier")
+    assert c.delete(f"{path}/{root}", headers=h).status_code == 404
+    reply = c.post(path, headers=h, json={"body": "Answer", "parent_id": root}).json()["id"]
+    assert c.post(path, headers=h, json={"body": "x", "parent_id": reply}).status_code == 404
+    assert c.get(path).json()["threads"][0]["replies"][0]["version"] == 1
+    for _ in range(2):
+        assert c.post("/api/reports", headers=h, json={
+            "kind": "comment", "slug": str(root), "reason": "spam"}).status_code == 202
+    with SessionLocal.begin() as db:
+        report = db.scalars(select(ContentReport).where(ContentReport.kind == "comment")).one()
+        resolve(db, report.id, "unpublished", "operator")
+    assert c.get(path).json()["threads"] == []
+    assert c.get("/api/projects/thread").status_code == 200
+    assert c.post(path, headers=h, json={"body": "reply", "parent_id": root}).status_code == 404
+    for _ in range(10):
+        response = c.post(path, headers=h, json={"body": "test"})
+    assert response.status_code == 429

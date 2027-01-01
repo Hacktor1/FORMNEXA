@@ -9,7 +9,7 @@ import { localizedPath } from "../../lib/i18n/routing";
 import type { Locale } from "../../lib/i18n/types";
 import { Icon } from "../ui/icon";
 
-type Props = { locale: Locale; kind: "model" | "project"; slug: string };
+type Props = { locale: Locale; kind: "model" | "project" | "comment"; slug: string };
 
 export function ReportContent({ locale, kind, slug }: Props) {
   const t = getT(locale);
@@ -34,7 +34,7 @@ export function ReportContent({ locale, kind, slug }: Props) {
   return (
     <details className="mt-6 border-t border-border pt-4 text-sm text-muted">
       <summary className="w-fit cursor-pointer rounded-sm py-2 hover:text-foreground">
-        <Icon name="alert" className="mx-1 inline h-4 w-4" /> {t("report.title")}
+        <Icon name="alert" className="mx-1 inline h-4 w-4" /> {kind === "comment" ? t("discussion.report") : t("report.title")}
       </summary>
       {state === "sent" ? (
         <p role="status" className="py-3 text-success">{t("report.sent")}</p>

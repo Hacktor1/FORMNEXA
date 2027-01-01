@@ -7,6 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.discussion import visible
+from app.db.models import Project
 from app.api.auth import require_csrf_session
 from app.db.models import AuthSession, ContentReport
 from app.db.session import get_db
@@ -19,7 +21,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 
 class ReportInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kind: Literal["model", "project"]
+    kind: Literal["model", "project", "comment"]
     slug: str = Field(min_length=1, max_length=256)
     reason: Literal["spam", "rights", "unsafe", "other"]
     details: str = Field(default="", max_length=1000, pattern=r"^[^\x00]*$")
@@ -35,13 +37,20 @@ def report(payload: ReportInput, db: Session = Depends(get_db),
     if not allowed:
         raise HTTPException(429, "Too many reports", headers={"Retry-After": str(retry)})
     lookup = get_public_model if payload.kind == "model" else get_public_project
-    target = lookup(db, payload.slug)
+    if payload.kind == "comment":
+        key = payload.slug
+        target = visible(db, int(key)) if key.isascii() and key.isdigit() and len(key) <= 9 else None
+        parent = db.get(Project, target.project_id) if target else None
+        if not parent or parent.visibility != "public" or not get_public_project(db, parent.slug):
+            raise HTTPException(404, "Content unavailable")
+    else:
+        target = lookup(db, payload.slug)
     if not target:
         raise HTTPException(404, "Content unavailable")
     fields = dict(reporter_id=uid, kind=payload.kind, target_id=target.id, status="open")
     existing = select(ContentReport.id).filter_by(**fields)
     if db.scalar(existing) is None:
-        db.add(ContentReport(**fields, slug=target.slug, reason=payload.reason, details=payload.details))
+        db.add(ContentReport(**fields, slug=payload.slug, reason=payload.reason, details=payload.details))
         try:
             db.commit()
         except IntegrityError:
