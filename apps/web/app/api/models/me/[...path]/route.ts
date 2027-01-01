@@ -21,7 +21,9 @@ async function proxy(
   path: string[],
 ): Promise<Response> {
   const headers = new Headers(request.headers);
-  headers.delete("host");
+  for (const name of ["host", "forwarded", "x-real-ip", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"]) {
+    headers.delete(name);
+  }
   headers.delete("connection");
   headers.delete("content-length");
   headers.delete("transfer-encoding");
@@ -33,6 +35,7 @@ async function proxy(
     body: hasBody ? request.body : undefined,
     // Node's undici requires this when forwarding a ReadableStream as the body.
     duplex: "half",
+    cache: "no-store",
     redirect: "manual",
   } as RequestInit & { duplex?: "half" });
 

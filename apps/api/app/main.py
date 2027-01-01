@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import settings, validate_email_startup
 from app.core.middleware import add_middleware
+from app.core.public_traffic import PublicTraffic
 from app.services.scan_service import scan_worker_loop
 
 # Route blueprints (imported directly to avoid circular imports).
@@ -89,6 +90,8 @@ def create_app() -> FastAPI:
     # Outermost cap: no middleware above it may consume or buffer the body
     # before the hard byte limit runs.
     app.add_middleware(BodyLimitMiddleware)
+    # Only wraps headers and GET budgets. Never reads a request body.
+    app.add_middleware(PublicTraffic)
 
     return app
 

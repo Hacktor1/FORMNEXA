@@ -19,7 +19,9 @@ async function forward(
   );
 
   const headers = new Headers(request.headers);
-  headers.delete("host");
+  for (const name of ["host", "forwarded", "x-real-ip", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"]) {
+    headers.delete(name);
+  }
   headers.delete("content-length");
   headers.delete("accept-encoding");
 

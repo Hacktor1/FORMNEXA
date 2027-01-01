@@ -7,7 +7,9 @@ async function proxy(request: NextRequest, path: string[]) {
   const url = `${API_BASE_URL}/api/${path.join("/")}${request.nextUrl.search}`;
   const headers = new Headers(request.headers);
   headers.set("accept", "application/json");
-  headers.delete("host");
+  for (const name of ["host", "forwarded", "x-real-ip", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto"]) {
+    headers.delete(name);
+  }
   headers.delete("connection");
   headers.delete("content-length");
   headers.delete("transfer-encoding");
@@ -22,6 +24,7 @@ async function proxy(request: NextRequest, path: string[]) {
     // Node's undici requires this when forwarding a ReadableStream as the
     // body.  This streams multipart uploads instead of buffering them.
     duplex: "half",
+    cache: "no-store",
     redirect: "manual",
   } as RequestInit & { duplex?: "half" });
 

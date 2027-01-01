@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_host: str = "0.0.0.0"
     app_port: int = 8000
+    catalog_per_minute: int = Field(default=600, ge=1)
+    media_per_minute: int = Field(default=120, ge=1)
+    concurrent_media: int = Field(default=12, ge=1)
 
     # Sync SQLAlchemy URL (the app uses a synchronous engine).
     database_url: str = "sqlite:///./formnexa-dev.db"

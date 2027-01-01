@@ -380,3 +380,10 @@ The baseline is verified with SQLite (backend tests), PostgreSQL via
 built/running under Podman. The exact pass/skip counts, the final GitHub
 Actions run and commit hash are recorded in [`REPORT.md`](../REPORT.md);
 this page intentionally does not duplicate a run that can go stale.
+## Public access policy (F-05 through F-08)
+
+The single-worker API applies per-peer rolling minute budgets to public catalog reads (CATALOG_PER_MINUTE, 600) and file previews and downloads (MEDIA_PER_MINUTE, 120). CONCURRENT_MEDIA defaults to 12 open responses per peer. HTTP 429 carries Retry-After. On cancellation the response slot is released. These are initial settings, pending load testing.
+
+The shipped Uvicorn command disables proxy headers. Next strips incoming forwarding identities. Clients behind Next share a peer budget. For public traffic enforce per-client quotas, bandwidth limits and shared counters at a trusted edge before scaling. Never allow arbitrary internet clients to assert their own address.
+
+Dynamic API responses, including denied and missing resources, use no-store. Downloads keep their own private/no-store policy. Next and the API deny framing and object embeds, disable MIME sniffing, restrict device permissions and suppress referrers. This is a partial CSP. Only enable HSTS at a validated HTTPS edge.
