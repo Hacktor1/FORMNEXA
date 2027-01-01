@@ -589,11 +589,27 @@ def test_private_and_draft_assets_are_never_public(
     assert content_client.get(f"/api/assets/{asset_id}").status_code == 200
     assert content_client.get(f"/api/assets/{asset_id}/download").status_code == 200
 
+    sensitive_urls = [
+        "/api/projects/asset-private", "/api/projects/asset-private/assets",
+        f"/api/assets/{asset_id}", f"/api/assets/{asset_id}/download",
+    ]
+    for url in sensitive_urls:
+        visible = content_client.get(url)
+        assert visible.status_code == 200
+        assert "no-store" in visible.headers["cache-control"]
+    metadata = content_client.get(f"/api/assets/{asset_id}").json()
+    assert metadata["sha256"] == hashlib.sha256(_stl_ascii()).hexdigest()
+    assert "storage_key" not in metadata
+
     unpublish = content_client.post(
         "/api/projects/me/asset-private/unpublish",
         headers={"X-CSRF-Token": account["csrf_token"]},
     )
     assert unpublish.status_code == 200
+    for url in sensitive_urls:
+        hidden = content_client.get(url)
+        assert hidden.status_code == 404
+        assert "no-store" in hidden.headers["cache-control"]
     assert content_client.get("/api/projects/asset-private/assets").status_code == 404
     assert content_client.get(f"/api/assets/{asset_id}").status_code == 404
     assert content_client.get(f"/api/assets/{asset_id}/download").status_code == 404
@@ -1336,3 +1352,51 @@ def test_glb_asset_version_in_memory_and_stream(version: str):
             validate_model_file("mesh.glb", data)
         with pytest.raises(AssetValidationError):
             validate_asset_stream("mesh.glb", io.BytesIO(data))
+
+
+@pytest.mark.parametrize("limit", ["MAX_3MF_ENTRIES", "MAX_3MF_DIRECTORY_BYTES"])
+def test_3mf_directory_bounds_are_shared_by_both_paths(monkeypatch, limit):
+    from app.services import asset_validation as validation
+
+    data = _three_mf()
+    assert validation.validate_model_file("mesh.3mf", data).format == "3mf"
+    monkeypatch.setattr(validation, limit, 1)
+    with pytest.raises(validation.AssetValidationError, match="directory"):
+        validation.validate_model_file("mesh.3mf", data)
+    with pytest.raises(validation.AssetValidationError, match="directory"):
+        validation.validate_asset_stream("mesh.3mf", io.BytesIO(data))
+
+
+def test_3mf_duplicate_names_are_rejected():
+    from app.services.asset_validation import AssetValidationError, validate_model_file
+
+    buf = io.BytesIO(_three_mf())
+    with zipfile.ZipFile(buf, "a") as archive, pytest.warns(UserWarning):
+        archive.writestr("3D/3dmodel.model", "<model/>")
+    with pytest.raises(AssetValidationError, match="duplicate"):
+        validate_model_file("mesh.3mf", buf.getvalue())
+
+
+def test_failed_delete_is_private_and_detectable(content_client, content_fake_email, monkeypatch, caplog):
+    from app.services.reconcile import inventory
+    from app.services.storage import LocalAssetStorage
+
+    account, _ = _account_project(content_client, content_fake_email,
+                                  slug="cleanup-error", title="Cleanup Error")
+    response = _upload(content_client, account, "cleanup-error", "part.stl", _stl_ascii())
+    asset_id = response.json()["id"]
+
+    def denied(*args, **kwargs):
+        raise PermissionError("simulated delete failure")
+
+    monkeypatch.setattr(LocalAssetStorage, "delete", denied)
+    result = content_client.delete(
+        f"/api/projects/me/cleanup-error/assets/{asset_id}",
+        headers={"X-CSRF-Token": account["csrf_token"]},
+    )
+    assert result.status_code == 204
+    with SessionLocal() as db:
+        assert db.get(ProjectAsset, asset_id) is None
+    assert content_client.get(f"/api/assets/{asset_id}/download").status_code == 404
+    assert "cleanup failed after commit" in caplog.text
+    assert inventory(settings.asset_storage_root, [])["orphans"] == 1

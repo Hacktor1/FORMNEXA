@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import struct
 import zipfile
 import zlib
 import xml.etree.ElementTree as ET
@@ -19,6 +20,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 MAX_3MF_UNCOMPRESSED_BYTES = 200 * 1024 * 1024
+MAX_3MF_ENTRIES = 4096
+MAX_3MF_DIRECTORY_BYTES = 2 * 1024 * 1024
 MAX_3MF_MODEL_XML_BYTES = 16 * 1024 * 1024
 MAX_STL_TRIPLES = 1_000_000
 
@@ -246,50 +249,7 @@ def _validate_stl(data: bytes) -> str:
 
 
 def _validate_3mf(data: bytes) -> str:
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
-    except (zipfile.BadZipFile, OSError):
-        _fail("3MF is not a valid ZIP/3MF archive.")
-        return "3mf"  # unreachable
-    with archive:
-        required = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
-        names = set(archive.namelist())
-        if not required.issubset(names):
-            _fail("3MF archive is missing its required package entries.")
-            return "3mf"  # unreachable
-
-        total_uncompressed = 0
-        for info in archive.infolist():
-            name = info.filename
-            if name.startswith("/") or "\\" in name:
-                _fail("3MF archive contains an unsafe entry path.")
-                return "3mf"  # unreachable
-            if ".." in PurePosixPath(name).parts:
-                _fail("3MF archive contains a path-traversal entry.")
-                return "3mf"  # unreachable
-            total_uncompressed += info.file_size
-            if total_uncompressed > MAX_3MF_UNCOMPRESSED_BYTES:
-                _fail("3MF archive expands beyond the supported size limit.")
-                return "3mf"  # unreachable
-
-        # Read (and CRC-check) the model document; do not extract it.
-        model_info = next(
-            info for info in archive.infolist()
-            if info.filename == "3D/3dmodel.model"
-        )
-        if model_info.file_size > MAX_3MF_MODEL_XML_BYTES:
-            _fail("3MF model XML exceeds the supported size.")
-            return "3mf"  # unreachable
-        model_xml = archive.read("3D/3dmodel.model")
-    try:
-        root = ET.fromstring(model_xml)
-    except ET.ParseError:
-        _fail("3MF model document is not well-formed XML.")
-        return "3mf"  # unreachable
-    if root.tag.rsplit("}", 1)[-1] != "model":
-        _fail("3MF model document is not a 3D model.")
-        return "3mf"  # unreachable
-    return "3mf"
+    return _validate_3mf_stream(io.BytesIO(data), len(data))
 
 
 def _validate_glb(data: bytes) -> str:
@@ -604,44 +564,69 @@ def _validate_stl_stream(stream, size: int) -> str:
 
 
 def _validate_3mf_stream(stream, size: int) -> str:
+    # Bound the central directory before ZipFile materializes every record.
+    # Multi-disk and ZIP64 packages are outside the upload size policy.
+    stream.seek(max(0, size - 65557))
+    tail = stream.read(65557)
+    pos = tail.rfind(b"PK\x05\x06")
+    if pos < 0 or len(tail) - pos < 22:
+        _fail("3MF archive directory is missing.")
+    disk, start, local_count, count, length, offset, comment = struct.unpack_from(
+        "<4H2IH", tail, pos + 4
+    )
+    if (disk or start or local_count != count or count > MAX_3MF_ENTRIES
+            or length > MAX_3MF_DIRECTORY_BYTES or len(tail) - pos != 22 + comment
+            or offset + length != size - 22 - comment
+            or (pos >= 20 and tail[pos - 20:pos - 16] == b"PK\x06\x07")):
+        _fail("3MF archive directory exceeds limits or is inconsistent.")
+    stream.seek(0)
     try:
-        archive = zipfile.ZipFile(stream)
-    except (zipfile.BadZipFile, OSError):
+        with zipfile.ZipFile(stream) as archive:
+            if len(archive.infolist()) != count:
+                _fail("3MF archive directory count is inconsistent.")
+            return _validate_3mf_package(archive)
+    except (zipfile.BadZipFile, OSError, RuntimeError, UnicodeError, zlib.error, EOFError, LookupError):
         _fail("3MF is not a valid ZIP/3MF archive.")
-    with archive:
-        required = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
-        names = set(archive.namelist())
-        if not required.issubset(names):
-            _fail("3MF archive is missing its required package entries.")
-        total_uncompressed = 0
-        for info in archive.infolist():
-            name = info.filename
-            if name.startswith("/") or "\\" in name:
-                _fail("3MF archive contains an unsafe entry path.")
-            if ".." in PurePosixPath(name).parts:
-                _fail("3MF archive contains a path-traversal entry.")
-            total_uncompressed += info.file_size
-            if total_uncompressed > MAX_3MF_UNCOMPRESSED_BYTES:
-                _fail("3MF archive expands beyond the supported size limit.")
-        model_info = next(
-            info for info in archive.infolist()
-            if info.filename == "3D/3dmodel.model"
-        )
-        if model_info.file_size > MAX_3MF_MODEL_XML_BYTES:
-            _fail("3MF model XML exceeds the supported size.")
-        try:
-            root = None
-            saw_root_end = False
-            with archive.open("3D/3dmodel.model") as model_stream:
-                for event, element in ET.iterparse(
-                    model_stream, events=("start", "end")
-                ):
-                    if event == "start" and root is None:
-                        root = element
-                    elif event == "end" and root is not None and element is root:
-                        saw_root_end = True
-        except ET.ParseError:
-            _fail("3MF model document is not well-formed XML.")
+
+
+def _validate_3mf_package(archive: zipfile.ZipFile) -> str:
+    required = {"[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"}
+    names = set(archive.namelist())
+    if len(names) != len(archive.infolist()):
+        _fail("3MF archive contains duplicate entries.")
+    if not required.issubset(names):
+        _fail("3MF archive is missing its required package entries.")
+    total_uncompressed = 0
+    for info in archive.infolist():
+        if info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            _fail("3MF uses unsupported compression or encryption.")
+        name = info.filename
+        if name.startswith("/") or "\\" in name:
+            _fail("3MF archive contains an unsafe entry path.")
+        if ".." in PurePosixPath(name).parts:
+            _fail("3MF archive contains a path-traversal entry.")
+        total_uncompressed += info.file_size
+        if total_uncompressed > MAX_3MF_UNCOMPRESSED_BYTES:
+            _fail("3MF archive expands beyond the supported size limit.")
+    model_info = next(
+        info for info in archive.infolist()
+        if info.filename == "3D/3dmodel.model"
+    )
+    if model_info.file_size > MAX_3MF_MODEL_XML_BYTES:
+        _fail("3MF model XML exceeds the supported size.")
+    try:
+        root = None
+        saw_root_end = False
+        with archive.open("3D/3dmodel.model") as model_stream:
+            for event, element in ET.iterparse(
+                model_stream, events=("start", "end")
+            ):
+                if event == "start" and root is None:
+                    root = element
+                elif event == "end" and root is not None and element is root:
+                    saw_root_end = True
+    except ET.ParseError:
+        _fail("3MF model document is not well-formed XML.")
     if not saw_root_end or root is None:
         _fail("3MF model document is not well-formed XML.")
     if root.tag.rsplit("}", 1)[-1] != "model":
