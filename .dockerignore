@@ -22,3 +22,15 @@
 docs/
 README.md
 REPORT.md
+# Never pass developer data or web artifacts into the API build context.
+local-projects/
+apps/web/
+apps/api/storage/
+**/.env
+**/.env.*
+**/*.sqlite*
+**/*.db-*
+**/*.pem
+**/*.key
+**/uploads/
+**/fnx-*.mjs
