@@ -1193,3 +1193,32 @@ def test_primary_swap_failure_keeps_old_current_and_removes_new_blob(
     )
     assert download.status_code == 200
     assert download.content == _stl_ascii()
+
+
+def test_erasure_retries_private_blob_cleanup(content_client, content_fake_email, monkeypatch):
+    from app.db.models import PendingPurge
+    from app.services.erasure import purge
+    from app.services.storage import get_asset_storage
+
+    c = content_client
+    user = _maker(c, content_fake_email, slug="private-maker", display_name="Private")
+    _create_model(c, user, slug="private-frame", title="Private frame")
+    _upload(c, user, "private-frame", "test.stl", _stl_ascii()).raise_for_status()
+    with SessionLocal() as db:
+        key = db.scalar(select(ModelFile.storage_key).join(Model).where(Model.slug == "private-frame"))
+    storage = get_asset_storage()
+    assert storage.exists(key)
+
+    def offline(*args, **kwargs):
+        raise OSError("offline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(storage), "delete", offline)
+        assert c.post("/api/privacy/remove", headers=content_headers(user["csrf_token"]),
+                      json={"password": user["password"], "confirmation": "DELETE"}).status_code == 204
+    with SessionLocal() as db:
+        assert not db.scalar(select(Model.id).filter_by(slug="private-frame"))
+        assert db.get(PendingPurge, key)
+        purge(db, [key])
+        assert not db.get(PendingPurge, key)
+    assert not storage.exists(key)

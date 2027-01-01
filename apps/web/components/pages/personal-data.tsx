@@ -120,6 +120,78 @@ export function PersonalData({ locale }: { locale: Locale }) {
           {message}
         </p>
       </form>
+      <details className="mt-5 border-t border-border pt-4 text-sm">
+        <summary className="cursor-pointer text-danger">
+          {cs ? "Odstranit účet" : "Delete account"}
+        </summary>
+        <p className="my-3">
+          {cs
+            ? "Nenávratně odstraníte účet, vlastní projekty, modely, komentáře a soubory včetně archivu. Cizí forky, jejich kopie souborů a původní autorství s licencí zůstanou. Dříve používané veřejné adresy mohou zůstat rezervované. Nejdřív si stáhněte ZIP."
+            : "Permanently removes your account, projects, models, comments and files including archives. Others’ forks, file copies, original attribution and licenses remain. Former public addresses may stay reserved. Download your ZIP first."}
+        </p>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (
+              busy ||
+              !window.confirm(
+                cs
+                  ? "Trvale odstranit můj účet a jeho obsah?"
+                  : "Permanently delete my account and content?",
+              )
+            )
+              return;
+            const form = event.currentTarget;
+            const values = new FormData(form);
+            form.reset();
+            setBusy(true);
+            setMessage("");
+            try {
+              await clientApiRequest("/api/privacy/remove", {
+                method: "POST",
+                body: {
+                  password: values.get("password"),
+                  confirmation: values.get("confirmation"),
+                },
+              });
+              window.location.replace(cs ? "/cs/login" : "/login");
+            } catch {
+              setMessage(
+                cs
+                  ? "Účet se nepodařilo odstranit. Zkontrolujte heslo nebo počkejte na dokončení skenování."
+                  : "Could not delete account. Check your password or wait for scans to finish.",
+              );
+              setBusy(false);
+            }
+          }}
+        >
+          <fieldset disabled={busy} className="grid min-w-0 gap-3">
+            <label>
+              {cs ? "Heslo pro odstranění" : "Password for deletion"}
+              <input
+                type="password"
+                name="password"
+                required
+                autoComplete="current-password"
+                className="mt-1 block w-full rounded border border-border bg-surface p-3"
+              />
+            </label>
+            <label>
+              {cs ? "Napište DELETE" : "Type DELETE"}
+              <input
+                name="confirmation"
+                pattern="DELETE"
+                required
+                autoComplete="off"
+                className="mt-1 block w-full rounded border border-border bg-surface p-3"
+              />
+            </label>
+            <button className="rounded border border-danger p-3 text-danger">
+              {cs ? "Trvale odstranit účet" : "Permanently delete account"}
+            </button>
+          </fieldset>
+        </form>
+      </details>
     </details>
   );
 }

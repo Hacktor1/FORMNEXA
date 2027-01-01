@@ -706,3 +706,14 @@ class Notification(Base):
     comment_id = Column(Integer, ForeignKey("project_comments.id", ondelete="CASCADE"))
     version = Column(Integer)
     seen = Column(Boolean, nullable=False, default=False)
+
+
+class PendingPurge(Base):
+    __tablename__ = "pending_purges"
+    key = Column(String(512), primary_key=True)
+
+
+class RetiredSlug(Base):
+    __tablename__ = "retired_slugs"
+    kind = Column(String(16), primary_key=True)
+    slug = Column(String(220), primary_key=True)

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.slugs import unique_slug
 from app.core.ids import next_id
-from app.db.models import ProjectRelease, Author, Category, License, Project, ProjectAsset, User
+from app.db.models import RetiredSlug, ProjectRelease, Author, Category, License, Project, ProjectAsset, User
 from app.schemas.content import (
     CatalogCategory,
     CatalogLicense,
@@ -347,6 +347,8 @@ def create_creator(
     slug = payload.slug or unique_slug(
         db, payload.display_name, Author, fallback="creator"
     )
+    if db.get(RetiredSlug, ("creator", slug)):
+        raise ContentConflict("Creator address unavailable")
     creator = Author(
         id=next_id(db, "authors"),
         display_name=payload.display_name,
@@ -388,6 +390,8 @@ def create_project(
         db, payload.category_id, payload.license_id
     )
     slug = payload.slug or unique_slug(db, payload.title, Project, fallback="project")
+    if db.get(RetiredSlug, ("project", slug)):
+        raise ContentConflict("Project address unavailable")
     project = Project(
         id=next_id(db, "projects"),
         title=payload.title,

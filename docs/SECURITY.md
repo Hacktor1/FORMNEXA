@@ -358,7 +358,7 @@ backup/retention policy rather than ephemeral cache.
   size is now enforced by the ASGI middleware before multipart parsing, and
   should also be set at the reverse proxy; other request bodies still rely
   on the deployment/proxy configuration.
-- **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change, full account deletion and MFA.
+- **E-mail verification is enforced at login.** A user with `email_verified_at IS NULL` cannot authenticate; login returns `403` with a verification-required message and no session, while unknown accounts and wrong passwords still return the same generic `401`. The frontend shows the verification state and offers a resend action. Still not implemented: e-mail change and MFA.
 - **Catalog files and scanning.** PHASE 1.8B implements owner model uploads for STL/3MF/GLB with content validation, quotas, bounded streaming and public/owner delivery; `thumbnail`/`preview_file` remain public metadata references, not file-serving routes. There is still no malware scanning, thumbnails, 3D conversion or virus scanning.
 - **Migrations on every replica.** The current entrypoint runs
   `alembic upgrade head` on each API replica. For scaling, run migrations
@@ -393,3 +393,21 @@ Dynamic API responses, including denied and missing resources, use no-store. Dow
 The API image copies application code and Alembic configuration explicitly. Compose mounts approved files and quarantine separately, runs with a read-only root filesystem and drops Linux capabilities. The writable temporary directory is a 384 MiB tmpfs within a 1 GiB container memory limit. Validate capacity under concurrent multipart uploads on the target machine.
 
 After building, run `sh infrastructure/docker/audit.sh IMAGE_TAG` on a secure runner with Trivy installed. The script is an additional manual check and returns a failure for high or critical dependency or secret findings. Do not publish raw scan logs. CI image builds alone do not attest that these scans ran. Use a secrets manager at deployment and pin base images to reviewed digests before release.
+
+### Account removal and copies
+
+Account settings requires the current password, typed DELETE and a final dialog.
+The server enforces authentication, CSRF, rate limits, password and exact confirmation.
+The transaction removes owner content and releases, account credentials, sessions,
+tokens, follows, lists, inbox and file records. Unmanaged legacy storage or an
+active scan blocks removal pending review. Independently owned derivatives retain
+their own data and snapshot attribution. Former creator and pinned or published
+project routes stay reserved. Hidden discussion placeholders preserve other
+people's replies. Reports lose reporter linkage and submitted details. Audit
+events retain security history without the user reference, IP, agent or details.
+
+After commit the server attempts removal from both storage roots. Failed keys
+stay in pending_purges. An authorized storage operator can retry up to 100
+committed jobs with `python -m app.services.erasure --retry` in apps/api after
+checking storage availability. Referenced keys are skipped. The operation does
+not purge backups, exported copies, mail already sent or independent forks.

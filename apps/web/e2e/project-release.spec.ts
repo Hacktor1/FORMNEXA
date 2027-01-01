@@ -134,5 +134,15 @@ test("an older release forks into a private Czech draft with locked attribution"
   expect(packed.includes(bytes)).toBe(true);
   expect(packed.includes(Buffer.from("account.json"))).toBe(true);
   await zip.delete();
+  // Only the isolated browser fixture's secondary user can reach this step.
+  expect(metadata.creator.slug).toBe("frame-maker");
+  await page.getByText("Odstranit účet", { exact: true }).click();
+  await page.getByLabel("Heslo pro odstranění").fill(data.password);
+  await page.getByLabel("Napište DELETE").fill("DELETE");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Trvale odstranit účet" }).click();
+  await page.waitForURL("**/cs/login");
+  expect((await page.request.get("/api/workspace")).status()).toBe(401);
+  expect((await page.request.get("/api/projects/browser-frame")).status()).toBe(200);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

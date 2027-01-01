@@ -1333,7 +1333,7 @@ def test_project_assets_migration_roundtrip(alembic_runner, tmp_path):
         version = connection.execute(
             "SELECT version_num FROM alembic_version"
         ).fetchone()[0]
-        assert version == "0020_contributions"
+        assert version == "0021_erasure"
     finally:
         connection.close()
 
@@ -1524,3 +1524,46 @@ def test_account_zip_scope_and_integrity(content_client, content_fake_email):
     package = c.post(url, headers={"X-CSRF-Token": other["csrf_token"]}, json={"password": other["password"]})
     with zipfile.ZipFile(io.BytesIO(package.content)) as z:
         assert json.loads(z.read("account.json"))["files"] == []
+
+
+def test_removal_preserves_fork_and_revokes_historical_files(content_client, content_fake_email):
+    from app.db.models import User, AuthAuditEvent, PendingPurge
+    from app.services.storage import get_asset_storage
+    c = content_client
+    owner, _ = _account_project(c, content_fake_email, slug="original", title="Retained",
+                                visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/original"
+    terms = {x["name"]: x["id"] for x in c.get("/api/projects/catalog").json()["licenses"]}
+    c.patch(edit, headers=h, json={"license_id": terms["CC BY-SA 4.0"]}).raise_for_status()
+    asset = _upload(c, owner, "original", "part.stl", _stl_ascii()).json()
+    file = c.post(edit + "/publish", headers=h).json()["releases"][0]["files"][0]
+    c.post(edit + f"/assets/{asset['id']}/archive?archived=true", headers=h).raise_for_status()
+    with SessionLocal() as db:
+        key = db.get(ProjectAsset, asset["id"]).storage_key
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email, name="Other")
+    h2 = {"X-CSRF-Token": other["csrf_token"]}
+    create_creator_via_api(c, other["csrf_token"], display_name="Other", slug="other-maker").raise_for_status()
+    fork = c.post("/api/projects/original/releases/1/fork", headers=h2).json()
+    c.cookies.clear()
+    url = "/api/privacy/remove"
+    body = {"password": owner["password"], "confirmation": "DELETE"}
+    assert c.post(url, json=body).status_code == 401
+    h = {"X-CSRF-Token": login_as(c, owner)["csrf_token"]}
+    assert c.post(url, json=body).status_code == 403
+    assert c.post(url, headers=h, json=dict(body, confirmation="")).status_code == 422
+    assert c.post(url, headers=h, json=dict(body, password="wrong")).status_code == 403
+    assert get_asset_storage().exists(key)
+    assert c.post(url, headers=h, json=body).status_code == 204
+    assert not get_asset_storage().exists(key)
+    assert c.get(file["download_url"]).status_code == 404
+    assert c.get("/api/workspace").status_code == 401
+    with SessionLocal() as db:
+        assert db.scalar(select(User).filter_by(email=owner["email"])) is None
+        assert db.scalar(select(AuthAuditEvent).filter_by(event_type="account_removed"))
+        assert not db.get(PendingPurge, key)
+    login_as(c, other)
+    surviving = c.get("/api/projects/me/" + fork["slug"]).json()
+    assert surviving["lineage"] == fork["lineage"]
+    assert surviving["license"] == fork["license"]

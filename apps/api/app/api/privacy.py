@@ -72,3 +72,19 @@ def download_archive(response: Response, db: Session = Depends(get_db), user=Dep
                              media_type="application/zip", background=BackgroundTask(archive.close),
                              headers={"Cache-Control": "private, no-store",
                                       "Content-Disposition": 'attachment; filename="formnexa.zip"'})
+
+
+class Removal(Confirmation):
+    confirmation: str
+
+
+@router.post("/remove", status_code=204)
+def remove_account(payload: Removal, response: Response, db: Session = Depends(get_db),
+                   session: AuthSession = Depends(require_csrf_session)):
+    from app.api.auth import _clear_session_cookie
+    from app.services.erasure import erase
+
+    if not payload or payload.confirmation != "DELETE":
+        raise HTTPException(422, "Explicit confirmation required")
+    erase(db, confirmed(payload, session))
+    _clear_session_cookie(response)
