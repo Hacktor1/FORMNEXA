@@ -47,7 +47,8 @@ def export(response: Response, db: Session = Depends(get_db), user=Depends(confi
     for name, entity in (("models", Model), ("projects", Project)):
         owned = select(entity).where(entity.owner_user_id == user.id)
         result[name] = [dict(title=row.title, slug=row.slug, description=row.description,
-                             status=row.status, visibility=row.visibility) for row in db.scalars(owned)]
+                             status=row.status, visibility=row.visibility,
+                             **({"hardware": row.hardware} if entity is Project else {})) for row in db.scalars(owned)]
     return result
 
 

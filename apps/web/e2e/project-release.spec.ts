@@ -130,6 +130,50 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.locator("#v4 summary").first().click();
   await expect(page.getByText("Obnoveno z v2")).toBeVisible();
   await expect(page.locator("#v2")).toContainText("Archiv příloh");
+  const editPath = new URL(page.url()).pathname;
+  await page.goto(editPath.replace(/^\/cs\//, "/"));
+  await page.getByText("Electronics and BOM", { exact: true }).click();
+  await page.getByLabel("Board revision").fill("Board-A");
+  await page.getByLabel("Firmware", { exact: true }).fill("lamp-v1");
+  await page.getByRole("button", {name:"Save electronics"}).click();
+  await expect(page.getByText(/Check revision and firmware target/)).toBeVisible();
+  await page.goto(editPath);
+  const editor = page.getByText("Elektronika a kusovník", {exact:true});
+  await editor.click();
+  await page.getByLabel("Revize desky").fill("Board-A");
+  await page.getByLabel("PCB", {exact:true}).fill("Lamp.kicad_pcb");
+  await page.getByLabel("Firmware", {exact:true}).fill("lamp-v1");
+  await page.getByLabel("Cílová platforma").fill("Lamp-01");
+  await page.getByLabel("Dokumentace", {exact:true}).fill("Kontrola LED · note 1");
+  await page.getByRole("button",{name:"Přidat součástku"}).click();
+  await page.getByLabel("Pozice", {exact:true}).fill("r1, R2");
+  await page.getByLabel("Označení dílu").fill("LED-xY");
+  await page.getByLabel(/Neosazovat/).check();
+  const saveBoard=page.getByRole("button",{name:"Uložit elektroniku"});
+  await saveBoard.click();
+  await expect(page.getByText(/Každá pozice musí být jedinečná/)).toBeVisible();
+  await page.getByLabel("Počet kusů").fill("2");
+  await saveBoard.click();
+  await expect(page.locator("#v5")).toBeVisible();
+  await expect(page.getByText("Změny uloženy", {exact:true})).toBeVisible();
+  await page.getByLabel("Revize desky").fill("Board-B");
+  await page.getByLabel("Označení dílu").fill("LED-xZ");
+  await saveBoard.click();
+  await expect(page.locator("#v6")).toBeVisible();
+  for(const prefix of ["", "/cs"]){
+    await page.goto(prefix+"/projects/"+slug);
+    const old=page.locator("#v5");
+    await old.locator("summary").first().click();
+    for(const label of [prefix?"Kusovník":"Bill of materials",prefix?"Neosazovat":"Do not populate","Board-A","Kontrola LED · note 1","r1, R2","LED-xY","Lamp.kicad_pcb","lamp-v1"]){
+      await expect(old).toContainText(label);
+    }
+    await expect(old).not.toContainText("LED-xZ");
+    const current=page.locator("#v6");
+    await current.locator("summary").first().click();
+    await expect(current).toContainText("Board-B");
+    await expect(current).toContainText("LED-xZ");
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.goto("/cs/account");
   await page.getByText("Osobní údaje", { exact: true }).click();

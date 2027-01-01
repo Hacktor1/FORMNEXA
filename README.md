@@ -8,7 +8,9 @@ connect 3D models, PCB/electronics, firmware, components, documentation, build
 guides and (much later) manufacturing. The long-term vision and roadmap are in
 [`docs/VISION.md`](docs/VISION.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-**Current implementation** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews. Public release readiness remains under review.
+**Current implementation** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews.
+
+Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 starts with manual electronics records and revision-specific bills of materials. Public release readiness remains under review.
 
 ## What is implemented
 
@@ -44,7 +46,7 @@ guides and (much later) manufacturing. The long-term vision and roadmap are in
   `model_files.mime_type`/`purpose`/`is_current`/`superseded_at` with a
   purpose check and current/superseded consistency check. It backfills legacy
   models as published/public with NULL ownership and defaults new rows to
-  draft/private; `alembic upgrade head` is `0007_model_ownership_lifecycle`.
+  draft/private. From `apps/api`, use `alembic heads` to see the repository's current migration heads and `alembic current` to inspect the configured database revision. Verify the target and backup before applying migrations.
 - **Docker:** single-stage API image (no build stage), non-root `appuser`,
   `ENTRYPOINT` that runs `alembic upgrade head` when `RUN_MIGRATIONS=true`,
   uvicorn with 4 workers, a `/healthz` healthcheck, and a compose file with

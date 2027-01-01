@@ -1,4 +1,5 @@
 "use client";
+import { Board } from "./hardware";
 
 import { CompareReleases } from "./compare-releases";
 import { ReleaseControls } from "./release-controls";
@@ -80,6 +81,7 @@ export function ProjectReleases({ project, locale, signedIn, manage = false }: {
             {entry.restored_from && <p className="text-accent-strong">{t("revision.restored")} v{entry.restored_from}</p>}
             {entry.note && <p className="whitespace-pre-line rounded-md bg-surface-2 p-3">{entry.note}</p>}
             {entry.summary && <p>{entry.summary}</p>}
+            <Board data={entry.hardware} locale={locale} />
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
             {entry.files.length > 0 && (
               <details>

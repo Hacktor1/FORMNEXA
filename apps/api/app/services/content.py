@@ -144,7 +144,7 @@ def project_detail(project: Project) -> ProjectDetail:
                 files.append(dict(item, download_url=url))
             snapshot["files"] = files
             releases.append(dict(number=row.number, can_fork=_forkable(project, row), **snapshot))
-    return ProjectDetail(**base.model_dump(), description=project.description,
+    return ProjectDetail(**base.model_dump(), hardware=project.hardware, description=project.description,
                          releases=releases, lineage=project.lineage or [])
 
 
@@ -175,6 +175,7 @@ def _record_release(db: Session, project: Project, *, restored_from=None):
         return
     base = project_summary(project)
     snapshot = dict(
+        hardware=project.hardware,
         title=project.title, summary=project.summary, description=project.description,
         creator=base.creator.model_dump(), license=base.license.model_dump() if base.license else None,
         files=[dict(asset_id=a.id, filename=a.original_filename, sha256=a.sha256, size=a.size_bytes) for a in assets],
@@ -182,7 +183,7 @@ def _record_release(db: Session, project: Project, *, restored_from=None):
     last = db.scalar(select(ProjectRelease).where(
         ProjectRelease.project_id == project.id
     ).order_by(ProjectRelease.number.desc()).limit(1))
-    if last and all(last.snapshot[k] == v for k, v in snapshot.items()):
+    if last and all(last.snapshot.get(k) == v for k, v in snapshot.items()):
         return
     if restored_from:
         snapshot["restored_from"] = restored_from
@@ -423,6 +424,8 @@ def update_project(
     db: Session, project: Project, payload: ProjectUpdateRequest
 ) -> Project:
     changes = payload.model_dump(exclude_unset=True)
+    if "hardware" in changes:
+        project.hardware = payload.hardware.model_dump() if payload.hardware else None
     if project.lineage and changes.get("license_id", project.license_id) != project.license_id:
         raise ContentValidation("Forks must retain the original license")
     if "title" in changes and changes["title"] is not None:

@@ -9,7 +9,9 @@
 
 ## Current project status
 
-**Repository state** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews. Public release readiness remains under review.
+**Repository state** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews.
+
+Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 starts with manual electronics records and revision-specific bills of materials. Public release readiness remains under review.
 
 **Historical implementation milestones** (test counts refer to each phase)
 
@@ -34,12 +36,12 @@
 **What is not implemented**
 
 - Automated model conversion and thumbnail generation, signed object storage and model versions.
-- Project versions, components/BOM, build guides, discussions or production specifications.
-- Community, Learn and advanced Creator Studio collaboration.
+- Shared component catalog, BOM file import, structured build guides and production specifications.
+- Learn and advanced multi-creator collaboration.
 - 3D Studio, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
-**Current position** — Stage 1. Validate recovery and release controls before advancing.
+**Current position** — Stage 3 manual electronics records. Production release review is separate.
 
 ---
 
@@ -48,8 +50,8 @@
 | # | Stage | Core outcome | Status |
 |---|---|---|---|
 | 1 | Foundation & Model Library | Trustworthy publication and discovery | Local workflows verified, release review open |
-| 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | 🟧 planned |
-| 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | ⬜ long-term / later |
+| 2 | Creator Studio & Community | Creators can build, version and publish complete work; people can follow, discuss, collect and remix it | Core workflows implemented |
+| 3 | DIY Ecosystem — PCB, electronics, components, firmware, documentation | Projects can represent and connect the full technical stack, not just 3D files | Manual BOM and hardware metadata implemented |
 | 4 | FORMNEXA Studio & AI | Browser-based creation and AI assistance across asset types | ⬜ long-term / later |
 | 5 | Marketplace | Creators can sell digital work with clear rights, pricing and payouts | ⬜ long-term / later |
 | 6 | Manufacturing Network | Digital projects can be quoted and manufactured through separate production partners | ⬜ long-term / later |
@@ -171,6 +173,12 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 ## Stage 3 — DIY Ecosystem: PCB, electronics, components, firmware, documentation
 
 **Goal:** let a project represent the full technical stack, with assets that connect to each other and to the versions they describe. This is about **representation, import and linkage**, not building a full EDA suite.
+
+### Available in the project editor
+
+Open Electronics and BOM, enter a board revision, then add positions and parts. A row has a part number, optional manufacturer, placement references, quantity and an optional do-not-populate flag. Quantity includes unpopulated positions. Each reference must be unique across rows. Firmware identifiers require a target. Documentation stays in the author’s language.
+
+Saving changes on a published public project creates an immutable release when file safety checks pass. Previous releases keep their own board records. Restoring a release also restores its hardware data. A release from before this feature has no board record. PCB and firmware identifiers are plain text. The existing binary upload allowlist is unchanged. CSV mapping for KiCad and Fusion Electronics, firmware and board file import, cross-project component search and automatic compatibility checks are deferred.
 
 ### 3.1 Project assets for the ecosystem
 

@@ -142,7 +142,10 @@ export type ProjectSummary = {
   updated_at: string | null;
 };
 
+export type Placement = { references: string; part: string; quantity: number; manufacturer: string; dnp: boolean };
+export type Hardware = { revision: string; pcb: string; firmware: string; target: string; documentation: string; parts: Placement[] };
 export type ProjectRelease = {
+  hardware?: Hardware | null;
   deprecated?: boolean;
   note?: string;
   restored_from?: number | null;
@@ -158,6 +161,7 @@ export type ProjectRelease = {
 };
 
 export type ProjectDetail = ProjectSummary & {
+  hardware?: Hardware | null;
   releases?: ProjectRelease[];
   lineage?: (Pick<ProjectRelease, "number" | "title" | "creator" | "license"> & { slug: string })[];
   description: string | null;

@@ -116,7 +116,8 @@ def test_create_project_defaults_to_private_draft_and_returns_public_shape(
     )
     assert response.status_code == 201, response.text
     body = response.json()
-    assert set(body) == PROJECT_KEYS | {"lineage", "releases"}
+    assert set(body) == PROJECT_KEYS | {"lineage", "releases", "hardware"}
+    assert body["hardware"] is None
     assert body["slug"] == "line-follower"
     assert body["title"] == "Line Follower"
     assert body["summary"] == "A two-sensor line follower."
@@ -1288,3 +1289,38 @@ def test_activity_counts_only_current_public_work(content_client, content_fake_e
     assert c.get(url).status_code == 401
     create_verified_content(c, content_fake_email)
     assert not any(c.get(url).json()["activity"].values())
+
+
+def test_hardware_bom_version_binding(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Desk lamp", slug="lamp",
+                                     creator_slug="maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/lamp"
+    part = dict(references="r1, R2", quantity=2, part="10k", dnp=True)
+    board = dict(revision="A", pcb="lamp.kicad_pcb", target="LED board", firmware="v1",
+                 documentation="Assembly notes", parts=[part])
+    for invalid in (dict(board, parts=[part, part]), dict(board, parts=[dict(part, quantity=1)]),
+                    dict(board, target=""), dict(board, storage_key="x"), dict(board, revision=" ")):
+        assert c.patch(edit, headers=h, json={"hardware": invalid}).status_code == 422
+    assert c.patch(edit, json={"hardware": board}).status_code == 403
+    for revision in ("A", "B", "B"):
+        c.patch(edit, headers=h, json={"hardware": dict(board, revision=revision)}).raise_for_status()
+    releases = c.get("/api/projects/lamp").json()["releases"]
+    assert len(releases) == 3 and releases[2]["hardware"] is None
+    assert [r["hardware"]["revision"] for r in releases[:2]] == ["B", "A"]
+    assert releases[1]["hardware"]["parts"][0]["references"] == "r1, R2"
+    assert releases[1]["hardware"]["parts"][0]["dnp"] is True
+    restore = edit + "/releases/2/restore?expected="
+    assert c.post(restore + "2", headers=h).status_code == 409
+    assert c.post(restore + "3", headers=h).json()["number"] == 4
+    latest = c.get("/api/projects/lamp").json()
+    assert latest["hardware"] == releases[1]["hardware"]
+    assert latest["releases"][1:] == releases
+    c.patch(edit, headers=h, json={"hardware": None}).raise_for_status()
+    removed = c.get("/api/projects/lamp").json()
+    assert removed["hardware"] is None and removed["releases"][1]["hardware"] == latest["hardware"]
+    c.cookies.clear()
+    other = create_verified_content(c, content_fake_email)
+    assert c.patch(edit, headers={"X-CSRF-Token": other["csrf_token"]},
+                   json={"hardware": None}).status_code == 404

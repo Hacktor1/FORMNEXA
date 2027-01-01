@@ -166,7 +166,40 @@ class ProjectCreateRequest(BaseModel):
         return _multiline(value, max_length=20000, allow_empty=True)
 
 
+class Component(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    references: str = Field(min_length=1, max_length=240, pattern=r"^[a-zA-Z][a-zA-Z0-9_-]*(, *[a-zA-Z][a-zA-Z0-9_-]*)*$")
+    part: str = Field(min_length=1, max_length=100, pattern=r"^[^\x00-\x1f]+$")
+    manufacturer: str = Field(default="", max_length=100, pattern=r"^[^\x00-\x1f]*$")
+    quantity: int = Field(ge=1, le=10000)
+    dnp: bool = False
+
+
+class Hardware(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, strict=True)
+    revision: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f]+$")
+    pcb: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f]*$")
+    firmware: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f]*$")
+    target: str = Field(default="", max_length=100, pattern=r"^[^\x00-\x1f]*$")
+    documentation: str = Field(default="", max_length=6000, pattern=r"^[^\x00]*$")
+    parts: list[Component] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_parts(self):
+        seen = set()
+        for part in self.parts:
+            refs = [ref.strip().upper() for ref in part.references.split(",")]
+            if len(refs) != part.quantity or len(set(refs)) != len(refs) or seen.intersection(refs):
+                raise ValueError("List each placement once and match quantity")
+            part.references = ", ".join(r.strip() for r in part.references.split(","))
+            seen.update(refs)
+        if self.firmware and not self.target:
+            raise ValueError("A firmware entry requires a target")
+        return self
+
+
 class ProjectUpdateRequest(BaseModel):
+    hardware: Hardware | None = None
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(default=None, min_length=1, max_length=220)
@@ -255,6 +288,7 @@ class ReleaseFile(BaseModel):
 
 
 class Release(BaseModel):
+    hardware: Hardware | None = None
     deprecated: bool = False
     note: str = ""
     restored_from: int | None = None
@@ -270,6 +304,7 @@ class Release(BaseModel):
 
 
 class ProjectDetail(ProjectSummary):
+    hardware: Hardware | None = None
     lineage: list[Attribution] = Field(default_factory=list)
     releases: list[Release] = Field(default_factory=list)
     description: str | None
