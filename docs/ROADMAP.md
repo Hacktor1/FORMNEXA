@@ -43,7 +43,7 @@ Structured guides now snapshot ordered steps, tools, duration, skill level, safe
 - Step media and production specifications.
 
 - Learn and advanced multi-creator collaboration.
-- Boolean operations, multi-axis part rotation, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
+- General mesh Booleans, multi-axis part rotation, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
 **Current position** — Stage 3 electronics and versioned build guides. Production release review is separate.
@@ -239,9 +239,11 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**Block operations.** Two overlapping, unrotated blocks on a 0.001 mm face grid support intersection, union and first minus second when the exact result fits one valid block. Other results are disabled. Undo restores both operands. Saving JSON stores the result, not the operation history.
+
 **Spacing preview.** A local geometry rule arranges parts in number order along X with a 5 mm gap between rounded bounding boxes. Review coordinates before applying, or close the preview without changes. Undo restores the previous positions. This tool uses no model or provider.
 
-**Local assembly editor.** Expand 3D Studio in a workspace project. Add up to eight blocks or 64-sided elliptic cylinders. Select in plan view or by number, edit dimensions and XYZ base center in mm, rotate about Z and align individual axes to part 1. The detail slider changes the camera. Undo/redo holds 50 edits in memory. Save version 1 assembly JSON before leaving (8 KiB import limit, legacy single parts accepted). STL uses millimetres by convention and separate shells. Touching or overlapping axis-aligned bounds block export even when actual objects might clear. Check in a slicer. Use project uploads and normal approval to release the file. No autosave, direct publishing, Boolean union or printability guarantee.
+**Local assembly editor.** Expand 3D Studio in a workspace project. Add up to eight blocks or 64-sided elliptic cylinders. Select in plan view or by number, edit dimensions and XYZ base center in mm, rotate about Z and align individual axes to part 1. The detail slider changes the camera. Undo/redo holds 50 edits in memory. Save version 1 assembly JSON before leaving (8 KiB import limit, legacy single parts accepted). STL uses millimetres by convention and separate shells. Touching or overlapping axis-aligned bounds block export even when actual objects might clear. Check in a slicer. Use project uploads and normal approval to release the file. No autosave, direct publishing, general mesh union or printability guarantee.
 
 - Browser-based 3D modeling: primitives, transformations and precise dimensions, alignment, Boolean operations, parametric features, export to common 3D formats.
 - Approachable, inspired by the simplicity of Tinkercad, but with its own identity and a path toward more advanced modeling.
@@ -370,7 +372,7 @@ The following are planned stages or later ambitions, **not current work**:
 
 - Content ownership, authorization, user profiles, uploads, publishing, drafts, Creator Studio.
 - PCB tools, firmware tooling, component/BOM features.
-- Boolean operations, multi-axis part rotation, PCB Studio, AI Design Assistant.
+- General mesh Booleans, multi-axis part rotation, PCB Studio, AI Design Assistant.
 - Marketplace, payments, pricing, payouts.
 - Manufacturing integrations, printer management, CNC control, production systems.
 - Database migrations or schema changes (this documentation pass creates none).

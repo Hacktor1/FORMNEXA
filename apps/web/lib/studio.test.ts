@@ -132,3 +132,69 @@ it("previews spacing without changing transforms or exceeding position limits", 
   expect(rowLayout(Array(4).fill({ ...block, width: 2000 }))).toBeNull();
   expect(rowLayout(next)).toEqual(next);
 });
+
+import { boxOperation } from "./studio";
+it("keeps only exact single-block Boolean results with closed outward STL", () => {
+  const pair = [block, { ...block, x: 25 }];
+  for (const [op, left, right] of [
+    ["intersection", 5, 20],
+    ["union", -20, 45],
+    ["subtract", -20, 5],
+  ] as const) {
+    const result = boxOperation(pair, op)!;
+    expect(geometry(result).bounds).toEqual([
+      [left, right],
+      [-10, 10],
+      [0, 8],
+    ]);
+    const reopened = readAssembly(
+      JSON.stringify({ version: 1, parts: [result] }),
+    );
+    expect(reopened).toEqual([result]);
+    const view = new DataView(assemblySTL(reopened));
+    const edges = new Map<string, number>();
+    let volume = 0;
+    for (let i = 0; i < 12; i++) {
+      const vec = (k: number) =>
+        [0, 1, 2].map((j) =>
+          view.getFloat32(84 + 50 * i + 12 * k + 4 * j, true),
+        );
+      const [n, a, b, c] = [0, 1, 2, 3].map(vec);
+      expect(
+        n.reduce((s, v, k) => s + v * (a[k] - [result.x, 0, 4][k]), 0),
+      ).toBeGreaterThan(0);
+      volume +=
+        a.reduce(
+          (s, x, k) =>
+            s +
+            x *
+              (b[(k + 1) % 3] * c[(k + 2) % 3] -
+                b[(k + 2) % 3] * c[(k + 1) % 3]),
+          0,
+        ) / 6;
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ]) {
+        const key = u + ":" + v;
+        edges.set(key, (edges.get(key) ?? 0) + 1);
+      }
+    }
+    expect(volume).toBeCloseTo((right - left) * 20 * 8);
+    expect(edges.size).toBe(36);
+    for (const key of edges.keys())
+      expect(edges.get(key.split(":").reverse().join(":"))).toBe(1);
+  }
+  for (const other of [
+    { ...block, x: 40 },
+    { ...block, x: 40.0001 },
+    { ...block, turn: 1 },
+    { ...block, shape: "round" as const },
+  ]) {
+    expect(boxOperation([block, other], "intersection")).toBeNull();
+  }
+  expect(boxOperation([block, { ...block, x: 5, y: 4 }], "union")).toBeNull();
+  expect(boxOperation([block, { ...block, width: 10 }], "subtract")).toBeNull();
+  expect(boxOperation([block, block], "subtract")).toBeNull();
+});

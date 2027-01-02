@@ -103,6 +103,11 @@ test("an older release forks into a private Czech draft with locked attribution"
   expect(solid.length).toBe(684);
   expect(solid.readFloatLE(96)).toBe(-31);
   await page.getByRole("button",{name:"Přidat díl",exact:true}).click();
+  await page.getByLabel("X (mm)",{exact:true}).fill("25");
+  await page.getByText("Operace s kvádry",{exact:true}).click();
+  await page.getByRole("button",{name:"Sjednotit"}).click();
+  await expect(page.getByLabel("Šířka (mm)")).toHaveValue("76");
+  await page.getByRole("button",{name:"Zpět",exact:true}).click();
   await page.getByLabel("Otočení Z",{exact:true}).fill("90");
   await page.getByLabel("X (mm)",{exact:true}).fill("75");
   await page.getByRole("button",{name:"K dílu 1 · X"}).click();

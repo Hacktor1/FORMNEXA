@@ -172,3 +172,65 @@ export function rowLayout(parts: Piece[]): Piece[] | null {
     return null;
   return result;
 }
+
+// Integer micrometres avoid treating a small gap as a coincident plane.
+// Only return solids representable by the existing single-block schema.
+export function boxOperation(
+  parts: Piece[],
+  op: "intersection" | "union" | "subtract",
+): Piece | null {
+  if (
+    parts.length !== 2 ||
+    parts.some((p) => !validPiece(p) || p.shape !== "block" || p.turn !== 0)
+  )
+    return null;
+  const boxes = parts.map((p) =>
+    [
+      [p.x - p.width / 2, p.x + p.width / 2],
+      [p.y - p.depth / 2, p.y + p.depth / 2],
+      [p.z, p.z + p.height],
+    ].map((pair) => pair.map((n) => n * 1000)),
+  );
+  if (boxes.flat(2).some((v) => Math.abs(Math.round(v) - v) > 1e-8))
+    return null;
+  const [a, b] = boxes.map((box) => box.map((pair) => pair.map(Math.round)));
+  const overlap = a.map(([lo, hi], i) => [
+    Math.max(lo, b[i][0]),
+    Math.min(hi, b[i][1]),
+  ]);
+  if (overlap.some(([lo, hi]) => hi <= lo)) return null;
+  let result = overlap;
+  if (op === "union") {
+    const span = a.map(([lo, hi], i) => [
+      Math.min(lo, b[i][0]),
+      Math.max(hi, b[i][1]),
+    ]);
+    const volume = (box: number[][]) =>
+      box.reduce((v, [lo, hi]) => v * BigInt(hi - lo), BigInt(1));
+    if (volume(span) !== volume(a) + volume(b) - volume(overlap)) return null;
+    result = span;
+  }
+  if (op === "subtract") {
+    const cuts = overlap.map(([lo, hi], i) => [lo - a[i][0], a[i][1] - hi]);
+    if (cuts.flat().filter((v) => v > 0).length !== 1) return null;
+    result = a.map(([lo, hi], i) =>
+      cuts[i][0]
+        ? [lo, overlap[i][0]]
+        : cuts[i][1]
+          ? [overlap[i][1], hi]
+          : [lo, hi],
+    );
+  }
+  const [[l, r], [f, t], [z, h]] = result;
+  const p: Piece = {
+    shape: "block",
+    x: (l + r) / 2000,
+    y: (f + t) / 2000,
+    z: z / 1000,
+    turn: 0,
+    width: (r - l) / 1000,
+    depth: (t - f) / 1000,
+    height: (h - z) / 1000,
+  };
+  return validPiece(p) ? p : null;
+}

@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   mesh,
   normal,
+  boxOperation,
   rowLayout,
   assemblySTL,
   geometry,
@@ -308,6 +309,43 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
             ? "Obálky dílů se dotýkají nebo překrývají. Před exportem je oddělte."
             : "Bounding boxes touch or overlap. Separate them before export."}
         </p>
+      )}
+      {ok && parts.length === 2 && (
+        <details className="my-3 rounded-lg border border-border p-3">
+          <summary className="cursor-pointer font-medium">
+            {cs ? "Operace s kvádry" : "Block operations"}
+          </summary>
+          <p className="my-2 text-muted">
+            {cs
+              ? "Dva překrývající se kvádry bez otočení. Stěny musí ležet na mřížce 0,001 mm. Použít lze jen výsledek ve tvaru jednoho kvádru v mezích editoru. Nahradí oba díly a lze jej vrátit."
+              : "Two overlapping blocks with zero rotation and faces on a 0.001 mm grid. Only a single block within editor limits is supported. Applying replaces both parts and can be undone."}
+          </p>
+          {(["union", "intersection", "subtract"] as const).map((op, i) => {
+            const next = boxOperation(parts, op);
+            return (
+              <div className="flex flex-wrap items-center gap-2 py-1" key={op}>
+                <button
+                  className={button}
+                  disabled={!next}
+                  onClick={() => next && commit([next], 0)}
+                >
+                  {
+                    (cs
+                      ? ["Sjednotit", "Průnik", "Odečíst 2 od 1"]
+                      : ["Union", "Intersection", "Subtract 2 from 1"])[i]
+                  }
+                </button>
+                <span className="text-muted">
+                  {next
+                    ? [next.width, next.depth, next.height].join(" × ") + " mm"
+                    : cs
+                      ? "Nelze použít"
+                      : "Unavailable"}
+                </span>
+              </div>
+            );
+          })}
+        </details>
       )}
       {ok && parts.length > 1 && (
         <details
