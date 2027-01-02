@@ -121,3 +121,14 @@ it("reads legacy dimensions unchanged and independently decodes both exported so
     [0, 11],
   ]);
 });
+
+import { rowLayout } from "./studio";
+it("previews spacing without changing transforms or exceeding position limits", () => {
+  const parts = [block, { ...block, turn: 90, y: 3, z: 4 }];
+  const next = rowLayout(parts)!;
+  expect(next.map((p) => p.x)).toEqual([-12.5, 22.5]);
+  expect(next[1]).toEqual({ ...parts[1], x: 22.5 });
+  expect(parts[0].x).toBe(0);
+  expect(rowLayout(Array(4).fill({ ...block, width: 2000 }))).toBeNull();
+  expect(rowLayout(next)).toEqual(next);
+});

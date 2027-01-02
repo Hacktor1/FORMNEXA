@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   mesh,
   normal,
+  rowLayout,
   assemblySTL,
   geometry,
   separated,
@@ -95,6 +96,7 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
     "rounded-md border border-border px-3 py-2 motion-safe:transition-colors hover:border-accent disabled:opacity-50";
   const ok = parts.every(validPiece);
   const groups = ok ? parts.map(geometry) : [];
+  const proposal = ok && parts.length > 1 ? rowLayout(parts) : null;
   const clear = ok && separated(groups);
   const extent = (k: number) => groups.flatMap((g) => g.bounds[k]);
   const x = extent(0),
@@ -306,6 +308,45 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
             ? "Obálky dílů se dotýkají nebo překrývají. Před exportem je oddělte."
             : "Bounding boxes touch or overlap. Separate them before export."}
         </p>
+      )}
+      {ok && parts.length > 1 && (
+        <details
+          className="my-3 rounded-lg border border-border bg-bg p-3"
+          key={JSON.stringify(parts)}
+        >
+          <summary className="cursor-pointer text-accent-strong">
+            {cs ? "Navrhnout rozestupy" : "Preview spacing"}
+          </summary>
+          <p className="my-2 text-muted">
+            {cs
+              ? "Místní výpočet seřadí díly podle čísla podél X s mezerou 5 mm mezi zaokrouhlenými obálkami. Y, Z a otočení zůstanou stejné."
+              : "Local calculation places parts in number order along X with 5 mm between rounded bounds. Y, Z and rotation stay unchanged."}
+          </p>
+          {proposal ? (
+            <>
+              <ol className="my-3 space-y-1 tabular-nums">
+                {proposal.map((p, i) => (
+                  <li key={i} className="[overflow-wrap:anywhere]">
+                    {cs ? "Díl" : "Part"} {i + 1} · X {parts[i].x} → {p.x} mm
+                  </li>
+                ))}
+              </ol>
+              <button
+                className={button}
+                disabled={proposal.every((p, i) => p.x === parts[i].x)}
+                onClick={() => commit(proposal)}
+              >
+                {cs ? "Použít rozestupy" : "Apply spacing"}
+              </button>
+            </>
+          ) : (
+            <p role="status">
+              {cs
+                ? "Díly se nevejdou do rozsahu souřadnic."
+                : "Parts exceed the coordinate range."}
+            </p>
+          )}
+        </details>
       )}
       <p className="my-2 font-medium">
         {cs ? "Detail dílu" : "Part detail"} · {index + 1}

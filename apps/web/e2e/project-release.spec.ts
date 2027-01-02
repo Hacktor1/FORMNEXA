@@ -107,6 +107,13 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.getByLabel("X (mm)",{exact:true}).fill("75");
   await page.getByRole("button",{name:"K dílu 1 · X"}).click();
   await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
+  await page.getByText("Navrhnout rozestupy",{exact:true}).click();
+  await expect(page.getByText("Díl 2 · X 0 → 33.5 mm")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
+  await page.getByRole("button",{name:"Použít rozestupy"}).click();
+  await expect(page.getByRole("button",{name:"Export STL"})).toBeEnabled();
+  await page.getByRole("button",{name:"Zpět",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
   await page.getByRole("button",{name:"Zpět",exact:true}).click();
   await expect(page.getByLabel("X (mm)",{exact:true})).toHaveValue("75");
   await page.getByRole("button",{name:"Znovu",exact:true}).click();

@@ -239,6 +239,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**Spacing preview.** A local geometry rule arranges parts in number order along X with a 5 mm gap between rounded bounding boxes. Review coordinates before applying, or close the preview without changes. Undo restores the previous positions. This tool uses no model or provider.
+
 **Local assembly editor.** Expand 3D Studio in a workspace project. Add up to eight blocks or 64-sided elliptic cylinders. Select in plan view or by number, edit dimensions and XYZ base center in mm, rotate about Z and align individual axes to part 1. The detail slider changes the camera. Undo/redo holds 50 edits in memory. Save version 1 assembly JSON before leaving (8 KiB import limit, legacy single parts accepted). STL uses millimetres by convention and separate shells. Touching or overlapping axis-aligned bounds block export even when actual objects might clear. Check in a slicer. Use project uploads and normal approval to release the file. No autosave, direct publishing, Boolean union or printability guarantee.
 
 - Browser-based 3D modeling: primitives, transformations and precise dimensions, alignment, Boolean operations, parametric features, export to common 3D formats.

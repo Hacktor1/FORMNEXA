@@ -150,3 +150,25 @@ export function assemblySTL(parts: Piece[]) {
   );
   return data;
 }
+
+// Conservative X intervals, independent of Y/Z. Round outwards to keep at least 5 mm.
+export function rowLayout(parts: Piece[]): Piece[] | null {
+  if (parts.length < 2 || parts.length > 8 || !parts.every(validPiece))
+    return null;
+  const half = parts.map(
+    (p) =>
+      Math.ceil(
+        Math.max(...geometry({ ...p, x: 0 }).bounds[0].map(Math.abs)) * 100,
+      ) / 100,
+  );
+  const span = half.reduce((n, h) => n + 2 * h, 0) + 5 * (parts.length - 1);
+  let cursor = -span / 2;
+  const result = parts.map((p, i) => {
+    const x = Number((cursor + half[i]).toFixed(3));
+    cursor += 2 * half[i] + 5;
+    return { ...p, x };
+  });
+  if (!result.every(validPiece) || !separated(result.map(geometry)))
+    return null;
+  return result;
+}
