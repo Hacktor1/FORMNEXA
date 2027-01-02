@@ -51,14 +51,102 @@ export function normal([a, b, c]: Face): Point {
   return n.map((t) => t / Math.hypot(...n)) as Point;
 }
 export function stl(p: Part) {
-  const faces = mesh(p),
-    data = new ArrayBuffer(84 + 50 * faces.length),
+  return binary(mesh(p));
+}
+function binary(faces: Face[]) {
+  const data = new ArrayBuffer(84 + 50 * faces.length),
     view = new DataView(data);
   view.setUint32(80, faces.length, true);
   faces.forEach((face, i) =>
     [...normal(face), ...face.flat()].forEach((x, j) =>
       view.setFloat32(84 + 50 * i + 4 * j, x, true),
     ),
+  );
+  return data;
+}
+export type Piece = Part & { x: number; y: number; z: number; turn: number };
+export const origin = { x: 0, y: 0, z: 0, turn: 0 };
+export function validPiece(p: Piece) {
+  return (
+    validPart(p) &&
+    [p.x, p.y, p.z, p.turn].every(Number.isFinite) &&
+    Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) <= 2000 &&
+    Math.abs(p.turn) <= 360
+  );
+}
+export function readAssembly(text: string): Piece[] {
+  const value = JSON.parse(text);
+  if (
+    value &&
+    typeof value === "object" &&
+    "version" in value &&
+    value.version !== 1
+  )
+    throw new RangeError("version");
+  const rows =
+    value.version === 1
+      ? value.parts
+      : !("version" in value) && !("parts" in value)
+        ? [{ ...value, ...origin }]
+        : null;
+  if (
+    !Array.isArray(rows) ||
+    !rows.length ||
+    rows.length > 8 ||
+    !rows.every(validPiece)
+  )
+    throw Error("assembly");
+  return rows.map(({ shape, width, depth, height, x, y, z, turn }) => ({
+    shape,
+    width,
+    depth,
+    height,
+    x,
+    y,
+    z,
+    turn,
+  }));
+}
+export function geometry(p: Piece) {
+  if (!validPiece(p)) throw Error("piece");
+  const a = (p.turn * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a);
+  function place([x, y, z]: Point): Point {
+    return [p.x + x * c - y * s, p.y + x * s + y * c, p.z + z].map(
+      Math.fround,
+    ) as Point;
+  }
+  const faces = mesh(p).map((face) => face.map(place) as Face);
+  const vertices = faces.flat();
+  const bounds = [0, 1, 2].map((i) => {
+    const v = vertices.map((point) => point[i]);
+    return [Math.min(...v), Math.max(...v)];
+  });
+  const outline = faces
+    .filter(([a, b, c]) => a[2] === b[2] && a[2] !== c[2])
+    .map(([a]) => a);
+  return { faces, bounds, outline };
+}
+export function separated(groups: ReturnType<typeof geometry>[]) {
+  return groups.every(({ bounds: a }, i) =>
+    groups
+      .slice(i + 1)
+      .every(({ bounds: b }) =>
+        a.some(([min, max], k) => max < b[k][0] || min > b[k][1]),
+      ),
+  );
+}
+export function assemblySTL(parts: Piece[]) {
+  if (!parts.length || parts.length > 8) throw Error("count");
+  const groups = parts.map(geometry);
+  if (!separated(groups)) throw Error("overlap");
+  const faces = groups.flatMap((g) => g.faces);
+  if (faces.some((f) => !normal(f).every(Number.isFinite)))
+    throw Error("degenerate");
+  const data = binary(faces);
+  new Uint8Array(data).set(
+    new TextEncoder().encode("FORMNEXA mm - separate shells, no union"),
   );
   return data;
 }

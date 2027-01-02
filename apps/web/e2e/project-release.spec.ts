@@ -92,17 +92,37 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.locator("#v1 summary").first().press("Enter");
   await page.getByRole("button", { name: "Odvodit tuto verzi" }).click();
   await page.waitForURL("**/cs/workspace/projects/*/edit");
-  await page.getByText("3D Studio · Samostatný díl").click();
-  await page.getByLabel("Šířka (mm)").fill("62");
+  await page.getByText("3D Studio · Sestava").click();
+  const loadPart=page.getByLabel("Otevřít sestavu z JSON");
+  await loadPart.setInputFiles({name:"old.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({shape:"block",width:62,depth:25,height:10}))});
+  await expect(page.getByLabel("Šířka (mm)")).toHaveValue("62");
+  await loadPart.setInputFiles({name:"future.json",mimeType:"application/json",buffer:Buffer.from('{"version":2}')});
+  await expect(page.getByText("Nepodporovaná verze sestavy.")).toBeVisible();
   const [model]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
   const solid=await readFile(await model.path());
   expect(solid.length).toBe(684);
   expect(solid.readFloatLE(96)).toBe(-31);
+  await page.getByRole("button",{name:"Přidat díl",exact:true}).click();
+  await page.getByLabel("Otočení Z",{exact:true}).fill("90");
+  await page.getByLabel("X (mm)",{exact:true}).fill("75");
+  await page.getByRole("button",{name:"K dílu 1 · X"}).click();
+  await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
+  await page.getByRole("button",{name:"Zpět",exact:true}).click();
+  await expect(page.getByLabel("X (mm)",{exact:true})).toHaveValue("75");
+  await page.getByRole("button",{name:"Znovu",exact:true}).click();
+  await expect(page.getByLabel("X (mm)",{exact:true})).toHaveValue("0");
+  await page.getByRole("button",{name:"Zpět",exact:true}).click();
+  const [pair]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
+  const pairBytes=await readFile(await pair.path());
+  expect(pairBytes.readUInt32LE(80)).toBe(24);
+  expect(pairBytes.readFloatLE(696)).toBe(87.5);
   const [saved]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Uložit JSON"}).click()]);
   await page.getByLabel("Šířka (mm)").fill("0");
   await expect(page.getByRole("button",{name:"Export STL"})).toBeDisabled();
-  await page.getByLabel("Otevřít díl z JSON").setInputFiles(await saved.path());
+  await page.getByLabel("Otevřít sestavu z JSON").setInputFiles(await saved.path());
   await expect(page.getByLabel("Šířka (mm)")).toHaveValue("62");
+  await page.getByLabel("Vybraný díl").selectOption("1");
+  await expect(page.getByLabel("Otočení Z",{exact:true})).toHaveValue("90");
   await expect(page.locator('input[name="title"]')).toHaveValue("First frame");
   await expect(page.locator('select[name="license_id"]')).toBeDisabled();
   await expect(page.getByText(/@browser-maker/).first()).toBeVisible();
@@ -145,11 +165,13 @@ test("an older release forks into a private Czech draft with locked attribution"
   await expect(page.locator("#v2")).toContainText("Archiv příloh");
   const editPath = new URL(page.url()).pathname;
   await page.goto(editPath.replace(/^\/cs\//, "/"));
-  await page.getByText("3D Studio · Single part").click();
+  await page.getByText("3D Studio · Assembly").click();
   await page.getByLabel("Part shape").selectOption("round");
+  await page.getByRole("button",{name:"Add part",exact:true}).click();
+  await page.getByLabel("Rotation Z",{exact:true}).fill("45");
   const [round]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
   const cylinder=await readFile(await round.path());
-  expect(cylinder.readUInt32LE(80)).toBe(252);
+  expect(cylinder.readUInt32LE(80)).toBe(264);
   const attachments = [
     {name:"housing.stl",buffer:cylinder},
     {name:"Lamp.kicad_sch",buffer:Buffer.from('(kicad_sch (version 20231120) (generator "fixture") (lib_symbols))')},

@@ -44,3 +44,17 @@ test("login panel respects reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(panel).toHaveCSS("animation-name", "reveal-panel");
 });
+
+test("mobile project query survives both locale switches",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/cs/explore?view=projects&q=Dr%C5%BE%C3%A1k&page=2");
+ for(const path of ["/explore","/cs/explore"]){
+ const link=page.locator('header a[href^="'+path+'?"]:visible').first();
+ if(!await link.count())await page.locator('[aria-controls="mobile-navigation"]').click();
+ await page.locator('a[href^="'+path+'?"]:visible').first().click();
+ await page.waitForURL(u=>u.pathname===path,{timeout:6000});
+ const params=new URL(page.url()).searchParams;
+ expect([params.get("view"),params.get("q"),params.get("page")]).toEqual(["projects","Držák","2"]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ }
+});

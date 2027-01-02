@@ -43,7 +43,7 @@ Structured guides now snapshot ordered steps, tools, duration, skill level, safe
 - Step media and production specifications.
 
 - Learn and advanced multi-creator collaboration.
-- Multi-part 3D modeling, Boolean operations, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
+- Boolean operations, multi-axis part rotation, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
 **Current position** — Stage 3 electronics and versioned build guides. Production release review is separate.
@@ -183,7 +183,7 @@ Stages 3–6 are explicitly later. They depend on the core loop being real: some
 
 Open Electronics and BOM, enter a board revision, then add positions and parts. A row has a part number, optional manufacturer, placement references, quantity and an optional do-not-populate flag. Quantity includes unpopulated positions. Each reference must be unique across rows. Firmware identifiers require a target. Documentation stays in the author’s language.
 
-Saving changes on a published public project creates an immutable release when file safety checks pass. Previous releases keep their own board records. Restoring a release also restores its hardware data. A release from before this feature has no board record. PCB and firmware identifiers are plain text. The separate project file manager accepts KiCad layouts (.kicad_pcb), schematics (.kicad_sch), footprints (.kicad_mod) and Intel HEX (.hex) up to 8 MiB each. Upload before releasing the hardware revision and check the file manifest. The manifest pins approved bytes and filenames alongside the BOM. Identifiers are not an automatic compatibility guarantee. Cross-project component search, additional file formats and automatic compatibility checks are deferred.
+Saving changes on a published public project creates an immutable release when file safety checks pass. Previous releases keep their own board records. Restoring a release also restores its hardware data. A release from before this feature has no board record. PCB and firmware identifiers are plain text. The separate project file manager accepts KiCad layouts (.kicad_pcb), schematics (.kicad_sch), footprints (.kicad_mod) and Intel HEX (.hex) up to 8 MiB each. Upload before releasing the hardware revision and check the file manifest. The manifest pins approved bytes and filenames alongside the BOM. Identifiers are not an automatic compatibility guarantee. Projects now searches public licensed BOMs. Release comparisons flag changes to files, board and firmware targets, parts and guides. Additional formats and automatic electrical verification are deferred.
 
 The CSV preview supports single-line UTF-8 records with comma or semicolon delimiters, quoted values and up to 100 component rows (256 KiB). Map reference, part, quantity and DNP columns explicitly, optionally map manufacturer, review and replace form rows. Save separately after checking the board revision. The original CSV stays local. Example KiCad and Fusion headers are in apps/web/e2e/fixtures.
 
@@ -239,7 +239,7 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
-**First local editor.** Open a workspace project and expand 3D Studio. Choose a block or 64-sided elliptic cylinder, set dimensions in millimetres and rotate the view. Save editable JSON locally before leaving. Reopen only a part JSON (2 KiB maximum). Export binary STL and use the existing project upload and approval flow to include it in a release. No autosave, direct publishing, Boolean operations or assembly editor yet.
+**Local assembly editor.** Expand 3D Studio in a workspace project. Add up to eight blocks or 64-sided elliptic cylinders. Select in plan view or by number, edit dimensions and XYZ base center in mm, rotate about Z and align individual axes to part 1. The detail slider changes the camera. Undo/redo holds 50 edits in memory. Save version 1 assembly JSON before leaving (8 KiB import limit, legacy single parts accepted). STL uses millimetres by convention and separate shells. Touching or overlapping axis-aligned bounds block export even when actual objects might clear. Check in a slicer. Use project uploads and normal approval to release the file. No autosave, direct publishing, Boolean union or printability guarantee.
 
 - Browser-based 3D modeling: primitives, transformations and precise dimensions, alignment, Boolean operations, parametric features, export to common 3D formats.
 - Approachable, inspired by the simplicity of Tinkercad, but with its own identity and a path toward more advanced modeling.
@@ -368,7 +368,7 @@ The following are planned stages or later ambitions, **not current work**:
 
 - Content ownership, authorization, user profiles, uploads, publishing, drafts, Creator Studio.
 - PCB tools, firmware tooling, component/BOM features.
-- Multi-part 3D modeling, Boolean operations, PCB Studio, AI Design Assistant.
+- Boolean operations, multi-axis part rotation, PCB Studio, AI Design Assistant.
 - Marketplace, payments, pricing, payouts.
 - Manufacturing integrations, printer management, CNC control, production systems.
 - Database migrations or schema changes (this documentation pass creates none).

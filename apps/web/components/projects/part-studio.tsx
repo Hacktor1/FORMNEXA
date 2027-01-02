@@ -3,7 +3,13 @@ import { useState } from "react";
 import {
   mesh,
   normal,
-  stl,
+  assemblySTL,
+  geometry,
+  separated,
+  origin,
+  validPiece,
+  readAssembly,
+  type Piece,
   validPart,
   type Part,
   type Point,
@@ -72,47 +78,244 @@ function download(name: string, data: Blob) {
 }
 export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
   const cs = locale === "cs";
-  const [part, set] = useState(initial),
-    [angle, rotate] = useState(30),
+  type State = { parts: Piece[]; index: number };
+  const [current, set] = useState<State>({
+    parts: [{ ...initial, ...origin }],
+    index: 0,
+  });
+  const [past, back] = useState<State[]>([]),
+    [future, forward] = useState<State[]>([]);
+  const { parts, index } = current,
+    part = parts[index];
+  const [angle, rotate] = useState(30),
     [message, notify] = useState("");
   const field =
     "block w-full min-w-0 rounded-md border border-border bg-surface-2 p-2";
   const button =
     "rounded-md border border-border px-3 py-2 motion-safe:transition-colors hover:border-accent disabled:opacity-50";
-  const ok = validPart(part);
-  function edit(p: Part) {
-    set(p);
+  const ok = parts.every(validPiece);
+  const groups = ok ? parts.map(geometry) : [];
+  const clear = ok && separated(groups);
+  const extent = (k: number) => groups.flatMap((g) => g.bounds[k]);
+  const x = extent(0),
+    y = extent(1);
+  const size = ok
+    ? Math.max(
+        Math.max(...x) - Math.min(...x),
+        Math.max(...y) - Math.min(...y),
+      ) * 1.15
+    : 1;
+  function commit(parts: Piece[], index = current.index) {
+    back([...past.slice(-49), current]);
+    forward([]);
+    set({ parts, index });
     notify("");
+  }
+  function edit(p: Piece) {
+    commit(parts.map((v, i) => (i === index ? p : v)));
   }
   async function open(file: File) {
     try {
-      if (file.size > 2048) throw Error();
-      const { shape, width, height, depth } = JSON.parse(await file.text());
-      const p = { shape, width, height, depth };
-      if (!validPart(p)) throw Error();
-      edit(p);
-      notify(cs ? "Díl načten." : "Part loaded.");
-    } catch {
-      notify(cs ? "Neplatný soubor dílu." : "Invalid part file.");
+      if (file.size > 8192) throw Error();
+      commit(readAssembly(await file.text()), 0);
+      notify(cs ? "Sestava načtena." : "Assembly loaded.");
+    } catch (error) {
+      notify(
+        error instanceof RangeError
+          ? cs
+            ? "Nepodporovaná verze sestavy."
+            : "Unsupported assembly version."
+          : cs
+            ? "Neplatný soubor sestavy."
+            : "Invalid assembly file.",
+      );
     }
   }
   return (
     <details className="my-4 min-w-0 rounded-xl border border-border bg-surface p-4 text-sm">
       <summary className="cursor-pointer font-semibold">
         <Icon name="grid" className="mr-2 inline size-4 text-accent-strong" />
-        3D Studio · {cs ? "Samostatný díl" : "Single part"}
+        3D Studio · {cs ? "Sestava" : "Assembly"}
       </summary>
       <p className="my-3 text-muted">
         {cs
-          ? "Pracujete lokálně. Před odchodem uložte díl do JSON. Pro vydání nahrajte STL mezi soubory projektu."
-          : "Work stays local. Save the part as JSON before leaving. To release it, upload the STL in project files."}
+          ? "Pracujete lokálně. Před odchodem uložte sestavu do JSON. Pro vydání nahrajte STL mezi soubory projektu."
+          : "Work stays local. Save the assembly as JSON before leaving. To release it, upload the STL in project files."}
+      </p>
+
+      <div className="my-3 flex flex-wrap gap-2">
+        <button
+          className={button}
+          disabled={!past.length}
+          onClick={() => {
+            forward([current, ...future]);
+            set(past[past.length - 1]);
+            back(past.slice(0, -1));
+            notify("");
+          }}
+        >
+          {cs ? "Zpět" : "Undo"}
+        </button>
+        <button
+          className={button}
+          disabled={!future.length}
+          onClick={() => {
+            back([...past, current]);
+            set(future[0]);
+            forward(future.slice(1));
+            notify("");
+          }}
+        >
+          {cs ? "Znovu" : "Redo"}
+        </button>
+        <button
+          className={button}
+          disabled={!ok || parts.length >= 8}
+          onClick={() =>
+            commit(
+              [
+                ...parts,
+                {
+                  ...initial,
+                  ...origin,
+                  x: Math.min(2000, Math.ceil(Math.max(...x)) + 25),
+                },
+              ],
+              parts.length,
+            )
+          }
+        >
+          {cs ? "Přidat díl" : "Add part"}
+        </button>
+        <button
+          className={button}
+          disabled={parts.length === 1}
+          onClick={() =>
+            commit(
+              parts.filter((_, i) => i !== index),
+              Math.max(0, index - 1),
+            )
+          }
+        >
+          {cs ? "Odebrat díl" : "Remove part"}
+        </button>
+      </div>
+      <div className="mb-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <p>
+            {cs ? "Půdorys sestavy" : "Assembly top view"} · {parts.length}/8
+          </p>
+          {ok && (
+            <svg
+              className="mx-auto max-h-48 w-full rounded-lg bg-bg"
+              viewBox={[
+                (Math.min(...x) + Math.max(...x) - size) / 2,
+                (-Math.min(...y) - Math.max(...y) - size) / 2,
+                size,
+                size,
+              ].join(" ")}
+              aria-hidden="true"
+            >
+              {groups.map((g, i) => (
+                <polygon
+                  key={i}
+                  points={g.outline.map(([x, y]) => x + "," + -y).join(" ")}
+                  fill={i === index ? "#65A9FF" : "#98A3AF"}
+                  fillOpacity={0.65}
+                  stroke={i === index ? "#65A9FF" : "#98A3AF"}
+                  strokeWidth={size / 200}
+                  className="cursor-pointer"
+                  onClick={() => set({ parts, index: i })}
+                />
+              ))}
+            </svg>
+          )}
+        </div>
+        <div>
+          <label>
+            {cs ? "Vybraný díl" : "Selected part"}
+            <select
+              className={field}
+              value={index}
+              onChange={(e) => set({ parts, index: +e.target.value })}
+            >
+              {parts.map((v, i) => (
+                <option key={i} value={i}>
+                  {i + 1} ·{" "}
+                  {v.shape === "block"
+                    ? cs
+                      ? "Kvádr"
+                      : "Block"
+                    : cs
+                      ? "Válec"
+                      : "Cylinder"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="my-2 text-muted">
+            {cs
+              ? "Střed základny (mm) a otočení kolem Z (°)"
+              : "Base center (mm) and rotation around Z (°)"}
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(["x", "y", "z", "turn"] as const).map((k) => (
+              <label key={k}>
+                {k === "turn"
+                  ? cs
+                    ? "Otočení Z"
+                    : "Rotation Z"
+                  : k.toUpperCase() + " (mm)"}
+                <input
+                  className={field}
+                  type="number"
+                  step="any"
+                  value={Number.isFinite(part[k]) ? part[k] : ""}
+                  onChange={(e) =>
+                    edit({ ...part, [k]: e.target.valueAsNumber })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+          {index > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(["x", "y", "z"] as const).map((k) => (
+                <button
+                  className={button}
+                  key={k}
+                  onClick={() => edit({ ...part, [k]: parts[0][k] })}
+                >
+                  {cs ? "K dílu 1" : "Align to 1"} · {k.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {!ok && (
+        <p role="alert">
+          {cs
+            ? "Zkontrolujte rozměry, polohu (±2000 mm) a úhel (±360°)."
+            : "Check dimensions, position (±2000 mm) and angle (±360°)."}
+        </p>
+      )}
+      {ok && !clear && (
+        <p role="alert">
+          {cs
+            ? "Obálky dílů se dotýkají nebo překrývají. Před exportem je oddělte."
+            : "Bounding boxes touch or overlap. Separate them before export."}
+        </p>
+      )}
+      <p className="my-2 font-medium">
+        {cs ? "Detail dílu" : "Part detail"} · {index + 1}
       </p>
       <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          {ok ? (
+          {validPart(part) ? (
             <Preview
               part={part}
-              angle={angle}
+              angle={angle + (Number.isFinite(part.turn) ? part.turn : 0)}
               label={cs ? "Náhled dílu" : "Part preview"}
             />
           ) : (
@@ -173,16 +376,29 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
           ))}
         </div>
       </div>
+      <p className="mt-3 text-muted">
+        {cs
+          ? "STL v mm obsahuje samostatná tělesa bez sjednocení. Před tiskem ověřte ve sliceru."
+          : "STL in mm contains separate shells without union. Check in a slicer before printing."}
+      </p>
       <div className="my-3 flex flex-wrap gap-2">
         <button
           className={button + " text-accent-strong"}
-          disabled={!ok}
-          onClick={() =>
-            download(
-              slug + ".stl",
-              new Blob([stl(part)], { type: "model/stl" }),
-            )
-          }
+          disabled={!clear}
+          onClick={() => {
+            try {
+              download(
+                slug + "-assembly-mm.stl",
+                new Blob([assemblySTL(parts)], { type: "model/stl" }),
+              );
+            } catch {
+              notify(
+                cs
+                  ? "Export selhal. Zvětšete nejmenší rozměry."
+                  : "Export failed. Increase the smallest dimensions.",
+              );
+            }
+          }}
         >
           Export STL
         </button>
@@ -192,7 +408,9 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
           onClick={() =>
             download(
               slug + ".json",
-              new Blob([JSON.stringify(part)], { type: "application/json" }),
+              new Blob([JSON.stringify({ version: 1, parts })], {
+                type: "application/json",
+              }),
             )
           }
         >
@@ -200,7 +418,7 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
         </button>
       </div>
       <label>
-        {cs ? "Otevřít díl z JSON" : "Open JSON part"}
+        {cs ? "Otevřít sestavu z JSON" : "Open JSON assembly"}
         <input
           className={field}
           type="file"
