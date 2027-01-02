@@ -1,4 +1,5 @@
 "use client";
+import { ResizePart } from "./resize-part";
 import { studioGLB } from "../../lib/studio-glb";
 import { ReviewBrief } from "./review-brief";
 import { StudioStorage } from "./studio-storage";
@@ -468,6 +469,14 @@ export function PartStudio({
           ))}
         </div>
       </div>
+      {validPiece(part) && (
+        <ResizePart
+          key={index + JSON.stringify(part)}
+          cs={cs}
+          piece={part}
+          apply={edit}
+        />
+      )}
       <p className="mt-3 text-muted">
         {cs
           ? "GLB pro náhled používá metry. STL v mm obsahuje samostatná tělesa bez sjednocení. Před tiskem ověřte ve sliceru."

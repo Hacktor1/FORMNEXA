@@ -228,6 +228,12 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.goto(editPath.replace(/^\/cs\//, "/"));
   await page.getByText("3D Studio · Assembly").click();
   await page.getByLabel("Part shape").selectOption("round");
+  await page.getByText("Resize part",{exact:true}).click();
+  await page.getByLabel("Driving dimension").selectOption("diameter");
+  await page.getByLabel("Target size (mm)").fill("32");
+  await expect(page.getByText("32 × 32 × 10 mm",{exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Apply size"}).click();
+  await expect(page.getByLabel("Depth (mm)",{exact:true})).toHaveValue("32");
   await page.getByRole("button",{name:"Add part",exact:true}).click();
   await page.getByLabel("Rotation Z",{exact:true}).fill("45");
   const [round]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);

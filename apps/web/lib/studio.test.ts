@@ -198,3 +198,27 @@ it("keeps only exact single-block Boolean results with closed outward STL", () =
   expect(boxOperation([block, { ...block, width: 10 }], "subtract")).toBeNull();
   expect(boxOperation([block, block], "subtract")).toBeNull();
 });
+
+import { resizePiece } from "./studio";
+it("scales around a fixed base and sizes circular footprints without moving other axes", () => {
+  const placed = { ...block, x: 15, y: 7, z: 4, turn: 90 };
+  const resized = resizePiece(placed, "depth", 30)!;
+  expect(resized).toEqual({ ...placed, width: 60, depth: 30, height: 12 });
+  expect(geometry(resized).bounds).toEqual([
+    [0, 30],
+    [-23, 37],
+    [4, 16],
+  ]);
+  expect(resizePiece(placed, "diameter", 16)).toBeNull();
+  expect(resizePiece(placed, "depth", 2000)).toBeNull();
+  expect(resizePiece(placed, "height", NaN)).toBeNull();
+  const cylinder = resizePiece({ ...placed, shape: "round" }, "diameter", 16)!;
+  expect(geometry(cylinder).bounds).toEqual([
+    [7, 23],
+    [-1, 15],
+    [4, 12],
+  ]);
+  expect(
+    readAssembly(JSON.stringify({ version: 1, parts: [cylinder] })),
+  ).toEqual([cylinder]);
+});

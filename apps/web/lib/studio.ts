@@ -110,8 +110,8 @@ export function readAssembly(text: string): Piece[] {
 export function geometry(p: Piece) {
   if (!validPiece(p)) throw Error("piece");
   const a = (p.turn * Math.PI) / 180,
-    c = Math.cos(a),
-    s = Math.sin(a);
+    c = p.turn % 90 === 0 ? Math.round(Math.cos(a)) || 0 : Math.cos(a),
+    s = p.turn % 90 === 0 ? Math.round(Math.sin(a)) || 0 : Math.sin(a);
   function place([x, y, z]: Point): Point {
     return [p.x + x * c - y * s, p.y + x * s + y * c, p.z + z].map(
       Math.fround,
@@ -233,4 +233,32 @@ export function boxOperation(
     height: (h - z) / 1000,
   };
   return validPiece(p) ? p : null;
+}
+
+export type FitAxis = "width" | "depth" | "height" | "diameter";
+export function resizePiece(
+  piece: Piece,
+  axis: FitAxis,
+  value: number,
+): Piece | null {
+  if (
+    !validPiece(piece) ||
+    !Number.isFinite(value) ||
+    value < 0.1 ||
+    value > 2000
+  )
+    return null;
+  if (axis === "diameter")
+    return piece.shape === "round"
+      ? { ...piece, width: value, depth: value }
+      : null;
+  const factor = value / piece[axis];
+  const next = {
+    ...piece,
+    width: piece.width * factor,
+    depth: piece.depth * factor,
+    height: piece.height * factor,
+    [axis]: value,
+  };
+  return validPiece(next) ? next : null;
 }

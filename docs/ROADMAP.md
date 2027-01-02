@@ -239,6 +239,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**Resize part.** Set a target width, depth or height to scale proportionally about the base center. For a circular footprint, choose diameter on an elliptic cylinder. Review the resulting dimensions before applying. The result is editable and undoable. This is a one-time resize, not a persistent constraint.
+
 **GLB export.** Export separated parts as a self-contained glTF 2.0 scene in metres, with Y up and one mesh per part. Upload GLB through project files for a release. Preserve assembly JSON or a private copy to edit parameters. GLB does not retain construction history.
 
 **Private working copy.** The owner may save, load or remove one structured assembly per project (up to eight numeric primitives, version 1). It is part of the private data export. Saving checks the last loaded revision and does not change the public project, releases or forks. A conflict requires downloading the local JSON and loading the current server copy before replacing it. On a draft, Add STL to draft sends only the generated mesh through normal ownership, quota, quarantine, scan and approval checks. Publishing remains a separate action.
