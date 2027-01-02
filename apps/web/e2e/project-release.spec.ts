@@ -112,6 +112,14 @@ test("an older release forks into a private Czech draft with locked attribution"
   await page.getByRole("button",{name:"Znovu",exact:true}).click();
   await expect(page.getByLabel("X (mm)",{exact:true})).toHaveValue("0");
   await page.getByRole("button",{name:"Zpět",exact:true}).click();
+  // All rendered front triangles must wind counterclockwise in screen space (Y down).
+  const preview=page.getByRole("img",{name:"Náhled dílu"});
+  const triangles=preview.locator("polygon");
+  await expect(triangles).toHaveCount(6);
+  expect(await triangles.evaluateAll(nodes=>nodes.every(node=>{
+    const [a,b,c]=Array.from((node as SVGPolygonElement).points);
+    return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<0;
+  }))).toBe(true);
   const [pair]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
   const pairBytes=await readFile(await pair.path());
   expect(pairBytes.readUInt32LE(80)).toBe(24);

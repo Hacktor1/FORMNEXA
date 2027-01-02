@@ -33,7 +33,7 @@ function Preview({
     return [
       160 + (x * c - y * s) * scale,
       100 +
-        ((x * s + y * c) * 0.5 - (z - part.height / 2) * Math.sqrt(0.75)) *
+        (-(x * s + y * c) * 0.5 - (z - part.height / 2) * Math.sqrt(0.75)) *
           scale,
     ].join(",");
   }
@@ -53,7 +53,7 @@ function Preview({
       ))}
       {mesh(part).map((face, i) => {
         const [x, y, z] = normal(face);
-        if (z * 0.5 - (x * s + y * c) * Math.sqrt(0.75) <= 0) return null;
+        if (z * 0.5 - (x * s + y * c) * Math.sqrt(0.75) <= 1e-10) return null;
         const fill =
           "hsl(212 57% " + (50 + 22 * z + 14 * (x * c - y * s)) + "%)";
         return (
