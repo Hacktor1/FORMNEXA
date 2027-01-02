@@ -233,7 +233,11 @@ test("an older release forks into a private Czech draft with locked attribution"
   const [round]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export STL"}).click()]);
   const cylinder=await readFile(await round.path());
   expect(cylinder.readUInt32LE(80)).toBe(264);
+  const [glb]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Export GLB"}).click()]);
+  const modelBytes=await readFile(await glb.path());
+  expect(modelBytes.readUInt32LE(8)).toBe(modelBytes.length);
   const attachments = [
+    {name:"assembly.glb",buffer:modelBytes},
     {name:"housing.stl",buffer:cylinder},
     {name:"Lamp.kicad_sch",buffer:Buffer.from('(kicad_sch (version 20231120) (generator "fixture") (lib_symbols))')},
     {name:"Lamp.kicad_mod",buffer:Buffer.from('(footprint "Lamp" (version 20240108) (layer "F.Cu"))')},

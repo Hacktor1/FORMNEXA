@@ -1,4 +1,5 @@
 "use client";
+import { studioGLB } from "../../lib/studio-glb";
 import { ReviewBrief } from "./review-brief";
 import { StudioStorage } from "./studio-storage";
 import { useState } from "react";
@@ -469,8 +470,8 @@ export function PartStudio({
       </div>
       <p className="mt-3 text-muted">
         {cs
-          ? "STL v mm obsahuje samostatná tělesa bez sjednocení. Před tiskem ověřte ve sliceru."
-          : "STL in mm contains separate shells without union. Check in a slicer before printing."}
+          ? "GLB pro náhled používá metry. STL v mm obsahuje samostatná tělesa bez sjednocení. Před tiskem ověřte ve sliceru."
+          : "GLB previews use metres. STL in mm contains separate shells without union. Check in a slicer before printing."}
       </p>
       <div className="my-3 flex flex-wrap gap-2">
         <button
@@ -492,6 +493,26 @@ export function PartStudio({
           }}
         >
           Export STL
+        </button>
+        <button
+          className={button}
+          disabled={!clear}
+          onClick={() => {
+            try {
+              download(
+                slug + "-assembly.glb",
+                new Blob([studioGLB(parts)], { type: "model/gltf-binary" }),
+              );
+            } catch {
+              notify(
+                cs
+                  ? "GLB nelze vytvořit. Zkontrolujte rozměry a polohu."
+                  : "Cannot create GLB. Check dimensions and placement.",
+              );
+            }
+          }}
+        >
+          Export GLB
         </button>
         <button
           className={button}
