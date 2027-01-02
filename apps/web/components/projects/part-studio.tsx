@@ -1,4 +1,5 @@
 "use client";
+import { StudioStorage } from "./studio-storage";
 import { useState } from "react";
 import {
   mesh,
@@ -78,7 +79,17 @@ function download(name: string, data: Blob) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
+export function PartStudio({
+  slug,
+  locale,
+  draft,
+  projectId,
+}: {
+  slug: string;
+  locale: string;
+  draft: boolean;
+  projectId: number;
+}) {
   const cs = locale === "cs";
   type State = { parts: Piece[]; index: number };
   const [current, set] = useState<State>({
@@ -142,8 +153,8 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
       </summary>
       <p className="my-3 text-muted">
         {cs
-          ? "Pracujete lokálně. Před odchodem uložte sestavu do JSON. Pro vydání nahrajte STL mezi soubory projektu."
-          : "Work stays local. Save the assembly as JSON before leaving. To release it, upload the STL in project files."}
+          ? "Změny se neukládají automaticky. Uložte soukromou kopii v projektu nebo stáhněte JSON."
+          : "Changes are not autosaved. Save a private project copy or download JSON."}
       </p>
 
       <div className="my-3 flex flex-wrap gap-2">
@@ -510,6 +521,16 @@ export function PartStudio({ slug, locale }: { slug: string; locale: string }) {
         />
       </label>
       <p role="status">{message}</p>
+      <StudioStorage
+        slug={slug}
+        projectId={projectId}
+        draft={draft}
+        cs={cs}
+        parts={parts}
+        valid={ok}
+        clear={clear}
+        restore={(p) => commit(p, 0)}
+      />
     </details>
   );
 }

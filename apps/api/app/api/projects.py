@@ -18,11 +18,13 @@ from fastapi import (
     UploadFile,
     status,
 )
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.api.auth import get_current_session, require_csrf_session
 from app.core.config import settings
-from app.db.models import AuthSession
+from app.db.models import AuthSession, Project
+from app.schemas.studio import StudioUpdate
 from app.db.session import get_db
 from app.schemas.asset import (
     AssetAdmin,
@@ -148,6 +150,37 @@ def read_my_project(
     return project_detail(project)
 
 
+@router.get("/me/{slug}/studio")
+def studio_read(slug: str, response: Response, db: Session = Depends(get_db),
+                session: AuthSession = Depends(get_current_session)):
+    response.headers["Cache-Control"] = "private, no-store"
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    return dict(revision=project.studio_revision, assembly=project.studio, project_id=project.id)
+
+
+@router.post("/me/{slug}/studio")
+def studio_save(slug: str, payload: StudioUpdate, response: Response, db: Session = Depends(get_db),
+                session: AuthSession = Depends(require_csrf_session)):
+    response.headers["Cache-Control"] = "private, no-store"
+    project = get_owned_project(db, slug, session.user.id)
+    if project is None:
+        raise HTTPException(404, "Project not found")
+    # One fixed-size working copy, independent from public releases or their timestamps.
+    revision = db.scalar(update(Project).where(
+        Project.id == payload.project_id, Project.slug == slug,
+        Project.owner_user_id == session.user.id, Project.studio_revision == payload.revision,
+    ).values(studio=payload.assembly.model_dump() if payload.assembly else None,
+             studio_revision=Project.studio_revision + 1, updated_at=Project.updated_at
+             ).returning(Project.studio_revision).execution_options(synchronize_session=False))
+    if revision is None:
+        db.rollback()
+        raise HTTPException(409, "Reload Studio before saving")
+    db.commit()
+    return dict(revision=revision)
+
+
 @router.get("/me/{slug}/assets", response_model=AssetAdminList)
 def list_my_project_assets(
     slug: str,
@@ -169,6 +202,7 @@ def list_my_project_assets(
 async def upload_my_project_asset(
     slug: str,
     file: UploadFile = File(...),
+    studio_project_id: int | None = Form(None, ge=1, le=2**63-1),
     display_name: str | None = Form(default=None),
     description: str | None = Form(default=None),
     sort_order: int | None = Form(default=None, ge=0, le=1_000_000),
@@ -183,6 +217,7 @@ async def upload_my_project_asset(
             db,
             project,
             upload=file,
+            studio_project_id=studio_project_id,
             filename=file.filename or "",
             display_name=display_name,
             description=description,

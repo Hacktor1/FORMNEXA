@@ -1387,3 +1387,36 @@ def test_component_discovery_visibility(content_client, content_fake_email):
     assert c.get(url).json()["items"][0]["license"] == "CC BY-SA 4.0"
     update(hardware=dict(board, revision="B", parts=[]))
     assert not c.get(url).json()["items"]
+
+
+def test_private_studio_copy(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Box", slug="box",
+                                     creator_slug="maker", visibility="public", status="published")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    public = "/api/projects/box"
+    before = c.get(public).json()
+    path = "/api/projects/me/box/studio"
+    state = c.get(path)
+    assert "no-store" in state.headers["cache-control"]
+    part = dict(shape="block", width=25, depth=30, height=5, x=0, y=0, z=0, turn=0)
+    payload = dict(state.json(), assembly=dict(version=1, parts=[part]))
+    assert c.post(path, json=payload).status_code == 403
+    for data in (dict(version=2, parts=[part]), dict(version=1, parts=[part]*9),
+                 dict(version=1, parts=[dict(part, height=0)]),
+                 dict(version=1, parts=[dict(part, script="unsupported")])):
+        assert c.post(path, json=dict(payload, assembly=data), headers=h).status_code == 422
+    assert c.post(path, json=payload, headers=h).json() == {"revision": 1}
+    assert c.post(path, json=payload, headers=h).status_code == 409
+    assert c.get(public).json() == before
+    assert c.get(path).json()["assembly"] == payload["assembly"]
+    assert c.post(path.replace("/studio", "/assets"), headers=h,
+                  data={"studio_project_id": payload["project_id"]},
+                  files={"file": ("box.stl", b"fixture")}).status_code == 409
+    assert c.post(path, json=dict(payload, revision=1, assembly=None), headers=h).is_success
+    assert c.get(path).json()["assembly"] is None
+    c.cookies.clear()
+    assert c.get(path).status_code == 401
+    other = create_verified_content(c, content_fake_email)
+    assert c.get(path).status_code == 404
+    assert c.post(path, json=payload, headers={"X-CSRF-Token": other["csrf_token"]}).status_code == 404

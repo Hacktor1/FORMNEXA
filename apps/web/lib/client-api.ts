@@ -232,6 +232,7 @@ export async function clientUploadProjectAsset(
   slug: string,
   file: File,
   input: {
+    studio_project_id?: number;
     display_name?: string;
     description?: string;
     sort_order?: number;
@@ -244,6 +245,8 @@ export async function clientUploadProjectAsset(
 
   const form = new FormData();
   form.append("file", file, file.name);
+  if (input.studio_project_id !== undefined)
+    form.append("studio_project_id", String(input.studio_project_id));
   if (input.display_name !== undefined)
     form.append("display_name", input.display_name);
   if (input.description !== undefined)

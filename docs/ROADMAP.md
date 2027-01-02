@@ -239,6 +239,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**Private working copy.** The owner may save, load or remove one structured assembly per project (up to eight numeric primitives, version 1). It is part of the private data export. Saving checks the last loaded revision and does not change the public project, releases or forks. A conflict requires downloading the local JSON and loading the current server copy before replacing it. On a draft, Add STL to draft sends only the generated mesh through normal ownership, quota, quarantine, scan and approval checks. Publishing remains a separate action.
+
 **Block operations.** Two overlapping, unrotated blocks on a 0.001 mm face grid support intersection, union and first minus second when the exact result fits one valid block. Other results are disabled. Undo restores both operands. Saving JSON stores the result, not the operation history.
 
 **Spacing preview.** A local geometry rule arranges parts in number order along X with a 5 mm gap between rounded bounding boxes. Review coordinates before applying, or close the preview without changes. Undo restores the previous positions. This tool uses no model or provider.

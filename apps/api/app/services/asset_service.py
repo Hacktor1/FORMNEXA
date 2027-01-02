@@ -221,6 +221,7 @@ def create_asset(
     project: Project,
     *,
     upload: UploadFile,
+    studio_project_id: int | None = None,
     filename: str,
     display_name: str | None,
     description: str | None,
@@ -245,6 +246,14 @@ def create_asset(
         # Lock first: concurrent uploads for one account queue here, and the
         # quota check below cannot interleave with another commit.
         acquire_storage_quota_lock(db, project.owner_user_id)
+        if studio_project_id is not None:
+            current = db.scalar(select(Project.id).where(
+                Project.id == studio_project_id, Project.id == project.id,
+                Project.owner_user_id == project.owner_user_id, Project.status == "draft"
+            ).with_for_update())
+            if current is None or not filename.lower().endswith(".stl"):
+                raise AssetValidationError("Studio requires a draft project and STL", 409)
+
 
         try:
             try:

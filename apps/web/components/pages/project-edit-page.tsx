@@ -60,7 +60,7 @@ export async function ProjectEditPage({
       </div>
       <ProjectReleases project={project} locale={locale} signedIn manage />
       <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
-      <PartStudio slug={project.slug} locale={locale} />
+      <PartStudio key={project.id} projectId={project.id} draft={project.status==="draft"} slug={project.slug} locale={locale} />
       <BoardEditor project={project} locale={locale} />
       <GuideEditor key={JSON.stringify(project.guide)} project={project} locale={locale} />
       <ProjectForm locale={locale} project={project} />
