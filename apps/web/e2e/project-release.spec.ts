@@ -329,6 +329,7 @@ test("an older release forks into a private Czech draft with locked attribution"
     const found=page.locator('a[href="'+prefix+"/projects/"+slug+'#v8"]');
     await expect(found).toContainText("Board-B");
     await found.click();
+    await expect(page.locator("#v8")).toHaveJSProperty("open",true);
     const compare=page.getByText(prefix?"Porovnat vydání":"Compare releases",{exact:true});
     await compare.click();
     const review=compare.locator("..");
@@ -339,13 +340,19 @@ test("an older release forks into a private Czech draft with locked attribution"
     await expect(review).toContainText(prefix?"Kusovník":"Bill of materials");
     for(const version of [7,8]){
       const guide=page.locator("#v"+version);
-      await guide.locator("summary").first().click();
+      const links=page.getByRole("navigation",{name:prefix?"Návody podle vydání":"Guides by release"});
+      await links.getByRole("link",{name:"v"+version,exact:true}).click();
+      await expect(page.locator("#guide-v"+version)).toBeFocused();
       await expect(guide).toContainText((prefix?"Návod k sestavení":"Build guide")+" · v"+version);
       const step=guide.getByRole("checkbox",{name:version===7?/LED · Board-B/:/LED · Board-A/});
       await step.check();
       await expect(step).toBeChecked();
       await expect(guide.getByText(prefix?/Revize návodu/:/Guide revision/)).toHaveCount(version===7?0:1);
     }
+    await page.goto(prefix+"/projects/"+slug+"#guide-v7");
+    await page.reload();
+    await expect(page.locator("#guide-v7")).toBeVisible();
+    await expect(page.locator("#guide-v7")).toContainText("LED · Board-B");
     const old=page.locator("#v5");
     await old.locator("summary").first().click();
     for(const label of [prefix?"Kusovník":"Bill of materials",prefix?"Neosazovat":"Do not populate","Board-A","Kontrola LED · note 1","r1, R2","LED-xY","Lamp.kicad_pcb","lamp-v1"]){
@@ -373,6 +380,13 @@ test("an older release forks into a private Czech draft with locked attribution"
     await page.setViewportSize({width:390,height:844});
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('[aria-controls="mobile-navigation"]').click();
+  const enGuide=page.locator('#mobile-navigation a[href="/projects/'+slug+'#guide-v7"]:visible').first();
+  await enGuide.click();
+  await page.waitForURL("**/projects/"+slug+"#guide-v7");
+  await expect(page.locator("#guide-v7")).toBeVisible();
+  await expect(page.locator("#guide-v7")).toContainText("Build guide");
+  await expect(page.locator("#guide-v7")).toContainText("Zkontrolujte LED");
   await page.goto("/cs/account");
   await page.getByText("Osobní údaje", { exact: true }).click();
   await page.getByLabel("Aktuální heslo k účtu").fill(data.password);

@@ -5,7 +5,7 @@ import { Board } from "./hardware";
 import { CompareReleases } from "./compare-releases";
 import { ReleaseControls } from "./release-controls";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ProjectDetail } from "../../lib/api";
 import { clientForkProject } from "../../lib/client-api";
@@ -49,6 +49,23 @@ export function ProjectReleases({ project, locale, signedIn, manage = false }: {
 }) {
   const t = getT(locale);
   const { lineage = [], releases = [] } = project;
+  useEffect(() => {
+    function revealTarget() {
+      const match = /^#(guide-)?v([1-9][0-9]*)$/.exec(window.location.hash);
+      if (!match) return;
+      const release = document.getElementById("v"+match[2]);
+      if (!(release instanceof HTMLDetailsElement)) return;
+      const target = match[1] ? document.getElementById("guide-v"+match[2]) : release.querySelector("summary");
+      if (!target || !release.contains(target)) return;
+      release.open = true;
+      target.focus({preventScroll:true});
+      (match[1] ? target : release).scrollIntoView({block:"start"});
+    }
+    revealTarget();
+    window.addEventListener("hashchange",revealTarget);
+    return () => window.removeEventListener("hashchange",revealTarget);
+  }, [project.slug]);
+  const guides = releases.filter(r=>r.guide);
   if (!lineage.length && !releases.length) return null;
   return (
     <section className="my-6 space-y-3 break-words" aria-label={t("release.title")}>
@@ -68,6 +85,21 @@ export function ProjectReleases({ project, locale, signedIn, manage = false }: {
         </div>
       )}
       {releases.length > 0 && <h2 className="text-h3">{t("release.title")}</h2>}
+      {guides.length > 0 && (
+        <nav aria-label={locale==="cs"?"Návody podle vydání":"Guides by release"} className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted">{locale==="cs"?"Návody podle vydání":"Guides by release"}</span>
+          {guides.map(r=><a key={r.number} href={"#guide-v"+r.number}
+            onClick={e=>{
+              if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+                const release=document.getElementById("v"+r.number);
+                if(release instanceof HTMLDetailsElement)release.open=true;
+              }
+            }}
+            className="rounded border border-border px-3 py-2 text-accent-strong hover:border-accent focus-visible:outline-accent">
+            v{r.number}{r.deprecated?" · "+t("revision.old"):""}
+          </a>)}
+        </nav>
+      )}
       {releases.length > 1 && <CompareReleases entries={releases} locale={locale} />}
       {releases.map((entry) => (
         <details className="scroll-mt-24 rounded-lg border border-border motion-safe:transition-colors hover:border-accent"
@@ -83,7 +115,11 @@ export function ProjectReleases({ project, locale, signedIn, manage = false }: {
             {entry.note && <p className="whitespace-pre-line rounded-md bg-surface-2 p-3">{entry.note}</p>}
             {entry.summary && <p>{entry.summary}</p>}
             <Board data={entry.hardware} locale={locale} />
-            <GuideView guide={entry.guide} hardware={entry.hardware} locale={locale} version={entry.number} />
+            {entry.guide && (
+              <div id={"guide-v"+entry.number} tabIndex={-1} className="scroll-mt-24 rounded-xl focus-visible:outline-accent">
+                <GuideView guide={entry.guide} hardware={entry.hardware} locale={locale} version={entry.number} />
+              </div>
+            )}
             {entry.description && <p className="whitespace-pre-wrap">{entry.description}</p>}
             {entry.files.length > 0 && (
               <details>

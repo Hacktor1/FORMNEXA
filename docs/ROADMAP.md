@@ -219,6 +219,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 3.5 Learn
 
+**Release guide links.** In the release history, Guides by release opens the matching instructions and focuses the selected guide. Share a URL ending in `#guide-v7` for the guide on release 7, or `#v7` for the release. The EN/CS switch preserves these anchors on project details. Access still depends on the project and release being visible.
+
 - Electronics, PCB, firmware and practical-project education; guides linked to real projects.
 - Safety and tooling information; progressive difficulty; community knowledge sharing.
 
