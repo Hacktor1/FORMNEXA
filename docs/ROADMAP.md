@@ -11,7 +11,7 @@
 
 **Repository state** — Stage 1 includes EN/CS discovery, accounts and settings, creator profiles, owned project and model drafts, uploads, ClamAV quarantine, publishing and controlled downloads. Clean GLB files support interactive previews.
 
-Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 starts with manual electronics records and revision-specific bills of materials. Public release readiness remains under review.
+Stage 2 includes immutable project releases, licensed forks, creator follows, private notifications, discussions, collections, moderation, aggregate activity, account export and removal. Stage 3 includes revision-specific BOMs, CSV mapping, selected KiCad and Intel HEX files, component discovery and release-linked guides. Stage 4 includes browser-based assemblies, resizing, limited block operations, STL and GLB export, private working copies and explicit release review. AI inference remains disabled. Public release readiness remains under review.
 
 **Historical implementation milestones** (test counts refer to each phase)
 
@@ -46,7 +46,7 @@ Structured guides now snapshot ordered steps, tools, duration, skill level, safe
 - General mesh Booleans, multi-axis part rotation, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
-**Current position** — Stage 3 electronics and versioned build guides. Production release review is separate.
+**Current position** — Stage 4 Studio. The AI exit criterion remains open. PCB Studio is optional and deferred. Production release review is separate.
 
 ---
 
@@ -239,6 +239,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.1 FORMNEXA 3D Studio
 
+**First release.** In a draft, open the release walkthrough. Save an editable copy, add an STL or upload a GLB, check files and rights, choose visibility and save. In the workspace, open Preview on that project's card and review its saved audience and license. Only the owner can initiate publication. A public release requires clean files. Neither saving the private copy nor exporting a file publishes the draft.
+
 **Resize part.** Set a target width, depth or height to scale proportionally about the base center. For a circular footprint, choose diameter on an elliptic cylinder. Review the resulting dimensions before applying. The result is editable and undoable. This is a one-time resize, not a persistent constraint.
 
 **GLB export.** Export separated parts as a self-contained glTF 2.0 scene in metres, with Y up and one mesh per part. Upload GLB through project files for a release. Preserve assembly JSON or a private copy to edit parameters. GLB does not retain construction history.
@@ -288,6 +290,8 @@ Each current or historical hardware record has a searchable component catalog. M
 ---
 
 ## Stage 5 — Marketplace
+
+See [release extensions](RELEASE_EXTENSIONS.md) for the nontransactional Stage 5 and 6 proposal.
 
 **Goal:** let creators sell digital work with clear rights, fair pricing and a trustworthy purchase experience.
 
@@ -378,12 +382,10 @@ These run alongside the stages, not as a separate late phase.
 
 The following are planned stages or later ambitions, **not current work**:
 
-- Content ownership, authorization, user profiles, uploads, publishing, drafts, Creator Studio.
-- PCB tools, firmware tooling, component/BOM features.
+- Full EDA and firmware development environments, automated electrical verification and vendor integrations.
 - General mesh Booleans, multi-axis part rotation, PCB Studio, AI Design Assistant.
 - Marketplace, payments, pricing, payouts.
 - Manufacturing integrations, printer management, CNC control, production systems.
-- Database migrations or schema changes (this documentation pass creates none).
 - Large refactors or design-system replacement.
 
 ---
