@@ -1420,3 +1420,34 @@ def test_private_studio_copy(content_client, content_fake_email):
     other = create_verified_content(c, content_fake_email)
     assert c.get(path).status_code == 404
     assert c.post(path, json=payload, headers={"X-CSRF-Token": other["csrf_token"]}).status_code == 404
+
+
+def test_learn_uses_current_public_release_only(content_client, content_fake_email):
+    c = content_client
+    owner, _ = _account_with_project(c, content_fake_email, title="Tray", slug="tray",
+                                     creator_slug="maker", visibility="public")
+    h = {"X-CSRF-Token": owner["csrf_token"]}
+    edit = "/api/projects/me/tray"
+    url = "/api/projects/guides/search"
+    step = dict(title="Fit", text="Check", tools="Ruler", minutes=3, safety="Author note")
+    guide = dict(level="beginner", steps=[step, step])
+    c.patch(edit, headers=h, json={"guide": guide}).raise_for_status()
+    assert not c.get(url).json()["items"]
+    c.post(edit + "/publish", headers=h).raise_for_status()
+    response = c.get(url+"?q=tra&level=beginner")
+    assert "no-store" in response.headers["cache-control"]
+    item, = response.json()["items"]
+    assert item["minutes"] == 6 and item["tools"] == ["Ruler"] and item["safety"]
+    assert item["version"] == 1 and "Author note" not in response.text
+    assert not c.get(url+"?level=advanced").json()["items"]
+    assert not c.get(url+"?q=%25").json()["items"]
+    assert c.get(url+"?level=invalid").status_code == 422
+    c.patch(edit, headers=h, json={"guide": dict(guide, revision="B")}).raise_for_status()
+    current, = c.get(url).json()["items"]
+    assert current["version"] == 2 and current["mismatch"]
+    for deprecated in [True, False]:
+        c.patch(edit+"/releases/2/notice", headers=h, json={"deprecated": deprecated}).raise_for_status()
+        assert bool(c.get(url).json()["items"]) != deprecated
+    for visibility in ("unlisted", "private"):
+        c.patch(edit, headers=h, json={"visibility": visibility}).raise_for_status()
+        assert not c.get(url).json()["items"]

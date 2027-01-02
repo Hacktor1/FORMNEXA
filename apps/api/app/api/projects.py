@@ -62,6 +62,7 @@ from app.services.asset_validation import (
     AssetStorageError,
     AssetValidationError,
 )
+from app.services.learn import public_guides
 from app.services.component_search import search_components
 from app.services.content import (
     ContentConflict,
@@ -84,6 +85,14 @@ from app.services.content import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+@router.get("/guides/search")
+def guides(response: Response, q: str = Query("", max_length=100),
+           level: str = Query("", pattern="^(beginner|intermediate|advanced)?$"),
+           offset: int = Query(0, ge=0, le=1000000), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    return public_guides(db, q, level, offset)
 
 
 @router.get("/components/search")

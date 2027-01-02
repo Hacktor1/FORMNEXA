@@ -103,6 +103,13 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           >
             <Icon name="folder" className="h-4 w-4" /> {t("nav.projects")}
           </Link>
+          <Link
+            href={localizedPath("/learn", locale)}
+            aria-current={path === "/learn" ? "page" : undefined}
+            className={navLinkClass(path === "/learn")}
+          >
+            <Icon name="book" className="h-4 w-4" /> {locale==="cs"?"Návody":"Learn"}
+          </Link>
         </nav>
 
         <div className="flex items-center gap-2">
@@ -167,6 +174,19 @@ export function SiteHeader({ locale }: { locale: Locale }) {
               )}
             >
               <Icon name="folder" className="h-4 w-4" /> {t("nav.projects")}
+            </Link>
+            <Link
+              href={localizedPath("/learn", locale)}
+              onClick={() => setOpen(false)}
+              aria-current={path === "/learn" ? "page" : undefined}
+              className={cx(
+                "inline-flex items-center gap-2 rounded-md px-3 py-2.5 text-sm",
+                path === "/learn"
+                  ? "bg-accent/10 text-accent-strong"
+                  : "text-muted hover:bg-surface-2 hover:text-foreground",
+              )}
+            >
+              <Icon name="book" className="h-4 w-4" /> {locale==="cs"?"Návody":"Learn"}
             </Link>
             <div className="mt-2 border-t border-border pt-3 sm:hidden"><LanguageSwitcher locale={locale} /></div>
           </nav>

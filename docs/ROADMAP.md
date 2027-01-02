@@ -42,7 +42,7 @@ Structured guides now snapshot ordered steps, tools, duration, skill level, safe
 - Automated model conversion and thumbnail generation, signed object storage and model versions.
 - Step media and production specifications.
 
-- Learn and advanced multi-creator collaboration.
+- Structured courses and advanced multi-creator collaboration.
 - General mesh Booleans, multi-axis part rotation, PCB Studio, AI Design Assistant, marketplace/payments, manufacturing.
 - Content translation/import: UI copy is localized, but model/project metadata and content remain in their source language.
 
@@ -218,6 +218,8 @@ Each current or historical hardware record has a searchable component catalog. M
 - No claim of full EDA compatibility without testing.
 
 ### 3.5 Learn
+
+**Guide discovery.** Learn (Návody) lists the latest current, non-deprecated guide on public projects with approved files. Search by project title and difficulty. Each page checks up to 12 releases and links to their original instructions. Tools, durations and notes come from authors. Presence of notes does not certify safety.
 
 **Release guide links.** In the release history, Guides by release opens the matching instructions and focuses the selected guide. Share a URL ending in `#guide-v7` for the guide on release 7, or `#v7` for the release. The EN/CS switch preserves these anchors on project details. Access still depends on the project and release being visible.
 

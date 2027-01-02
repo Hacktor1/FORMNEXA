@@ -1,6 +1,7 @@
 import type { ReactNode, SVGProps } from "react";
 
 export type IconName =
+  | "book"
   | "alert"
   | "arrow-left"
   | "arrow-right"
@@ -28,6 +29,7 @@ export type IconName =
   | "x";
 
 const paths: Record<IconName, ReactNode> = {
+  book: <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14" />,
   fork: (
     <>
       <circle cx="6" cy="5" r="2.5" />
