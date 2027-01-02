@@ -169,7 +169,7 @@ export function ProjectAssetManager({
       className="mt-8 border-t border-border pt-6"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="project-assets-title" className="text-h3">
+        <h2 id="project-assets-title" tabIndex={-1} className="scroll-mt-24 text-h3">
           {t("projectAssets.title")}
         </h2>
         <span className="text-xs text-muted">

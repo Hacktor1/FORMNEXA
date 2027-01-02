@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PartStudio } from "../projects/part-studio";
 import { GuideEditor } from "../projects/build-guide";
 import { BoardEditor } from "../projects/hardware";
@@ -58,12 +59,27 @@ export async function ProjectEditPage({
         <h1 className="text-h2 mt-1">{t("project.edit")}</h1>
         <p className="text-small mt-1 text-muted">{project.title}</p>
       </div>
+      {project.status === "draft" && (
+        <details className="my-4 rounded-xl border border-border bg-surface p-4 text-sm">
+          <summary className="cursor-pointer font-semibold">{locale === "cs" ? "Jak vydat první verzi" : "How to release a project"}</summary>
+          <ol className="mt-3 list-decimal space-y-3 pl-5 text-muted">
+            <li>{locale === "cs" ? "Ve Studiu uložte soukromou kopii. Přidejte STL do konceptu nebo nahrajte exportovaný GLB. " : "Save a private Studio copy. Add STL to the draft or upload the exported GLB. "}
+              <a className="text-accent-strong underline" href="#project-assets-title">{locale === "cs" ? "Zkontrolovat soubory" : "Check project files"}</a>
+            </li>
+            <li><a href="#project-settings" className="text-accent-strong underline">{locale === "cs" ? "Zkontrolovat licenci a viditelnost" : "Review license and visibility"}</a>
+              {locale === "cs" ? ". Pro veřejnou verzi vyberte Veřejné. Uložením změn se vrátíte do pracovního prostoru. Neuložené úpravy Studia se ztratí." : ". Choose Public for a public release. Saving returns to your workspace. Unsaved Studio edits will be lost."}
+            </li>
+            <li>{locale === "cs" ? "Na kartě projektu otevřete Náhled. Ověřte obsah a viditelnost a teprve potom zvolte Zveřejnit." : "Open Preview on the project card. Check the content and audience before choosing Publish."}</li>
+          </ol>
+          <Link href={localizedPath("/projects/"+project.slug,locale)} prefetch={false} className="mt-3 inline-block text-accent-strong hover:underline">{locale === "cs" ? "Náhled uloženého konceptu" : "Preview saved draft"}</Link>
+        </details>
+      )}
       <ProjectReleases project={project} locale={locale} signedIn manage />
       <p className="my-4 text-sm text-muted">{t("release.warning")}</p>
       <PartStudio key={project.id} projectId={project.id} draft={project.status==="draft"} slug={project.slug} locale={locale} />
       <BoardEditor project={project} locale={locale} />
       <GuideEditor key={JSON.stringify(project.guide)} project={project} locale={locale} />
-      <ProjectForm locale={locale} project={project} />
+      <div id="project-settings" className="scroll-mt-24" tabIndex={-1}><ProjectForm locale={locale} project={project} /></div>
       {release && <ImportFiles locale={locale} source={release} slug={slug} assets={assets} />}
       <ProjectAssetManager
         key={assets.map((file) => file.id).join("-")}

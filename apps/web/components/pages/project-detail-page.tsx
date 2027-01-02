@@ -356,6 +356,13 @@ export async function ProjectDetailPage({
         {!isOwner && <ReportContent key={project.slug} kind="project" slug={project.slug} locale={locale} />}
         {isOwner ? (
           <div className="mt-6 border-t border-border pt-5">
+            {project.status === "draft" && (
+              <p className="mb-2 text-sm text-muted [overflow-wrap:anywhere]">
+                {locale === "cs" ? "Před zveřejněním zkontrolujte uložené údaje." : "Review the saved details before publishing."}
+                {" "}{t("projectForm.visibilityLabel")} · {t(project.visibility === "public" ? "project.public" : project.visibility === "private" ? "project.private" : "project.unlisted")}
+                {" · "}{project.license?.name ?? (locale === "cs" ? "Bez vybrané licence" : "No license selected")}
+              </p>
+            )}
             <ProjectActions
               locale={locale}
               slug={project.slug}

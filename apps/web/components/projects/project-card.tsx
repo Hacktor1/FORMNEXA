@@ -86,6 +86,11 @@ export function ProjectCard({
             {t("workspace.edit")}
           </Link>
         ) : null}
+        {owned && (
+          <Link href={publicHref} prefetch={false} className="rounded px-2 py-1.5 text-accent-strong hover:underline focus-visible:outline-accent">
+            {t("workspace.preview")}
+          </Link>
+        )}
         {owned && !discoverable ? (
           <span className="text-xs text-faint">{t("project.draftHint")}</span>
         ) : null}
