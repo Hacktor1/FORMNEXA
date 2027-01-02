@@ -260,6 +260,8 @@ Each current or historical hardware record has a searchable component catalog. M
 
 ### 4.3 AI Design Assistant
 
+**Current scope.** No model or provider is enabled. Studio can prepare an opt-in local TXT review brief from selected geometry fields and an optional user note. The exact text is shown before download. Closing clears the form. No model inference, submission, automatic changes or publishing. Future inference needs explicit approval, clear terms and separate review.
+
 - Help users understand, design, modify and document technical projects across multiple asset types, not only 3D models.
 - Use cases: explain a project/asset, suggest improvements, draft documentation/guides, translate content, generate variants, check consistency.
 - Human-in-the-loop: suggestions require review; no autonomous publishing; clear provenance and licensing for generated/remixed content.

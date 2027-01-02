@@ -1,4 +1,5 @@
 "use client";
+import { ReviewBrief } from "./review-brief";
 import { StudioStorage } from "./studio-storage";
 import { useState } from "react";
 import {
@@ -531,6 +532,7 @@ export function PartStudio({
         clear={clear}
         restore={(p) => commit(p, 0)}
       />
+      {ok && <ReviewBrief parts={parts} cs={cs} />}
     </details>
   );
 }
